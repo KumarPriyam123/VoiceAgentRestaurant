@@ -1,0 +1,397 @@
+"""Request and response bodies of core's internal API (the OpenAPI schema).
+
+Requests never carry a price, a total or a line's unit price (I2): money only
+appears in responses, computed by the engine from the database.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from orderbol_core.domain.pricing import OptionSpec, PricedLine, Totals
+from orderbol_core.schema import LINE_QTY_MAX, NOTE_MAX_CHARS
+from orderbol_core.store.carts import CartView, Readback
+from orderbol_core.store.menu import MenuCategory, MenuItem, Restaurant
+from orderbol_core.store.orders import OrderView
+
+Qty = Annotated[int, Field(ge=1, le=LINE_QTY_MAX)]
+Version = Annotated[int, Field(ge=1)]
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ---------- errors ----------
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ErrorOut(BaseModel):
+    error: ErrorDetail
+
+
+# ---------- menu ----------
+
+
+class OptionOut(BaseModel):
+    id: UUID
+    slug: str
+    name_en: str
+    name_hi: str
+    price_delta_paise: int
+    is_default: bool
+
+
+class OptionGroupOut(BaseModel):
+    id: UUID
+    key: str
+    name_en: str
+    name_hi: str
+    min_select: int
+    max_select: int
+    options: list[OptionOut]
+
+
+class MenuItemOut(BaseModel):
+    id: UUID
+    slug: str
+    category_id: UUID
+    name_en: str
+    name_hi: str
+    aliases: list[str]
+    description: str
+    price_paise: int
+    is_veg: bool
+    is_jain: bool
+    spice_level: int
+    allergens_listed: list[str] = Field(
+        description="Allergens the menu data lists. Not a safety claim (I5)."
+    )
+    available: bool
+    option_groups: list[OptionGroupOut]
+
+    @classmethod
+    def of(cls, item: MenuItem) -> MenuItemOut:
+        spec = item.spec
+        return cls(
+            id=spec.id,
+            slug=spec.slug,
+            category_id=item.category_id,
+            name_en=spec.name_en,
+            name_hi=spec.name_hi,
+            aliases=list(item.aliases),
+            description=item.description,
+            price_paise=spec.price_paise,
+            is_veg=item.is_veg,
+            is_jain=item.is_jain,
+            spice_level=item.spice_level,
+            allergens_listed=list(item.allergens_listed),
+            available=spec.available,
+            option_groups=[
+                OptionGroupOut(
+                    id=g.id,
+                    key=g.key,
+                    name_en=g.name_en,
+                    name_hi=g.name_hi,
+                    min_select=g.min_select,
+                    max_select=g.max_select,
+                    options=[
+                        OptionOut(
+                            id=o.id,
+                            slug=o.slug,
+                            name_en=o.name_en,
+                            name_hi=o.name_hi,
+                            price_delta_paise=o.price_delta_paise,
+                            is_default=o.is_default,
+                        )
+                        for o in g.options
+                    ],
+                )
+                for g in spec.groups
+            ],
+        )
+
+
+class CategoryOut(BaseModel):
+    id: UUID
+    slug: str
+    name_en: str
+    name_hi: str
+    items: list[MenuItemOut]
+
+
+class RestaurantOut(BaseModel):
+    slug: str
+    name: str
+    currency: Literal["INR"] = "INR"
+    tax_rate_bps: int
+    packaging_fee_paise: int = Field(description="Charged once per takeaway order.")
+
+    @classmethod
+    def of(cls, r: Restaurant) -> RestaurantOut:
+        return cls(
+            slug=r.slug,
+            name=r.name,
+            tax_rate_bps=r.tax_rate_bps,
+            packaging_fee_paise=r.packaging_fee_paise,
+        )
+
+
+class MenuOut(BaseModel):
+    restaurant: RestaurantOut
+    categories: list[CategoryOut]
+
+    @classmethod
+    def of(cls, r: Restaurant, categories: tuple[MenuCategory, ...]) -> MenuOut:
+        return cls(
+            restaurant=RestaurantOut.of(r),
+            categories=[
+                CategoryOut(
+                    id=c.id,
+                    slug=c.slug,
+                    name_en=c.name_en,
+                    name_hi=c.name_hi,
+                    items=[MenuItemOut.of(i) for i in c.items],
+                )
+                for c in categories
+            ],
+        )
+
+
+class AvailabilityIn(_In):
+    available: bool
+
+
+# ---------- carts ----------
+
+
+class CreateCartIn(_In):
+    channel: Literal["dine_in", "takeaway"]
+    table_number: Annotated[int, Field(ge=1, le=999)] | None = None
+    phone_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = Field(
+        default=None, description="SHA-256 hex of the guest's phone number; never the number."
+    )
+
+    @model_validator(mode="after")
+    def _table_iff_dine_in(self) -> CreateCartIn:
+        if (self.channel == "dine_in") != (self.table_number is not None):
+            raise ValueError("table_number is required for dine_in and not allowed for takeaway")
+        return self
+
+
+class AddLineIn(_In):
+    item_id: UUID
+    qty: Qty = 1
+    option_ids: Annotated[list[UUID], Field(max_length=10)] = Field(default_factory=list)
+    expected_version: Version | None = None
+
+
+class UpdateLineIn(_In):
+    qty: Qty
+    expected_version: Version | None = None
+
+
+class SetNoteIn(_In):
+    note: Annotated[str, Field(max_length=NOTE_MAX_CHARS)] | None = Field(
+        default=None,
+        description="Stored verbatim as data for the kitchen. Empty or null clears it.",
+    )
+    expected_version: Version | None = None
+
+    @field_validator("note")
+    @classmethod
+    def _no_control_chars(cls, value: str | None) -> str | None:
+        if value is not None and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            raise ValueError("note must not contain control characters")
+        return value
+
+
+class ConfirmationIn(_In):
+    expected_version: Version | None = None
+
+
+class LineOptionOut(BaseModel):
+    option_id: UUID
+    group_key: str
+    slug: str
+    name_en: str
+    name_hi: str
+    price_delta_paise: int
+
+    @classmethod
+    def of(cls, o: OptionSpec) -> LineOptionOut:
+        return cls(
+            option_id=o.id,
+            group_key=o.group_key,
+            slug=o.slug,
+            name_en=o.name_en,
+            name_hi=o.name_hi,
+            price_delta_paise=o.price_delta_paise,
+        )
+
+
+class CartLineOut(BaseModel):
+    id: UUID
+    item_id: UUID
+    name_en: str
+    name_hi: str
+    qty: int
+    options: list[LineOptionOut]
+    unit_price_paise: int
+    line_total_paise: int
+    available: bool
+
+    @classmethod
+    def of(cls, line: PricedLine) -> CartLineOut:
+        return cls(
+            id=line.line_id,
+            item_id=line.item.id,
+            name_en=line.item.name_en,
+            name_hi=line.item.name_hi,
+            qty=line.qty,
+            options=[LineOptionOut.of(o) for o in line.options],
+            unit_price_paise=line.unit_price_paise,
+            line_total_paise=line.line_total_paise,
+            available=line.item.available,
+        )
+
+
+class TotalsOut(BaseModel):
+    subtotal_paise: int
+    packaging_paise: int
+    tax_paise: int
+    tax_rate_bps: int
+    total_paise: int
+
+    @classmethod
+    def of(cls, t: Totals) -> TotalsOut:
+        return cls(
+            subtotal_paise=t.subtotal_paise,
+            packaging_paise=t.packaging_paise,
+            tax_paise=t.tax_paise,
+            tax_rate_bps=t.tax_rate_bps,
+            total_paise=t.total_paise,
+        )
+
+
+class CartOut(BaseModel):
+    id: UUID
+    channel: str
+    table_number: int | None
+    status: str
+    version: int
+    note: str | None
+    lines: list[CartLineOut]
+    totals: TotalsOut
+
+    @classmethod
+    def of(cls, c: CartView) -> CartOut:
+        return cls(
+            id=c.id,
+            channel=c.channel,
+            table_number=c.table_number,
+            status=c.status,
+            version=c.version,
+            note=c.note,
+            lines=[CartLineOut.of(line) for line in c.lines],
+            totals=TotalsOut.of(c.totals),
+        )
+
+
+class ReadbackOut(BaseModel):
+    cart: CartOut
+    text_en: str
+    text_hi: str
+    confirmation_token: str = Field(
+        description="Pass to POST /orders with cart.version once the guest says yes."
+    )
+    expires_at: datetime
+
+    @classmethod
+    def of(cls, r: Readback) -> ReadbackOut:
+        return cls(
+            cart=CartOut.of(r.cart),
+            text_en=r.text_en,
+            text_hi=r.text_hi,
+            confirmation_token=r.confirmation_token,
+            expires_at=datetime.fromtimestamp(r.expires_at, tz=UTC),
+        )
+
+
+# ---------- orders ----------
+
+
+class PlaceOrderIn(_In):
+    cart_id: UUID
+    cart_version: Version
+    confirmation_token: Annotated[str, Field(min_length=1, max_length=512)]
+    idempotency_key: Annotated[
+        str, Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+    ]
+
+
+class OrderLineOut(BaseModel):
+    item_id: UUID
+    name_en: str
+    name_hi: str
+    qty: int
+    unit_price_paise: int
+    options: list[LineOptionOut]
+    line_total_paise: int
+
+
+class OrderOut(BaseModel):
+    id: UUID
+    cart_id: UUID
+    number: str
+    status: str
+    payment_status: str
+    channel: str
+    table_number: int | None
+    note: str | None
+    lines: list[OrderLineOut]
+    totals: TotalsOut
+    version: int
+    created_at: datetime
+
+    @classmethod
+    def of(cls, o: OrderView) -> OrderOut:
+        return cls(
+            id=o.id,
+            cart_id=o.cart_id,
+            number=o.number,
+            status=o.status,
+            payment_status=o.payment_status,
+            channel=o.channel,
+            table_number=o.table_number,
+            note=o.note,
+            lines=[
+                OrderLineOut(
+                    item_id=line.item_id,
+                    name_en=line.name_en,
+                    name_hi=line.name_hi,
+                    qty=line.qty,
+                    unit_price_paise=line.unit_price_paise,
+                    options=[LineOptionOut.model_validate(opt) for opt in line.options],
+                    line_total_paise=line.line_total_paise,
+                )
+                for line in o.lines
+            ],
+            totals=TotalsOut.of(o.totals),
+            version=o.version,
+            created_at=o.created_at,
+        )
+
+
+class TransitionIn(_In):
+    to: Literal["placed", "accepted", "preparing", "ready", "completed", "cancelled"]
+    expected_version: Version

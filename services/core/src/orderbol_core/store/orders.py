@@ -1,0 +1,355 @@
+"""Order placement and lifecycle.
+
+``place_order`` (I3, I4) succeeds only for an open cart at the confirmed version
+with a valid confirmation token whose total still matches the menu. Duplicate
+requests are safe:
+
+* same idempotency key, same cart: every request gets the one order (200 replay);
+* same key, another cart: 409 ``IDEMPOTENCY_KEY_REUSED``;
+* different keys on the same cart version: the first wins, the rest get 409.
+
+Parallel requests on one cart serialise on the cart row lock and re-check the
+key after acquiring it. The unique index on ``idempotency_key`` covers the one
+race the lock cannot (the same key used on two carts at once).
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import Date, Row, cast, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from orderbol_core.domain.confirmation import ConfirmationSigner, TokenError
+from orderbol_core.domain.orders import TRANSITIONS, can_transition, order_number
+from orderbol_core.domain.pricing import Totals
+from orderbol_core.errors import ConflictError, NotFoundError
+from orderbol_core.schema import carts, order_counters, order_lines, orders, tables
+from orderbol_core.store.carts import get_cart, lock_cart, unavailable_details
+from orderbol_core.store.outbox import emit
+
+IDEMPOTENCY_CONSTRAINT = "uq_orders_idempotency_key"
+
+
+@dataclass(frozen=True, slots=True)
+class OrderLineView:
+    item_id: UUID
+    position: int
+    name_en: str
+    name_hi: str
+    qty: int
+    unit_price_paise: int
+    options: tuple[dict[str, Any], ...]
+    line_total_paise: int
+
+
+@dataclass(frozen=True, slots=True)
+class OrderView:
+    id: UUID
+    cart_id: UUID
+    number: str
+    status: str
+    payment_status: str
+    channel: str
+    table_number: int | None
+    note: str | None
+    lines: tuple[OrderLineView, ...]
+    totals: Totals
+    version: int
+    created_at: datetime
+
+
+async def get_order(conn: AsyncConnection, order_id: UUID) -> OrderView:
+    row = (
+        await conn.execute(
+            select(orders, tables.c.number.label("table_number"))
+            .outerjoin(tables, tables.c.id == orders.c.table_id)
+            .where(orders.c.id == order_id)
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("ORDER_NOT_FOUND", "no such order", {"order_id": str(order_id)})
+    lines = await conn.execute(
+        select(order_lines)
+        .where(order_lines.c.order_id == order_id)
+        .order_by(order_lines.c.position)
+    )
+    return OrderView(
+        id=row.id,
+        cart_id=row.cart_id,
+        number=row.number,
+        status=row.status,
+        payment_status=row.payment_status,
+        channel=row.channel,
+        table_number=row.table_number,
+        note=row.note,
+        lines=tuple(
+            OrderLineView(
+                item_id=line.item_id,
+                position=line.position,
+                name_en=line.name_en,
+                name_hi=line.name_hi,
+                qty=line.qty,
+                unit_price_paise=line.unit_price_paise,
+                options=tuple(line.options),
+                line_total_paise=line.line_total_paise,
+            )
+            for line in lines
+        ),
+        totals=Totals(
+            subtotal_paise=row.subtotal_paise,
+            packaging_paise=row.packaging_paise,
+            tax_paise=row.tax_paise,
+            total_paise=row.total_paise,
+            tax_rate_bps=row.tax_rate_bps,
+        ),
+        version=row.version,
+        created_at=row.created_at,
+    )
+
+
+async def _order_by_key(conn: AsyncConnection, key: str) -> Row[Any, Any] | None:
+    result = await conn.execute(
+        select(orders.c.id, orders.c.cart_id).where(orders.c.idempotency_key == key)
+    )
+    return result.first()
+
+
+def _check_replay(existing: Row[Any, Any], cart_id: UUID) -> UUID:
+    if existing.cart_id != cart_id:
+        raise ConflictError(
+            "IDEMPOTENCY_KEY_REUSED",
+            "this idempotency key was already used for another cart",
+            {},
+        )
+    order_id: UUID = existing.id
+    return order_id
+
+
+async def place_order(
+    engine: AsyncEngine,
+    signer: ConfirmationSigner,
+    *,
+    cart_id: UUID,
+    cart_version: int,
+    confirmation_token: str,
+    idempotency_key: str,
+) -> tuple[OrderView, bool]:
+    """Return ``(order, created)``. Runs its own transaction."""
+    try:
+        async with engine.begin() as conn:
+            return await _place(
+                conn, signer, cart_id, cart_version, confirmation_token, idempotency_key
+            )
+    except IntegrityError as exc:
+        if IDEMPOTENCY_CONSTRAINT not in str(exc.orig):
+            raise
+    # Another transaction committed this key (for another cart) while we worked.
+    async with engine.connect() as conn:
+        existing = await _order_by_key(conn, idempotency_key)
+        if existing is None:  # pragma: no cover - the violation proves the row exists
+            raise RuntimeError("idempotency key conflict without a stored order")
+        return await get_order(conn, _check_replay(existing, cart_id)), False
+
+
+async def _place(
+    conn: AsyncConnection,
+    signer: ConfirmationSigner,
+    cart_id: UUID,
+    cart_version: int,
+    token: str,
+    key: str,
+) -> tuple[OrderView, bool]:
+    existing = await _order_by_key(conn, key)
+    if existing is not None:
+        return await get_order(conn, _check_replay(existing, cart_id)), False
+
+    cart_row = await lock_cart(conn, cart_id)
+    # A parallel request with this key may have committed while we waited for the lock.
+    existing = await _order_by_key(conn, key)
+    if existing is not None:
+        return await get_order(conn, _check_replay(existing, cart_id)), False
+
+    if cart_row.status != "open":
+        raise ConflictError(
+            "CART_NOT_OPEN", f"cart is {cart_row.status}", {"status": cart_row.status}
+        )
+    if cart_row.version != cart_version:
+        raise ConflictError(
+            "VERSION_CONFLICT",
+            "the cart changed after the read-back; read it back again",
+            {"expected_version": cart_version, "current_version": cart_row.version},
+        )
+    try:
+        claims = signer.verify(token, cart_id=cart_id, cart_version=cart_version)
+    except TokenError as exc:
+        raise ConflictError(
+            "INVALID_TOKEN",
+            "the confirmation token is not valid for this cart; read the order back again",
+            {"reason": exc.reason},
+        ) from exc
+
+    cart = await get_cart(conn, cart_id)
+    if not cart.lines:
+        raise ConflictError("EMPTY_CART", "the cart has no items", {})
+    if cart.unavailable:
+        raise ConflictError(
+            "ITEM_UNAVAILABLE",
+            "some items are no longer available",
+            unavailable_details(cart.unavailable),
+        )
+    if cart.totals.total_paise != claims.total_paise:
+        raise ConflictError(
+            "PRICE_CHANGED",
+            "the total changed after the read-back; read the order back again",
+            {
+                "confirmed_total_paise": claims.total_paise,
+                "current_total_paise": cart.totals.total_paise,
+            },
+        )
+
+    restaurant = cart.restaurant
+    business_date: date = (
+        await conn.execute(select(cast(func.timezone(restaurant.timezone, func.now()), Date)))
+    ).scalar_one()
+    counter = pg_insert(order_counters).values(
+        restaurant_id=restaurant.id, business_date=business_date, last_seq=1
+    )
+    seq: int = (
+        await conn.execute(
+            counter.on_conflict_do_update(
+                index_elements=["restaurant_id", "business_date"],
+                set_={"last_seq": order_counters.c.last_seq + 1},
+            ).returning(order_counters.c.last_seq)
+        )
+    ).scalar_one()
+
+    order_id = uuid.uuid4()
+    number = order_number(restaurant.order_prefix, business_date, seq)
+    totals = cart.totals
+    await conn.execute(
+        insert(orders).values(
+            id=order_id,
+            restaurant_id=restaurant.id,
+            cart_id=cart_id,
+            number=number,
+            business_date=business_date,
+            daily_seq=seq,
+            channel=cart.channel,
+            table_id=cart_row.table_id,
+            subtotal_paise=totals.subtotal_paise,
+            tax_paise=totals.tax_paise,
+            packaging_paise=totals.packaging_paise,
+            total_paise=totals.total_paise,
+            tax_rate_bps=totals.tax_rate_bps,
+            note=cart.note,
+            idempotency_key=key,
+        )
+    )
+    await conn.execute(
+        insert(order_lines),
+        [
+            {
+                "id": uuid.uuid4(),
+                "order_id": order_id,
+                "item_id": line.item.id,
+                "position": pos,
+                "name_en": line.item.name_en,
+                "name_hi": line.item.name_hi,
+                "qty": line.qty,
+                "unit_price_paise": line.unit_price_paise,
+                "options": [
+                    {
+                        "option_id": str(o.id),
+                        "group_key": o.group_key,
+                        "slug": o.slug,
+                        "name_en": o.name_en,
+                        "name_hi": o.name_hi,
+                        "price_delta_paise": o.price_delta_paise,
+                    }
+                    for o in line.options
+                ],
+                "line_total_paise": line.line_total_paise,
+            }
+            for pos, line in enumerate(cart.lines, start=1)
+        ],
+    )
+    await conn.execute(
+        update(carts)
+        .where(carts.c.id == cart_id)
+        .values(status="ordered", version=carts.c.version + 1, updated_at=func.now())
+    )
+    await emit(
+        conn,
+        aggregate_type="order",
+        aggregate_id=order_id,
+        event_type="order.placed",
+        payload={
+            "order_id": order_id,
+            "number": number,
+            "cart_id": cart_id,
+            "channel": cart.channel,
+            "table_number": cart.table_number,
+            "total_paise": totals.total_paise,
+            "version": 1,
+        },
+    )
+    return await get_order(conn, order_id), True
+
+
+async def transition(
+    conn: AsyncConnection, order_id: UUID, *, to: str, expected_version: int
+) -> OrderView:
+    row = (
+        await conn.execute(
+            select(orders.c.status, orders.c.version, orders.c.number)
+            .where(orders.c.id == order_id)
+            .with_for_update()
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("ORDER_NOT_FOUND", "no such order", {"order_id": str(order_id)})
+    if row.version != expected_version:
+        raise ConflictError(
+            "VERSION_CONFLICT",
+            "the order changed since it was last read",
+            {
+                "expected_version": expected_version,
+                "current_version": row.version,
+                "current_status": row.status,
+            },
+        )
+    if not can_transition(row.status, to):
+        raise ConflictError(
+            "INVALID_TRANSITION",
+            f"an order that is {row.status} cannot become {to}",
+            {"from": row.status, "to": to, "allowed": sorted(TRANSITIONS.get(row.status, ()))},
+        )
+    version: int = (
+        await conn.execute(
+            update(orders)
+            .where(orders.c.id == order_id)
+            .values(status=to, version=orders.c.version + 1, updated_at=func.now())
+            .returning(orders.c.version)
+        )
+    ).scalar_one()
+    await emit(
+        conn,
+        aggregate_type="order",
+        aggregate_id=order_id,
+        event_type="order.status_changed",
+        payload={
+            "order_id": order_id,
+            "number": row.number,
+            "from": row.status,
+            "to": to,
+            "version": version,
+        },
+    )
+    return await get_order(conn, order_id)
