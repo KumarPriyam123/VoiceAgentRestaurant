@@ -1,0 +1,370 @@
+"""Database schema for core (schema ``app``). Core is the only writer (I1).
+
+SQLAlchemy Core tables: queries stay explicit (row locks, ON CONFLICT), and the
+domain layer works on plain dataclasses rather than ORM objects. Alembic
+migrations must match this metadata; a test compares them.
+
+Money columns are integer paise (I2). CHECK constraints repeat the engine's
+rules so a bug in Python cannot store an impossible order.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Column,
+    Date,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    MetaData,
+    SmallInteger,
+    Table,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP, UUID
+
+SCHEMA = "app"
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+metadata = MetaData(schema=SCHEMA, naming_convention=NAMING_CONVENTION)
+
+CHANNELS = ("dine_in", "takeaway")
+CART_STATUSES = ("open", "ordered", "abandoned")
+ORDER_STATUSES = ("placed", "accepted", "preparing", "ready", "completed", "cancelled")
+PAYMENT_STATUSES = ("pending", "paid", "failed")
+PIPELINES = ("A", "B", "C")
+TURN_ROLES = ("guest", "assistant", "system")
+NOTE_MAX_CHARS = 140
+LINE_QTY_MAX = 20
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    quoted = ", ".join(f"'{v}'" for v in values)
+    return f"{column} IN ({quoted})"
+
+
+def _uuid_pk() -> Column[object]:
+    return Column("id", UUID(as_uuid=True), primary_key=True)
+
+
+def _created() -> Column[object]:
+    return Column("created_at", TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+def _updated() -> Column[object]:
+    return Column("updated_at", TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+restaurants = Table(
+    "restaurants",
+    metadata,
+    _uuid_pk(),
+    Column("slug", Text, nullable=False, unique=True),
+    Column("name", Text, nullable=False),
+    Column("timezone", Text, nullable=False),
+    Column("order_prefix", Text, nullable=False),
+    Column("tax_rate_bps", Integer, nullable=False),
+    Column("packaging_fee_paise", Integer, nullable=False),
+    _created(),
+    CheckConstraint("tax_rate_bps BETWEEN 0 AND 10000", name="tax_rate_range"),
+    CheckConstraint("packaging_fee_paise >= 0", name="packaging_non_negative"),
+    CheckConstraint("order_prefix ~ '^[A-Z]{2,4}$'", name="order_prefix_format"),
+)
+
+tables = Table(
+    "tables",
+    metadata,
+    _uuid_pk(),
+    Column("restaurant_id", UUID(as_uuid=True), ForeignKey("restaurants.id"), nullable=False),
+    Column("number", Integer, nullable=False),
+    Column("label", Text, nullable=False),
+    UniqueConstraint("restaurant_id", "number"),
+    CheckConstraint("number > 0", name="number_positive"),
+)
+
+menu_categories = Table(
+    "menu_categories",
+    metadata,
+    _uuid_pk(),
+    Column("restaurant_id", UUID(as_uuid=True), ForeignKey("restaurants.id"), nullable=False),
+    Column("slug", Text, nullable=False),
+    Column("name_en", Text, nullable=False),
+    Column("name_hi", Text, nullable=False),
+    Column("sort_order", Integer, nullable=False),
+    UniqueConstraint("restaurant_id", "slug"),
+)
+
+menu_items = Table(
+    "menu_items",
+    metadata,
+    _uuid_pk(),
+    Column("restaurant_id", UUID(as_uuid=True), ForeignKey("restaurants.id"), nullable=False),
+    Column("category_id", UUID(as_uuid=True), ForeignKey("menu_categories.id"), nullable=False),
+    Column("slug", Text, nullable=False),
+    Column("name_en", Text, nullable=False),
+    Column("name_hi", Text, nullable=False),
+    Column("aliases", ARRAY(Text), nullable=False, server_default=text("'{}'")),
+    Column("description", Text, nullable=False),
+    Column("price_paise", Integer, nullable=False),
+    Column("is_veg", Boolean, nullable=False),
+    Column("is_jain", Boolean, nullable=False),
+    Column("spice_level", SmallInteger, nullable=False),
+    Column("allergens_listed", ARRAY(Text), nullable=False, server_default=text("'{}'")),
+    Column("available", Boolean, nullable=False, server_default=text("true")),
+    Column("sort_order", Integer, nullable=False),
+    _created(),
+    _updated(),
+    UniqueConstraint("restaurant_id", "slug"),
+    CheckConstraint("price_paise >= 0", name="price_non_negative"),
+    CheckConstraint("spice_level BETWEEN 0 AND 3", name="spice_range"),
+    CheckConstraint("NOT is_jain OR is_veg", name="jain_implies_veg"),
+)
+Index("ix_menu_items_category_id", menu_items.c.category_id)
+
+option_groups = Table(
+    "option_groups",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "item_id",
+        UUID(as_uuid=True),
+        ForeignKey("menu_items.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("key", Text, nullable=False),
+    Column("name_en", Text, nullable=False),
+    Column("name_hi", Text, nullable=False),
+    Column("min_select", SmallInteger, nullable=False),
+    Column("max_select", SmallInteger, nullable=False),
+    Column("sort_order", Integer, nullable=False),
+    UniqueConstraint("item_id", "key"),
+    CheckConstraint(
+        "min_select >= 0 AND max_select >= 1 AND min_select <= max_select", name="range"
+    ),
+)
+
+item_options = Table(
+    "item_options",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "group_id",
+        UUID(as_uuid=True),
+        ForeignKey("option_groups.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column(
+        "item_id",
+        UUID(as_uuid=True),
+        ForeignKey("menu_items.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("slug", Text, nullable=False),
+    Column("name_en", Text, nullable=False),
+    Column("name_hi", Text, nullable=False),
+    Column("price_delta_paise", Integer, nullable=False),
+    Column("is_default", Boolean, nullable=False, server_default=text("false")),
+    Column("sort_order", Integer, nullable=False),
+    UniqueConstraint("group_id", "slug"),
+)
+Index("ix_item_options_item_id", item_options.c.item_id)
+
+carts = Table(
+    "carts",
+    metadata,
+    _uuid_pk(),
+    Column("restaurant_id", UUID(as_uuid=True), ForeignKey("restaurants.id"), nullable=False),
+    Column("channel", Text, nullable=False),
+    Column("table_id", UUID(as_uuid=True), ForeignKey("tables.id"), nullable=True),
+    Column("phone_hash", Text, nullable=True),
+    Column("version", Integer, nullable=False, server_default=text("1")),
+    Column("status", Text, nullable=False, server_default=text("'open'")),
+    Column("note", Text, nullable=True),
+    _created(),
+    _updated(),
+    CheckConstraint(_in("channel", CHANNELS), name="channel"),
+    CheckConstraint(_in("status", CART_STATUSES), name="status"),
+    CheckConstraint("(channel = 'dine_in') = (table_id IS NOT NULL)", name="table_iff_dine_in"),
+    CheckConstraint(f"note IS NULL OR char_length(note) <= {NOTE_MAX_CHARS}", name="note_length"),
+    CheckConstraint("version >= 1", name="version_positive"),
+)
+
+cart_lines = Table(
+    "cart_lines",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "cart_id", UUID(as_uuid=True), ForeignKey("carts.id", ondelete="CASCADE"), nullable=False
+    ),
+    Column("item_id", UUID(as_uuid=True), ForeignKey("menu_items.id"), nullable=False),
+    Column("qty", Integer, nullable=False),
+    Column("option_ids", ARRAY(UUID(as_uuid=True)), nullable=False, server_default=text("'{}'")),
+    Column("position", Integer, nullable=False),
+    _created(),
+    CheckConstraint(f"qty BETWEEN 1 AND {LINE_QTY_MAX}", name="qty_range"),
+)
+Index("ix_cart_lines_cart_id", cart_lines.c.cart_id)
+
+orders = Table(
+    "orders",
+    metadata,
+    _uuid_pk(),
+    Column("restaurant_id", UUID(as_uuid=True), ForeignKey("restaurants.id"), nullable=False),
+    Column("cart_id", UUID(as_uuid=True), ForeignKey("carts.id"), nullable=False, unique=True),
+    Column("number", Text, nullable=False, unique=True),
+    Column("business_date", Date, nullable=False),
+    Column("daily_seq", Integer, nullable=False),
+    Column("status", Text, nullable=False, server_default=text("'placed'")),
+    Column("payment_status", Text, nullable=False, server_default=text("'pending'")),
+    Column("channel", Text, nullable=False),
+    Column("table_id", UUID(as_uuid=True), ForeignKey("tables.id"), nullable=True),
+    Column("subtotal_paise", Integer, nullable=False),
+    Column("tax_paise", Integer, nullable=False),
+    Column("packaging_paise", Integer, nullable=False),
+    Column("total_paise", Integer, nullable=False),
+    Column("tax_rate_bps", Integer, nullable=False),
+    Column("note", Text, nullable=True),
+    Column("idempotency_key", Text, nullable=False, unique=True),
+    Column("version", Integer, nullable=False, server_default=text("1")),
+    _created(),
+    _updated(),
+    UniqueConstraint("restaurant_id", "business_date", "daily_seq"),
+    CheckConstraint(_in("status", ORDER_STATUSES), name="status"),
+    CheckConstraint(_in("payment_status", PAYMENT_STATUSES), name="payment_status"),
+    CheckConstraint(_in("channel", CHANNELS), name="channel"),
+    CheckConstraint(
+        "subtotal_paise >= 0 AND tax_paise >= 0 AND packaging_paise >= 0", name="money_non_negative"
+    ),
+    CheckConstraint("total_paise = subtotal_paise + tax_paise + packaging_paise", name="total_sum"),
+    CheckConstraint(
+        "char_length(idempotency_key) BETWEEN 8 AND 128", name="idempotency_key_length"
+    ),
+    CheckConstraint("version >= 1", name="version_positive"),
+)
+
+order_lines = Table(
+    "order_lines",
+    metadata,
+    _uuid_pk(),
+    Column(
+        "order_id", UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    ),
+    Column("item_id", UUID(as_uuid=True), ForeignKey("menu_items.id"), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("name_en", Text, nullable=False),
+    Column("name_hi", Text, nullable=False),
+    Column("qty", Integer, nullable=False),
+    Column("unit_price_paise", Integer, nullable=False),
+    Column("options", JSONB, nullable=False),
+    Column("line_total_paise", Integer, nullable=False),
+    CheckConstraint(f"qty BETWEEN 1 AND {LINE_QTY_MAX}", name="qty_range"),
+    CheckConstraint("unit_price_paise >= 0", name="unit_price_non_negative"),
+    CheckConstraint("line_total_paise = unit_price_paise * qty", name="line_total"),
+)
+Index("ix_order_lines_order_id", order_lines.c.order_id)
+
+order_counters = Table(
+    "order_counters",
+    metadata,
+    Column(
+        "restaurant_id",
+        UUID(as_uuid=True),
+        ForeignKey("restaurants.id"),
+        primary_key=True,
+    ),
+    Column("business_date", Date, primary_key=True),
+    Column("last_seq", Integer, nullable=False),
+)
+
+calls = Table(
+    "calls",
+    metadata,
+    _uuid_pk(),
+    Column("restaurant_id", UUID(as_uuid=True), ForeignKey("restaurants.id"), nullable=False),
+    Column("pipeline", Text, nullable=False),
+    Column("channel", Text, nullable=False),
+    Column("table_id", UUID(as_uuid=True), ForeignKey("tables.id"), nullable=True),
+    Column("cart_id", UUID(as_uuid=True), ForeignKey("carts.id"), nullable=True),
+    Column("started_at", TIMESTAMP(timezone=True), nullable=False, server_default=func.now()),
+    Column("ended_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("consent_played", Boolean, nullable=False, server_default=text("false")),
+    Column("latency_marks", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("cost_estimate_paise", Integer, nullable=True),
+    Column("outcome", Text, nullable=True),
+    Column("recording_path", Text, nullable=True),
+    _created(),
+    CheckConstraint(_in("pipeline", PIPELINES), name="pipeline"),
+    CheckConstraint(_in("channel", CHANNELS), name="channel"),
+)
+
+transcript_turns = Table(
+    "transcript_turns",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column(
+        "call_id", UUID(as_uuid=True), ForeignKey("calls.id", ondelete="CASCADE"), nullable=False
+    ),
+    Column("seq", Integer, nullable=False),
+    Column("role", Text, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("started_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("ended_at", TIMESTAMP(timezone=True), nullable=True),
+    _created(),
+    UniqueConstraint("call_id", "seq"),
+    CheckConstraint(_in("role", TURN_ROLES), name="role"),
+)
+
+events_outbox = Table(
+    "events_outbox",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("aggregate_type", Text, nullable=False),
+    Column("aggregate_id", UUID(as_uuid=True), nullable=False),
+    Column("event_type", Text, nullable=False),
+    Column("payload", JSONB, nullable=False),
+    _created(),
+    Column("published_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+)
+Index(
+    "ix_events_outbox_unpublished",
+    events_outbox.c.id,
+    postgresql_where=events_outbox.c.published_at.is_(None),
+)
+
+processed_webhooks = Table(
+    "processed_webhooks",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column("source", Text, nullable=False),
+    Column("event_id", Text, nullable=False),
+    Column("received_at", TIMESTAMP(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("source", "event_id"),
+)
+
+# Tables whose rows are created by guests and staff at runtime (tests truncate these).
+RUNTIME_TABLES = (
+    "transcript_turns",
+    "calls",
+    "order_lines",
+    "orders",
+    "order_counters",
+    "cart_lines",
+    "carts",
+    "events_outbox",
+    "processed_webhooks",
+)

@@ -12,6 +12,8 @@ dev = [
   "httpx2==2.18.0",
   "ruff==0.17.6",
   "mypy==2.4.1",
+  "hypothesis==6.170.29",
+  "types-pyyaml==6.0.12.20261206",
 ]
 
 [tool.uv]
@@ -41,6 +43,8 @@ minversion = "9.0"
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib", "-p", "pytester"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# Uniquely named helper modules used by tests (never a second "conftest").
+pythonpath = ["services/core/tests"]
 testpaths = [
   "tests",
   "packages/pycommon/tests",

@@ -25,6 +25,12 @@ FROM python:3.12.16-slim-bookworm AS runtime
 RUN groupadd --system --gid 10001 app  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
+# Migrations and the menu seed (read-only, root-owned), for
+#   alembic -c /app/core/alembic.ini upgrade head
+#   python -m orderbol_core.seed --file /app/core/seed/chulha.yaml
+COPY services/core/alembic.ini /app/core/alembic.ini
+COPY services/core/migrations /app/core/migrations
+COPY services/core/seed /app/core/seed
 ENV PATH="/app/.venv/bin:$PATH"     PYTHONUNBUFFERED=1     PYTHONDONTWRITEBYTECODE=1
 USER app
 EXPOSE 8001

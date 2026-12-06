@@ -1,0 +1,861 @@
+# Chulha & Co. — fictional demo restaurant. Reviewable seed data for core.
+#
+# Money is integer paise (I2): 32000 = ₹320.00.
+# `sizes` replaces `price_paise`: the default size's price is the base price and
+# the other sizes become price deltas. `spice_choice: true` adds an optional
+# mild/medium/hot choice. `addons` refer to the catalogue below.
+# Allergens list only what the menu data states; this is never a safety claim (I5).
+# IDs are derived from slugs (uuid5), so renaming a slug creates a new item.
+
+restaurant:
+  slug: chulha-and-co
+  name: "Chulha & Co."
+  timezone: Asia/Kolkata
+  order_prefix: CC
+  tax_rate_bps: 500          # 5% GST, applied to subtotal + packaging
+  packaging_fee_paise: 2000  # per takeaway order
+  tables: 12
+
+sizes:
+  half: { name_en: Half, name_hi: हाफ़ }
+  full: { name_en: Full, name_hi: फ़ुल }
+  regular: { name_en: Regular, name_hi: रेगुलर }
+  large: { name_en: Large, name_hi: लार्ज }
+
+spice_levels:
+  mild: { name_en: Mild, name_hi: कम तीखा }
+  medium: { name_en: Medium, name_hi: मीडियम तीखा }
+  hot: { name_en: Hot, name_hi: ज़्यादा तीखा }
+
+addons:
+  extra_butter: { name_en: Extra butter, name_hi: एक्स्ट्रा बटर, price_delta_paise: 2500 }
+  extra_cheese: { name_en: Extra cheese, name_hi: एक्स्ट्रा चीज़, price_delta_paise: 3000 }
+  extra_gravy: { name_en: Extra gravy, name_hi: एक्स्ट्रा ग्रेवी, price_delta_paise: 4000 }
+  butter_on_top: { name_en: Butter on top, name_hi: ऊपर से बटर, price_delta_paise: 1000 }
+  raita: { name_en: Raita, name_hi: रायता, price_delta_paise: 4000 }
+
+categories:
+  - slug: veg-starters
+    name_en: Veg Starters
+    name_hi: वेज स्टार्टर्स
+    items:
+      - slug: paneer-tikka
+        name_en: Paneer Tikka
+        name_hi: पनीर टिक्का
+        aliases: [panir tikka, paneer tika, tikka paneer, paneer tikka dry]
+        description: Cottage cheese cubes marinated in spiced yoghurt, chargrilled in the tandoor.
+        price_paise: 32000
+        veg: true
+        spice: 2
+        allergens: [dairy]
+        spice_choice: true
+      - slug: hara-bhara-kabab
+        name_en: Hara Bhara Kabab
+        name_hi: हरा भरा कबाब
+        aliases: [hara bhara kebab, harabhara kabab, green kabab, hara bhara]
+        description: Spinach, pea and potato patties, shallow fried.
+        price_paise: 26000
+        veg: true
+        spice: 1
+        allergens: []
+      - slug: aloo-tikki
+        name_en: Aloo Tikki
+        name_hi: आलू टिक्की
+        aliases: [alu tikki, aloo tiki, potato tikki, aloo ki tikki]
+        description: Crisp potato patties with mint and tamarind chutney.
+        price_paise: 18000
+        veg: true
+        spice: 1
+        allergens: []
+      - slug: paneer-pakora
+        name_en: Paneer Pakora
+        name_hi: पनीर पकोड़ा
+        aliases: [paneer pakoda, panir pakora, paneer pakode, paneer fritters]
+        description: Paneer slices in gram-flour batter, deep fried.
+        price_paise: 24000
+        veg: true
+        spice: 1
+        allergens: [dairy]
+      - slug: pyaaz-pakoda
+        name_en: Pyaaz Pakoda
+        name_hi: प्याज़ पकोड़ा
+        aliases: [onion pakoda, pyaz pakora, kanda bhaji, onion bhaji, pyaaz ke pakode]
+        description: Onion fritters in spiced gram-flour batter.
+        price_paise: 16000
+        veg: true
+        spice: 1
+        allergens: []
+      - slug: dahi-ke-kabab
+        name_en: Dahi ke Kabab
+        name_hi: दही के कबाब
+        aliases: [dahi kabab, dahi ke kebab, curd kabab, dahi kebab]
+        description: Hung-curd patties with a crisp crumb coating.
+        price_paise: 28000
+        veg: true
+        spice: 1
+        allergens: [dairy, gluten]
+      - slug: tandoori-mushroom
+        name_en: Tandoori Mushroom
+        name_hi: तंदूरी मशरूम
+        aliases: [mushroom tikka, tandoori mashroom, tandoori khumb, mushroom tandoori]
+        description: Button mushrooms in tandoori marinade, chargrilled.
+        price_paise: 29000
+        veg: true
+        spice: 2
+        allergens: [dairy]
+      - slug: chilli-paneer
+        name_en: Chilli Paneer
+        name_hi: चिली पनीर
+        aliases: [chili paneer, chilly paneer, chilli panir, paneer chilli]
+        description: Paneer tossed with peppers, onion, soy and green chilli.
+        price_paise: 30000
+        veg: true
+        spice: 2
+        allergens: [dairy, soy, gluten]
+        spice_choice: true
+      - slug: jain-paneer-tikka
+        name_en: Jain Paneer Tikka
+        name_hi: जैन पनीर टिक्का
+        aliases: [paneer tikka jain, jain tikka, jain panir tikka, paneer tikka without onion garlic]
+        description: Paneer tikka made without onion, garlic or root vegetables.
+        price_paise: 33000
+        veg: true
+        jain: true
+        spice: 1
+        allergens: [dairy]
+      - slug: veg-seekh-kabab
+        name_en: Veg Seekh Kabab
+        name_hi: वेज सीख कबाब
+        aliases: [veg seekh kebab, vegetable seekh, veg sheekh kabab, subz seekh]
+        description: Minced vegetable skewers from the tandoor.
+        price_paise: 27000
+        veg: true
+        spice: 2
+        allergens: []
+
+  - slug: nonveg-starters
+    name_en: Non-Veg Starters
+    name_hi: नॉन-वेज स्टार्टर्स
+    items:
+      - slug: chicken-tikka
+        name_en: Chicken Tikka
+        name_hi: चिकन टिक्का
+        aliases: [chiken tikka, murgh tikka, chicken tika, tikka chicken]
+        description: Boneless chicken in spiced yoghurt, chargrilled.
+        price_paise: 36000
+        veg: false
+        spice: 2
+        allergens: [dairy]
+        spice_choice: true
+      - slug: tandoori-chicken
+        name_en: Tandoori Chicken
+        name_hi: तंदूरी चिकन
+        aliases: [tandoori murgh, tandori chicken, tanduri chicken, chicken tandoori]
+        description: Bone-in chicken marinated overnight and roasted in the tandoor.
+        sizes: { half: 32000, full: 58000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: [dairy]
+      - slug: chicken-malai-tikka
+        name_en: Chicken Malai Tikka
+        name_hi: चिकन मलाई टिक्का
+        aliases: [malai tikka, murgh malai tikka, chicken malai tika, malai chicken]
+        description: Chicken in cream, cheese and cashew marinade, mildly spiced.
+        price_paise: 38000
+        veg: false
+        spice: 1
+        allergens: [dairy, nuts]
+      - slug: mutton-seekh-kabab
+        name_en: Mutton Seekh Kabab
+        name_hi: मटन सीख कबाब
+        aliases: [mutton seekh kebab, gosht seekh, mutton seekh, mutton sheekh kabab]
+        description: Minced mutton skewers with herbs and spices.
+        price_paise: 42000
+        veg: false
+        spice: 2
+        allergens: []
+      - slug: chicken-65
+        name_en: Chicken 65
+        name_hi: चिकन 65
+        aliases: [chicken sixty five, chiken 65, chicken pansath, chicken 65 dry]
+        description: Spicy deep-fried chicken with curry leaves.
+        price_paise: 34000
+        veg: false
+        spice: 3
+        allergens: [egg]
+        spice_choice: true
+      - slug: amritsari-fish
+        name_en: Amritsari Fish
+        name_hi: अमृतसरी फ़िश
+        aliases: [amritsari machhi, fish fry, amritsari fish fry, amritsari macchi]
+        description: Fish fillets in carom-spiced batter, deep fried.
+        price_paise: 44000
+        veg: false
+        spice: 2
+        allergens: [fish, gluten]
+      - slug: tandoori-prawns
+        name_en: Tandoori Prawns
+        name_hi: तंदूरी झींगे
+        aliases: [tandoori jhinga, prawn tikka, tandoori shrimp, jhinga tandoori]
+        description: King prawns in tandoori marinade.
+        price_paise: 52000
+        veg: false
+        spice: 2
+        allergens: [shellfish, dairy]
+      - slug: anda-pakoda
+        name_en: Anda Pakoda
+        name_hi: अंडा पकोड़ा
+        aliases: [egg pakoda, egg pakora, ande ke pakode, anda pakora]
+        description: Boiled egg halves in gram-flour batter.
+        price_paise: 20000
+        veg: false
+        spice: 1
+        allergens: [egg]
+      - slug: chicken-lollipop
+        name_en: Chicken Lollipop
+        name_hi: चिकन लॉलीपॉप
+        aliases: [chicken lolipop, lollipop chicken, chiken lollipop, drums of heaven]
+        description: Frenched chicken wings, fried crisp, with schezwan dip.
+        price_paise: 34000
+        veg: false
+        spice: 2
+        allergens: [soy, gluten, egg]
+
+  - slug: veg-mains
+    name_en: Veg Main Course
+    name_hi: वेज मेन कोर्स
+    items:
+      - slug: paneer-butter-masala
+        name_en: Paneer Butter Masala
+        name_hi: पनीर बटर मसाला
+        aliases: [paneer makhani, panir butter masala, butter paneer, paneer makhni, pbm]
+        description: Paneer in a buttery tomato and cashew gravy.
+        sizes: { half: 21000, full: 34000 }
+        default_size: full
+        veg: true
+        spice: 1
+        allergens: [dairy, nuts]
+        spice_choice: true
+        addons: [extra_butter, extra_gravy]
+      - slug: shahi-paneer
+        name_en: Shahi Paneer
+        name_hi: शाही पनीर
+        aliases: [shahi panir, sahi paneer, royal paneer, shahee paneer]
+        description: Paneer in a rich cream and nut gravy.
+        sizes: { half: 22000, full: 35000 }
+        default_size: full
+        veg: true
+        spice: 0
+        allergens: [dairy, nuts]
+        spice_choice: true
+        addons: [extra_gravy]
+      - slug: kadai-paneer
+        name_en: Kadai Paneer
+        name_hi: कड़ाही पनीर
+        aliases: [karahi paneer, kadhai paneer, kadai panir, kadahi paneer]
+        description: Paneer with peppers and onion in freshly ground kadai masala.
+        sizes: { half: 21000, full: 34000 }
+        default_size: full
+        veg: true
+        spice: 2
+        allergens: [dairy]
+        spice_choice: true
+        addons: [extra_gravy]
+      - slug: palak-paneer
+        name_en: Palak Paneer
+        name_hi: पालक पनीर
+        aliases: [saag paneer, palak panir, spinach paneer, paalak paneer]
+        description: Paneer in a garlicky spinach gravy.
+        sizes: { half: 20000, full: 32000 }
+        default_size: full
+        veg: true
+        spice: 1
+        allergens: [dairy]
+        spice_choice: true
+        addons: [extra_butter]
+      - slug: malai-kofta
+        name_en: Malai Kofta
+        name_hi: मलाई कोफ़्ता
+        aliases: [malai kofte, malai kopta, kofta curry, malai koftha]
+        description: Paneer and potato dumplings in a creamy gravy.
+        sizes: { half: 21000, full: 33000 }
+        default_size: full
+        veg: true
+        spice: 0
+        allergens: [dairy, nuts]
+        spice_choice: true
+      - slug: chole-masala
+        name_en: Chole Masala
+        name_hi: छोले मसाला
+        aliases: [chole, chhole, chana masala, chickpea curry, pindi chole]
+        description: Chickpeas slow-cooked with tea, tomato and whole spices.
+        sizes: { half: 16000, full: 26000 }
+        default_size: full
+        veg: true
+        spice: 2
+        allergens: []
+        spice_choice: true
+      - slug: aloo-gobi
+        name_en: Aloo Gobi
+        name_hi: आलू गोभी
+        aliases: [alu gobi, aloo gobhi, gobi aloo, potato cauliflower]
+        description: Potato and cauliflower dry curry with cumin and ginger.
+        sizes: { half: 15000, full: 24000 }
+        default_size: full
+        veg: true
+        spice: 1
+        allergens: []
+        spice_choice: true
+      - slug: bhindi-masala
+        name_en: Bhindi Masala
+        name_hi: भिंडी मसाला
+        aliases: [bhindi fry, okra masala, bhendi masala, bhindi ki sabzi]
+        description: Okra stir-fried with onion and dry spices.
+        sizes: { half: 16000, full: 25000 }
+        default_size: full
+        veg: true
+        spice: 1
+        allergens: []
+        spice_choice: true
+      - slug: mix-veg
+        name_en: Mix Veg
+        name_hi: मिक्स वेज
+        aliases: [mixed veg, mix vegetable, mix sabzi, mixed vegetable curry]
+        description: Seasonal vegetables in a light onion-tomato gravy.
+        sizes: { half: 16000, full: 26000 }
+        default_size: full
+        veg: true
+        spice: 1
+        allergens: [dairy]
+        spice_choice: true
+      - slug: dum-aloo
+        name_en: Dum Aloo
+        name_hi: दम आलू
+        aliases: [dum alu, kashmiri dum aloo, dam aloo, aloo dum]
+        description: Baby potatoes slow-cooked in a yoghurt and fennel gravy.
+        sizes: { half: 16000, full: 25000 }
+        default_size: full
+        veg: true
+        spice: 2
+        allergens: [dairy, nuts]
+        spice_choice: true
+      - slug: jain-paneer-masala
+        name_en: Jain Paneer Masala
+        name_hi: जैन पनीर मसाला
+        aliases: [paneer masala jain, jain paneer sabzi, jain panir masala, paneer jain gravy]
+        description: Paneer in a tomato and cashew gravy without onion, garlic or root vegetables.
+        sizes: { half: 22000, full: 35000 }
+        default_size: full
+        veg: true
+        jain: true
+        spice: 1
+        allergens: [dairy, nuts]
+        spice_choice: true
+
+  - slug: nonveg-mains
+    name_en: Non-Veg Main Course
+    name_hi: नॉन-वेज मेन कोर्स
+    items:
+      - slug: butter-chicken
+        name_en: Butter Chicken
+        name_hi: बटर चिकन
+        aliases: [murgh makhani, chicken makhani, butter chiken, makhni chicken, chicken butter masala]
+        description: Tandoori chicken in a buttery tomato gravy.
+        sizes: { half: 26000, full: 42000 }
+        default_size: full
+        veg: false
+        spice: 1
+        allergens: [dairy, nuts]
+        spice_choice: true
+        addons: [extra_butter, extra_gravy]
+      - slug: chicken-tikka-masala
+        name_en: Chicken Tikka Masala
+        name_hi: चिकन टिक्का मसाला
+        aliases: [chicken tikka masla, ctm, tikka masala, murgh tikka masala]
+        description: Chargrilled chicken tikka in a spiced onion-tomato masala.
+        sizes: { half: 26000, full: 42000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: [dairy]
+        spice_choice: true
+        addons: [extra_gravy]
+      - slug: kadai-chicken
+        name_en: Kadai Chicken
+        name_hi: कड़ाही चिकन
+        aliases: [karahi chicken, kadhai chicken, chicken kadai, kadahi murgh]
+        description: Chicken with peppers in kadai masala.
+        sizes: { half: 25000, full: 40000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: [dairy]
+        spice_choice: true
+      - slug: chicken-curry
+        name_en: Chicken Curry
+        name_hi: चिकन करी
+        aliases: [murgh curry, home style chicken, chicken gravy, chicken kari]
+        description: Home-style bone-in chicken curry.
+        sizes: { half: 23000, full: 37000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: []
+        spice_choice: true
+      - slug: rogan-josh
+        name_en: Rogan Josh
+        name_hi: रोगन जोश
+        aliases: [mutton rogan josh, roganjosh, rogan gosht, rogan josh mutton]
+        description: Kashmiri-style mutton curry with Kashmiri chilli and fennel.
+        sizes: { half: 30000, full: 48000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: [dairy]
+        spice_choice: true
+      - slug: mutton-curry
+        name_en: Mutton Curry
+        name_hi: मटन करी
+        aliases: [gosht curry, meat curry, mutton masala, mutton kari]
+        description: Slow-cooked bone-in mutton in a spicy onion gravy.
+        sizes: { half: 29000, full: 46000 }
+        default_size: full
+        veg: false
+        spice: 3
+        allergens: []
+        spice_choice: true
+      - slug: keema-matar
+        name_en: Keema Matar
+        name_hi: कीमा मटर
+        aliases: [kheema matar, keema mutter, mutton keema, keema peas]
+        description: Minced mutton with green peas.
+        sizes: { half: 28000, full: 44000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: []
+        spice_choice: true
+      - slug: fish-curry
+        name_en: Fish Curry
+        name_hi: फ़िश करी
+        aliases: [machli curry, machhi curry, fish masala, macchi curry]
+        description: Fish in a tangy mustard and tomato curry.
+        sizes: { half: 28000, full: 45000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: [fish, mustard]
+        spice_choice: true
+      - slug: egg-curry
+        name_en: Egg Curry
+        name_hi: अंडा करी
+        aliases: [anda curry, egg masala, ande ki curry, anda masala]
+        description: Boiled eggs in an onion-tomato gravy.
+        sizes: { half: 16000, full: 26000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: [egg]
+        spice_choice: true
+      - slug: prawn-masala
+        name_en: Prawn Masala
+        name_hi: झींगा मसाला
+        aliases: [jhinga masala, prawns curry, shrimp masala, prawn curry]
+        description: Prawns in a coastal-style coconut masala.
+        sizes: { half: 32000, full: 50000 }
+        default_size: full
+        veg: false
+        spice: 2
+        allergens: [shellfish]
+        spice_choice: true
+
+  - slug: dal-rice-biryani
+    name_en: Dal, Rice & Biryani
+    name_hi: दाल, चावल और बिरयानी
+    items:
+      - slug: dal-makhani
+        name_en: Dal Makhani
+        name_hi: दाल मखनी
+        aliases: [dal makhni, daal makhani, makhani dal, kali dal, dal makhana]
+        description: Black lentils simmered overnight with butter and cream.
+        sizes: { half: 18000, full: 29000 }
+        default_size: full
+        veg: true
+        spice: 0
+        allergens: [dairy]
+        addons: [extra_butter]
+      - slug: dal-tadka
+        name_en: Dal Tadka
+        name_hi: दाल तड़का
+        aliases: [dal fry, daal tadka, yellow dal, tadka dal, dal tarka]
+        description: Yellow lentils tempered with cumin, garlic and red chilli in ghee.
+        sizes: { half: 14000, full: 22000 }
+        default_size: full
+        veg: true
+        spice: 1
+        allergens: [dairy]
+        spice_choice: true
+      - slug: jain-dal
+        name_en: Jain Dal
+        name_hi: जैन दाल
+        aliases: [dal jain, jain daal, jain dal fry, dal without onion garlic]
+        description: Yellow lentils without onion, garlic or root vegetables.
+        sizes: { half: 15000, full: 23000 }
+        default_size: full
+        veg: true
+        jain: true
+        spice: 0
+        allergens: [dairy]
+      - slug: jeera-rice
+        name_en: Jeera Rice
+        name_hi: जीरा राइस
+        aliases: [zeera rice, cumin rice, jira rice, jeera chawal]
+        description: Basmati rice tempered with cumin in ghee.
+        price_paise: 18000
+        veg: true
+        spice: 0
+        allergens: [dairy]
+      - slug: steamed-rice
+        name_en: Steamed Rice
+        name_hi: सादा चावल
+        aliases: [plain rice, chawal, white rice, sada chawal, plain chawal]
+        description: Plain steamed basmati rice.
+        price_paise: 15000
+        veg: true
+        jain: true
+        spice: 0
+        allergens: []
+      - slug: veg-biryani
+        name_en: Veg Biryani
+        name_hi: वेज बिरयानी
+        aliases: [veg biriyani, vegetable biryani, sabzi biryani, veg dum biryani]
+        description: Dum-cooked basmati with vegetables, saffron and fried onion.
+        price_paise: 28000
+        veg: true
+        spice: 1
+        allergens: [dairy, nuts]
+        spice_choice: true
+        addons: [raita]
+      - slug: chicken-biryani
+        name_en: Chicken Biryani
+        name_hi: चिकन बिरयानी
+        aliases: [chicken biriyani, murgh biryani, chiken biryani, chicken dum biryani]
+        description: Dum-cooked basmati layered with spiced chicken.
+        price_paise: 36000
+        veg: false
+        spice: 2
+        allergens: [dairy, nuts]
+        spice_choice: true
+        addons: [raita]
+      - slug: mutton-biryani
+        name_en: Mutton Biryani
+        name_hi: मटन बिरयानी
+        aliases: [gosht biryani, mutton biriyani, lamb biryani, mutton dum biryani]
+        description: Dum-cooked basmati layered with slow-cooked mutton.
+        price_paise: 44000
+        veg: false
+        spice: 2
+        allergens: [dairy, nuts]
+        spice_choice: true
+        addons: [raita]
+      - slug: egg-biryani
+        name_en: Egg Biryani
+        name_hi: अंडा बिरयानी
+        aliases: [anda biryani, egg biriyani, ande ki biryani, egg dum biryani]
+        description: Biryani rice with masala-fried boiled eggs.
+        price_paise: 30000
+        veg: false
+        spice: 2
+        allergens: [egg, dairy, nuts]
+        spice_choice: true
+        addons: [raita]
+      - slug: veg-pulao
+        name_en: Veg Pulao
+        name_hi: वेज पुलाव
+        aliases: [veg pulav, pulao, vegetable pulao, veg pilaf]
+        description: Basmati rice cooked with peas, carrots and whole spices.
+        price_paise: 24000
+        veg: true
+        spice: 0
+        allergens: [dairy, nuts]
+
+  - slug: breads
+    name_en: Breads
+    name_hi: रोटियाँ
+    items:
+      - slug: tandoori-roti
+        name_en: Tandoori Roti
+        name_hi: तंदूरी रोटी
+        aliases: [roti, tandoori rotti, tandoor roti, tanduri roti]
+        description: Whole-wheat flatbread from the tandoor.
+        price_paise: 3000
+        veg: true
+        spice: 0
+        allergens: [gluten]
+        addons: [butter_on_top]
+      - slug: butter-roti
+        name_en: Butter Roti
+        name_hi: बटर रोटी
+        aliases: [butter rotti, makhan roti, roti with butter, butter tandoori roti]
+        description: Tandoori roti brushed with butter.
+        price_paise: 4000
+        veg: true
+        spice: 0
+        allergens: [gluten, dairy]
+      - slug: plain-naan
+        name_en: Plain Naan
+        name_hi: सादा नान
+        aliases: [naan, nan, plain nan, sada naan]
+        description: Leavened white-flour bread from the tandoor.
+        price_paise: 5000
+        veg: true
+        spice: 0
+        allergens: [gluten, dairy]
+        addons: [butter_on_top]
+      - slug: butter-naan
+        name_en: Butter Naan
+        name_hi: बटर नान
+        aliases: [butter nan, makhan naan, buttur naan, butter naan roti]
+        description: Naan finished with butter.
+        price_paise: 6000
+        veg: true
+        spice: 0
+        allergens: [gluten, dairy]
+      - slug: garlic-naan
+        name_en: Garlic Naan
+        name_hi: गार्लिक नान
+        aliases: [lehsun naan, garlic nan, lahsun naan, garlic butter naan]
+        description: Naan with chopped garlic and coriander.
+        price_paise: 7000
+        veg: true
+        spice: 0
+        allergens: [gluten, dairy]
+        addons: [butter_on_top]
+      - slug: cheese-naan
+        name_en: Cheese Naan
+        name_hi: चीज़ नान
+        aliases: [cheese nan, chese naan, cheese stuffed naan, cheez naan]
+        description: Naan stuffed with melted cheese.
+        price_paise: 9000
+        veg: true
+        spice: 0
+        allergens: [gluten, dairy]
+        addons: [extra_cheese]
+      - slug: lachha-paratha
+        name_en: Lachha Paratha
+        name_hi: लच्छा पराठा
+        aliases: [laccha paratha, lachha parantha, layered paratha, lacha paratha]
+        description: Flaky layered whole-wheat paratha.
+        price_paise: 6500
+        veg: true
+        spice: 0
+        allergens: [gluten, dairy]
+        addons: [butter_on_top]
+      - slug: aloo-paratha
+        name_en: Aloo Paratha
+        name_hi: आलू पराठा
+        aliases: [alu paratha, aloo parantha, potato paratha, aloo ka paratha]
+        description: Whole-wheat paratha stuffed with spiced potato.
+        price_paise: 9000
+        veg: true
+        spice: 1
+        allergens: [gluten, dairy]
+        addons: [butter_on_top]
+      - slug: missi-roti
+        name_en: Missi Roti
+        name_hi: मिस्सी रोटी
+        aliases: [missi rotti, besan roti, missi tandoori roti, missy roti]
+        description: Gram-flour and wheat flatbread with spices.
+        price_paise: 5000
+        veg: true
+        spice: 1
+        allergens: [gluten]
+      - slug: rumali-roti
+        name_en: Rumali Roti
+        name_hi: रूमाली रोटी
+        aliases: [roomali roti, rumali rotti, handkerchief roti, romali roti]
+        description: Thin handkerchief bread from the inverted griddle.
+        price_paise: 4000
+        veg: true
+        spice: 0
+        allergens: [gluten]
+
+  - slug: drinks
+    name_en: Drinks
+    name_hi: पेय
+    items:
+      - slug: sweet-lassi
+        name_en: Sweet Lassi
+        name_hi: मीठी लस्सी
+        aliases: [meethi lassi, lassi, sweet lasi, mithi lassi]
+        description: Chilled sweetened yoghurt drink.
+        sizes: { regular: 9000, large: 13000 }
+        default_size: regular
+        veg: true
+        jain: true
+        spice: 0
+        allergens: [dairy]
+      - slug: salted-lassi
+        name_en: Salted Lassi
+        name_hi: नमकीन लस्सी
+        aliases: [namkeen lassi, salt lassi, namkin lassi, salty lassi]
+        description: Chilled yoghurt drink with salt and roasted cumin.
+        sizes: { regular: 9000, large: 13000 }
+        default_size: regular
+        veg: true
+        spice: 0
+        allergens: [dairy]
+      - slug: mango-lassi
+        name_en: Mango Lassi
+        name_hi: मैंगो लस्सी
+        aliases: [aam lassi, mango lasi, mango yoghurt drink, aam ki lassi]
+        description: Yoghurt blended with Alphonso mango pulp.
+        sizes: { regular: 11000, large: 15000 }
+        default_size: regular
+        veg: true
+        spice: 0
+        allergens: [dairy]
+      - slug: masala-chaas
+        name_en: Masala Chaas
+        name_hi: मसाला छाछ
+        aliases: [chaas, buttermilk, chhaachh, mattha, masala buttermilk]
+        description: Spiced buttermilk with mint and cumin.
+        price_paise: 7000
+        veg: true
+        spice: 0
+        allergens: [dairy]
+      - slug: masala-chai
+        name_en: Masala Chai
+        name_hi: मसाला चाय
+        aliases: [chai, tea, cutting chai, masala tea, adrak chai]
+        description: Milky tea brewed with ginger and cardamom.
+        price_paise: 5000
+        veg: true
+        spice: 0
+        allergens: [dairy]
+      - slug: fresh-lime-soda
+        name_en: Fresh Lime Soda
+        name_hi: फ़्रेश लाइम सोडा
+        aliases: [nimbu soda, lime soda, fresh lime, lemon soda, nimboo soda]
+        description: Fresh lime with soda, sweet, salted or mixed.
+        price_paise: 8000
+        veg: true
+        jain: true
+        spice: 0
+        allergens: []
+        choices:
+          key: taste
+          name_en: Taste
+          name_hi: स्वाद
+          options:
+            sweet: { name_en: Sweet, name_hi: मीठा }
+            salted: { name_en: Salted, name_hi: नमकीन }
+            mixed: { name_en: Mixed, name_hi: मिक्स }
+      - slug: jaljeera
+        name_en: Jaljeera
+        name_hi: जलजीरा
+        aliases: [jal jeera, jaljira, jal jira, jaljeera pani]
+        description: Tangy cumin and mint cooler.
+        price_paise: 6000
+        veg: true
+        spice: 1
+        allergens: []
+      - slug: mineral-water
+        name_en: Mineral Water
+        name_hi: मिनरल वॉटर
+        aliases: [water bottle, paani, pani ki bottle, bottled water]
+        description: One-litre sealed bottle.
+        price_paise: 4000
+        veg: true
+        jain: true
+        spice: 0
+        allergens: []
+      - slug: cold-coffee
+        name_en: Cold Coffee
+        name_hi: कोल्ड कॉफ़ी
+        aliases: [cold coffe, iced coffee, coffee shake, thandi coffee]
+        description: Blended chilled coffee with milk and ice cream.
+        price_paise: 12000
+        veg: true
+        spice: 0
+        allergens: [dairy]
+
+  - slug: desserts
+    name_en: Desserts
+    name_hi: मिठाइयाँ
+    items:
+      - slug: gulab-jamun
+        name_en: Gulab Jamun
+        name_hi: गुलाब जामुन
+        aliases: [gulab jamon, gulabjamun, jamun, gulab jaman]
+        description: Two warm milk-solid dumplings in cardamom syrup.
+        price_paise: 10000
+        veg: true
+        spice: 0
+        allergens: [dairy, gluten]
+      - slug: rasmalai
+        name_en: Rasmalai
+        name_hi: रसमलाई
+        aliases: [ras malai, rasmalayi, rasamalai, rus malai]
+        description: Cottage-cheese discs in saffron milk with pistachio.
+        price_paise: 14000
+        veg: true
+        spice: 0
+        allergens: [dairy, nuts]
+      - slug: gajar-halwa
+        name_en: Gajar ka Halwa
+        name_hi: गाजर का हलवा
+        aliases: [gajar halwa, carrot halwa, gajrela, gajar ka halva]
+        description: Slow-cooked carrot pudding with milk and nuts.
+        price_paise: 13000
+        veg: true
+        spice: 0
+        allergens: [dairy, nuts]
+      - slug: malai-kulfi
+        name_en: Malai Kulfi
+        name_hi: मलाई कुल्फ़ी
+        aliases: [kulfi, kulfee, malai kulfee, matka kulfi]
+        description: Dense frozen milk dessert with pistachio.
+        price_paise: 11000
+        veg: true
+        spice: 0
+        allergens: [dairy, nuts]
+      - slug: phirni
+        name_en: Phirni
+        name_hi: फिरनी
+        aliases: [firni, phirnee, rice pudding, kesar phirni]
+        description: Ground-rice pudding set in clay pots.
+        price_paise: 11000
+        veg: true
+        jain: true
+        spice: 0
+        allergens: [dairy, nuts]
+      - slug: kheer
+        name_en: Kheer
+        name_hi: खीर
+        aliases: [rice kheer, chawal ki kheer, khir, payasam]
+        description: Rice simmered in sweetened milk with cardamom.
+        price_paise: 11000
+        veg: true
+        jain: true
+        spice: 0
+        allergens: [dairy, nuts]
+      - slug: moong-dal-halwa
+        name_en: Moong Dal Halwa
+        name_hi: मूंग दाल हलवा
+        aliases: [moong halwa, mung dal halwa, moong daal halwa, dal halwa]
+        description: Lentil pudding slow-roasted in ghee.
+        price_paise: 15000
+        veg: true
+        spice: 0
+        allergens: [dairy, nuts]
+      - slug: shahi-tukda
+        name_en: Shahi Tukda
+        name_hi: शाही टुकड़ा
+        aliases: [shahi tukra, shahi tukde, double ka meetha, bread pudding]
+        description: Fried bread soaked in syrup, topped with rabri and nuts.
+        price_paise: 15000
+        veg: true
+        spice: 0
+        allergens: [dairy, gluten, nuts]
