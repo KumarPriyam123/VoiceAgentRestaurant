@@ -1,0 +1,51 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data: recordings, consent records, raw eval output, model weights
+data/
+recordings/
+evals/results/raw/
+*.safetensors
+*.bin
+*.ckpt
+*.pt
+*.onnx
+ml/asr/models/
+ml/asr/checkpoints/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.pnpm-store/
+next-env.d.ts
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Logs and run state
+*.log
+.run/
