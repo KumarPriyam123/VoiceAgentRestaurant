@@ -5,7 +5,7 @@ import { z } from "zod";
 export const envSchema = z.object({
   APP_ENV: z.enum(["dev", "test", "prod"]).default("dev"),
   LOG_LEVEL: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]).default("INFO"),
-  CORE_URL: z.url().default("http://localhost:8001"),
+  CORE_URL: z.url().default("http://127.0.0.1:8001"),
   // This service's token when calling core (INTERNAL_TOKEN_<CALLER>).
   INTERNAL_TOKEN_GATEWAY: z.string().min(32),
 });

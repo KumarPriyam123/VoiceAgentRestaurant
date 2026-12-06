@@ -9,7 +9,7 @@ const ENV_EXAMPLE = fileURLToPath(new URL("../../../.env.example", import.meta.u
 
 describe("web env", () => {
   it("defaults are valid", () => {
-    expect(loadEnv({}).GATEWAY_URL).toBe("http://localhost:4000");
+    expect(loadEnv({}).GATEWAY_URL).toBe("http://127.0.0.1:4000");
   });
 
   it("rejects a bad URL without echoing the value", () => {

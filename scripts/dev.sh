@@ -58,6 +58,8 @@ info "syncing dependencies"
 uv sync --all-packages --frozen --quiet
 pnpm install --frozen-lockfile --silent
 
+migrate_and_seed "$DATABASE_URL"
+
 set -m  # each background job gets its own process group (Linux kill_tree)
 for entry in "${SERVICES[@]}"; do
   IFS='|' read -r name port _ cmd <<<"$entry"

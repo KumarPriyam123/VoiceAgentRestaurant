@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Drop and recreate the local database. Refuses any DSN whose host is not
-# localhost / 127.0.0.1 / ::1, so it can never touch a deployed database.
+# Drop and recreate the local database, then apply migrations and the menu seed.
+# Refuses any DSN whose host is not localhost / 127.0.0.1 / ::1, so it can never
+# touch a deployed database.
 #   scripts/db-reset.sh                 reset DATABASE_URL from .env
 #   scripts/db-reset.sh <dsn>           reset another local database
 #   scripts/db-reset.sh --check-only <dsn>   only run the safety check
@@ -20,4 +21,6 @@ else
 fi
 [[ -n "$dsn" ]] || die "no DSN given and DATABASE_URL is not set"
 
-exec uv run --frozen --no-sync python -m orderbol_core.dev.db_reset "${args[@]}" "$dsn"
+uv run --frozen --no-sync python -m orderbol_core.dev.db_reset "${args[@]}" "$dsn"
+[[ ${#args[@]} -gt 0 ]] && exit 0  # --check-only
+migrate_and_seed "$dsn"

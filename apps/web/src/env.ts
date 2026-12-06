@@ -5,7 +5,7 @@ import { z } from "zod";
 export const envSchema = z.object({
   APP_ENV: z.enum(["dev", "test", "prod"]).default("dev"),
   LOG_LEVEL: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]).default("INFO"),
-  GATEWAY_URL: z.url().default("http://localhost:4000"),
+  GATEWAY_URL: z.url().default("http://127.0.0.1:4000"),
 });
 
 export type Env = z.infer<typeof envSchema>;
