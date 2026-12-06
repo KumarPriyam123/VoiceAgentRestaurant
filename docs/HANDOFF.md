@@ -2,51 +2,72 @@
 
 ## Current state
 
-**P00 — Foundation** is complete on branch `phase/p00-foundation` (not yet merged to `main`, not yet pushed: no GitHub remote exists).
+**P01 — Order engine and menu data** is complete on branch `phase/p01-order-engine` (P00 is merged into local `main`; nothing is pushed: no GitHub remote exists yet).
 
-- Monorepo: `uv` workspace (`packages/pycommon`, `services/{core,mcp,agent,voice}`, `evals`) and `pnpm` workspace (`apps/web`, `services/gateway`).
-- Every service has `GET /healthz`, one settings module, JSON logs with `request_id` (phone numbers masked), and a multi-stage non-root Dockerfile with a HEALTHCHECK. Python services also have `GET /readyz` (core checks Postgres).
-- `pycommon`: settings base, JSON logging, request-context middleware, internal bearer auth (`INTERNAL_TOKEN_<CALLER>`), and a pytest plugin that turns skipped Postgres tests into failures when `REQUIRE_PG=1`.
-- Core has `GET /internal/whoami` (accepts gateway, mcp, agent, voice tokens) to prove internal auth wiring. No business logic yet.
-- `infra/docker-compose.yml`: Postgres 17 + pgvector, Redis 7, n8n (its own `n8n` database and role on the same Postgres). An init script also creates `orderbol_test`.
-- Scripts: `dev.sh`, `test.sh`, `lint.sh`, `db-reset.sh`, `eval.sh` and `report.sh` (the last two exit 3 with "not implemented yet" until their phases).
-- Tests: `.env.example` drift (Python settings, TS zod schemas, compose variables), db-reset guard, repo hygiene (LF, gitignore, exec bit, Dockerfile rules), REQUIRE_PG guard.
-- CI: `.github/workflows/ci.yml` (lint, test with a Postgres service container, docker build of all six images). **Never run**: needs the private GitHub repo.
+P00 foundation (unchanged): uv + pnpm workspaces, six services with `/healthz`, JSON logs with request ids and phone masking, per-caller internal tokens, compose infra (Postgres 17 + pgvector, Redis 7, n8n), scripts, drift/guard/hygiene tests, CI workflow (never run).
+
+P01 adds, all in `services/core`:
+
+- **Schema** (`schema.py`, Alembic migration `0001`): restaurants, tables, categories, menu items, option groups and options, carts and lines, orders and lines (price snapshot), per-day order counters, calls, transcript turns, `events_outbox`, `processed_webhooks`. All in schema `app`; money columns are integer paise with CHECK constraints (e.g. `total = subtotal + tax + packaging`).
+- **Seed** (`seed/chulha.yaml`, loader `orderbol_core.seed`): Chulha & Co., 12 tables, 8 categories, 77 items with Devanagari names, 3–6 aliases, veg/Jain flags, spice level, listed allergens, and options (half/full, regular/large, spice level, add-ons with price deltas, a required sweet/salted/mixed choice for lime soda).
+- **Domain** (`domain/`, pure): pricing (`resolve_options`, `compute_totals`, tax rounded half up), HMAC confirmation tokens with key rotation, order transition table and order numbers, read-back text in English and Hindi.
+- **Store** (`store/`): cart engine with row locks and versioning, read-back + token, `place_order` (idempotent, version- and token-checked, price snapshot), order transitions, availability, transactional outbox.
+- **Internal API** (`api/`): `GET /menu`, `GET /menu/items/{id}`, `PATCH /menu/items/{id}/availability` (gateway), `POST /carts`, `GET /carts/{id}`, `POST/PATCH/DELETE /carts/{id}/lines…`, `PUT /carts/{id}/note`, `POST /carts/{id}/confirmation`, `POST /orders` (201 new, 200 replay), `GET /orders/{id}`, `POST /orders/{id}/transitions` (gateway). OpenAPI at `/openapi.json`. Errors: `{"error": {"code", "message", "details"}}`.
+- **Scripts**: `db-reset.sh` and `dev.sh` now run `alembic upgrade head` and the seed (both idempotent). `ensure_env` appends keys new in `.env.example` to an existing `.env`.
+
+Definition of done, each proven by a test in `services/core/tests/`:
+
+| DoD item | Test |
+|---|---|
+| Property test: total = Σ lines + tax + packaging, all integers | `test_pricing.py::test_total_is_lines_plus_tax_plus_packaging` (hypothesis, 300 carts) |
+| 20 parallel `place_order`, same key → 1 order; different keys → 1 order, rest 409 | `test_concurrency.py` (also: same key on two carts, 20 parallel adds lose nothing) |
+| Token rejected after any cart change and after TTL | `test_api_orders.py::test_token_rejected_after_any_cart_change`, `::test_token_expires_after_ttl` |
+| Stale order transition → 409 | `test_api_orders.py::test_stale_transition_returns_409` |
+| Outbox row iff commit | `test_outbox.py` (plain rollback, and failures injected after the event was written in `place_order` and `add_line`) |
+| Seed loads; `GET /menu` has every item with Hindi names and options | `test_seed.py`, `test_api_menu.py::test_get_menu_returns_every_item_with_hindi_names_and_options` |
+| Injection note stored verbatim, changes nothing | `test_api_carts.py::test_injection_note_is_stored_verbatim_and_changes_nothing` |
 
 ## How to run
 
 ```bash
-scripts/dev.sh            # creates .env on first run, starts infra + services, prints health table
+scripts/dev.sh            # creates/extends .env, starts infra, migrates + seeds, starts services
 DEV_DETACH=1 scripts/dev.sh   # same, but return instead of following logs
 scripts/dev.sh stop       # stop services;  scripts/dev.sh down  also stops infra
-scripts/test.sh           # starts compose Postgres, runs pytest (REQUIRE_PG=1) and vitest
-scripts/lint.sh           # gitleaks runs from its Docker image if no local binary
-scripts/db-reset.sh       # DATABASE_URL from .env; refuses non-loopback hosts
+scripts/test.sh           # compose Postgres + pytest (REQUIRE_PG=1) + vitest; ~2.5 min
+scripts/lint.sh           # ruff, mypy strict, eslint, tsc, CRLF, exec bit, gitleaks
+scripts/db-reset.sh       # drop + recreate local DB, migrate, seed; refuses non-loopback hosts
+uv run python -m orderbol_core.seed            # re-apply the seed (DATABASE_URL)
+uv run alembic -c services/core/alembic.ini upgrade head
 ```
 
-Service logs while `dev.sh` runs: `.run/logs/<service>.log`. Build an image: `docker build -f services/core/Dockerfile -t orderbol-core .` (context is always the repo root).
+Inside the core image: `alembic -c /app/core/alembic.ini upgrade head` and `python -m orderbol_core.seed --file /app/core/seed/chulha.yaml`.
+
+Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route needs `Authorization: Bearer <INTERNAL_TOKEN_...>` from `.env`.
 
 ## Hazards in play
 
-- **Port 5678 on this machine** is held by another project's n8n container (`infra-n8n-1`). This checkout's local `.env` sets `N8N_HOST_PORT=55678`; `.env.example` keeps 5678. Stop the other container to use 5678.
-- **Ports 5432 and 5433** are taken by local Postgres installs, so compose Postgres is on **55432** and Redis on **56379**.
-- **CRLF from Python on Windows**: `Path.write_text()` writes CRLF. Write generated files with `newline="\n"`. `lint.sh` and `tests/test_repo_hygiene.py` fail on CRLF in the working tree.
-- **FastAPI + `from __future__ import annotations`**: route annotations that reference closure-scoped dependencies (e.g. `auth.require(...)`) silently become query parameters (422). Route modules must not use the future import.
-- **Postgres init scripts run once.** If `infra/postgres/init` changes or fails, recreate the volume: `docker compose -f infra/docker-compose.yml --env-file .env down -v` (destroys local data).
-- **Environment precedence**: real environment variables win over `.env` (CI relies on this for `TEST_DATABASE_URL`). `test.sh` always forces `REQUIRE_PG=1`.
-- **pnpm 11 blocks dependency install scripts** unless listed under `allowBuilds` in `pnpm-workspace.yaml`.
-- `next dev` writes `apps/web/AGENTS.md` on every run; it is gitignored as framework output.
-- `npm` commands fail at the repo root with `EBADDEVENGINES` (Node 24 pin); use `pnpm`, or run `npm view` elsewhere.
+- **Use `127.0.0.1`, not `localhost`, for local DSNs and service URLs** on Windows: `localhost` tries `::1` first and costs ~2 s per new connection. `.env.example` now uses `127.0.0.1`; an older `.env` may still say `localhost` (edit it by hand: `ensure_env` never rewrites existing values).
+- **Confirmation key rotation**: add `k2:<secret>` to `CONFIRM_TOKEN_KEYS`, set `CONFIRM_TOKEN_ACTIVE_KID=k2`, restart core, and remove `k1` only after `CONFIRM_TOKEN_TTL_SECONDS` has passed. Secrets must be ≥ 32 bytes; core refuses to start otherwise.
+- **Re-seeding** keeps staff-set availability, updates prices, deletes options removed from the YAML and marks removed items unavailable. A cart line whose option was deleted makes that cart return 409 `OPTIONS_CHANGED` until the line is removed.
+- **Port 5678 on this machine** is held by another project's n8n container (`infra-n8n-1`); this checkout's `.env` uses `N8N_HOST_PORT=55678`. Postgres is on 55432 and Redis on 56379.
+- **CRLF from Python on Windows**: `Path.write_text()` writes CRLF; use `write_bytes` or `newline="\n"`. Edit shell scripts directly, never via escaped Python strings.
+- **FastAPI + `from __future__ import annotations`**: route modules (`main.py`, `api/routes.py`) must not use the future import.
+- **Postgres init scripts run once**; a broken init needs `down -v` (destroys local data).
+- **Windows console encoding**: printing `₹` or Devanagari from Python needs `PYTHONIOENCODING=utf-8`.
+- Real environment variables win over `.env`; `test.sh` forces `REQUIRE_PG=1`. The test fixtures refuse a test database whose name does not end in `_test`.
+- pnpm 11 `allowBuilds`; `next dev` writes a gitignored `apps/web/AGENTS.md`; `npm` fails at the repo root (`EBADDEVENGINES`).
 
 ## Next
 
-**P01 — Order engine and menu data** (`docs/phases/P01-order-engine.md`). Before starting: merge `phase/p00-foundation` into `main`, create the private GitHub repo, push, and confirm CI is green.
+**P02 — Speech-recognition baseline** (`docs/phases/P02-asr-baseline.md`). Before starting: merge `phase/p01-order-engine` into `main`; create the private GitHub repo, push, and confirm CI is green (CI has never run).
 
 ## Later
 
-- shadcn/ui init when the first real UI lands (P06 call page / P10 console); Auth.js in P10.
-- `REDIS_URL` setting when the outbox relay lands (P09/P10).
-- Container HEALTHCHECK probes write an access-log line every 10 s; log `/healthz` at DEBUG if it gets noisy.
-- Type-check test code with mypy (needs per-package runs; duplicate `test_app.py` module names).
-- Add shellcheck to `lint.sh`.
-- Planned upgrades to evaluate deliberately: pnpm 12, uv 0.13, TypeScript 7 (blocked on typescript-eslint).
+- Tighten cart/order callers to the services that really call them once the agent graph is fixed (P05).
+- `menu_items.embedding` (pgvector) and fuzzy search: P03.
+- Calls and transcript-turn API, recording notice and retention deletion (I7): with the voice phases.
+- Outbox relay to Redis/n8n (`published_at`, `attempts` are ready), `REDIS_URL` setting: P09/P10.
+- Cart `abandoned` status is in the schema but nothing sets it yet (needs a scheduled job in n8n, not an in-process scheduler).
+- `phone_hash` is accepted on carts but nothing computes it yet (gateway, P09); decide salt/pepper then.
+- Faster DB tests: the per-test reset (truncate, seed upsert, fresh engines) dominates core test time.
+- shadcn/ui and Auth.js (P10); mypy over test code; shellcheck in `lint.sh`; deliberate upgrades (pnpm 12, uv 0.13, TypeScript 7).
