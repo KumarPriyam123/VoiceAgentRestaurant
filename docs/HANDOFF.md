@@ -2,7 +2,7 @@
 
 ## Current state
 
-**P01 — Order engine and menu data** is complete on branch `phase/p01-order-engine` (P00 is merged into local `main`; nothing is pushed: no GitHub remote exists yet).
+**P01 — Order engine and menu data** is complete and fast-forward merged into local `main` (`9449aea`). Branch `phase/p02-asr-baseline` is created from it; **P02 has no code yet** (see Next). Nothing is pushed: no GitHub remote exists yet.
 
 P00 foundation (unchanged): uv + pnpm workspaces, six services with `/healthz`, JSON logs with request ids and phone masking, per-caller internal tokens, compose infra (Postgres 17 + pgvector, Redis 7, n8n), scripts, drift/guard/hygiene tests, CI workflow (never run).
 
@@ -59,7 +59,25 @@ Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route need
 
 ## Next
 
-**P02 — Speech-recognition baseline** (`docs/phases/P02-asr-baseline.md`). Before starting: merge `phase/p01-order-engine` into `main`; create the private GitHub repo, push, and confirm CI is green (CI has never run).
+**P02 — Speech-recognition baseline** (`docs/phases/P02-asr-baseline.md`), on branch `phase/p02-asr-baseline`. Still open from before: create the private GitHub repo, push, and confirm CI is green (CI has never run).
+
+Planned order of work (build and test everything with fakes first, then run the real engines):
+
+1. Read the current official docs and pin versions: OpenAI transcription models and endpoint, Sarvam speech-to-text (the docs mention Saaras v3 with verbatim, transliterated, code-mixed and translated modes: **unverified, confirm**), faster-whisper (`small`, `large-v3-turbo`), plus libraries for WER/CER (e.g. jiwer), fuzzy matching (e.g. rapidfuzz), audio I/O (e.g. sounddevice, soundfile) and a TTS for the synthetic set.
+2. Prompt scripts generated from `services/core/seed/chulha.yaml` with templates; `evals/asr/manifest.csv` (path, speaker_id, source, reference Roman + Devanagari, expected dish ids). Audio and consent records live in `data/asr/` (gitignored); git holds manifests only.
+3. Normaliser: one Roman form for hypothesis and reference. Rule-based Devanagari transliteration plus a lexicon built from the menu's parallel English/Hindi names (e.g. बटर ↔ butter), Roman spelling folding (paneer/panir, makhani/makhni), number words to digits. DoD test: the same sentence in Devanagari and Roman scores 0 errors.
+4. Metrics: WER, CER and dish-name error rate (alias matching against the menu, fuzzy threshold recorded in results), with hand-made unit cases.
+5. Engine interface with per-call timing; adapters for faster-whisper small and large-v3-turbo, OpenAI and Sarvam (two output modes), so at least 5 configurations. Fakes for unit tests, one `LIVE=1` smoke test each.
+6. `scripts/record.sh` recording helper: consent step per speaker (pseudonymous ids like `S01`), 16 kHz mono WAV, re-record and skip, and `delete --speaker` that removes a speaker's audio, consent record and manifest rows.
+7. Synthetic set via TTS in several voices, always reported separately from real audio (I11).
+8. `scripts/eval.sh asr` writes results JSON and a markdown table: engine, WER, CER, dish-name error rate, p50/p95 latency, and cost per minute from a dated price table.
+
+Needs from Kumar before the real runs:
+
+- 5+ consenting speakers for 150+ utterances (recorded with the helper); their pseudonymous ids go in `evals/asr/TEST_SPEAKERS.txt`.
+- `OPENAI_API_KEY` and `SARVAM_API_KEY` entered in `.env` yourself, and an OK for the paid API spend of the eval and TTS runs.
+- Permission to download the faster-whisper model weights (`small` about 0.5 GB, `large-v3-turbo` about 1.6 GB; confirm sizes and source before downloading).
+- **ASK (phase file):** which engine becomes pipeline A's default, after you see the table.
 
 ## Later
 
