@@ -1,0 +1,18 @@
+[project]
+name = "pycommon"
+version = "0.1.0"
+description = "Shared settings, logging, request context and internal auth for OrderBol Python services"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.165.2",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+  "asyncpg==0.32.0",
+]
+
+[project.entry-points.pytest11]
+orderbol_pg = "pycommon.testing.pytest_pg"
+
+[build-system]
+requires = ["uv_build==0.12.1"]
+build-backend = "uv_build"

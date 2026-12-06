@@ -1,0 +1,13 @@
+[project]
+name = "orderbol-mcp"
+version = "0.1.0"
+description = "OrderBol MCP server: tools and resources over core's API."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pycommon",
+  "uvicorn[standard]==0.55.0",
+]
+
+[build-system]
+requires = ["uv_build==0.12.1"]
+build-backend = "uv_build"

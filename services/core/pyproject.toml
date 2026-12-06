@@ -1,0 +1,15 @@
+[project]
+name = "orderbol-core"
+version = "0.1.0"
+description = "OrderBol core: menu, carts, orders, calls. The only writer of restaurant data (I1)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pycommon",
+  "uvicorn[standard]==0.55.0",
+  "sqlalchemy[asyncio]==2.1.10",
+  "asyncpg==0.32.0",
+]
+
+[build-system]
+requires = ["uv_build==0.12.1"]
+build-backend = "uv_build"

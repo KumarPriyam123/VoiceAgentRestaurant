@@ -1,0 +1,13 @@
+[project]
+name = "orderbol-voice"
+version = "0.1.0"
+description = "OrderBol voice service: pipelines A and B, latency marks, recordings."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pycommon",
+  "uvicorn[standard]==0.55.0",
+]
+
+[build-system]
+requires = ["uv_build==0.12.1"]
+build-backend = "uv_build"

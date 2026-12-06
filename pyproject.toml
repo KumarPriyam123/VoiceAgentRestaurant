@@ -1,0 +1,99 @@
+[project]
+name = "orderbol"
+version = "0.0.0"
+description = "OrderBol monorepo root (workspace only, not a package)"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "httpx2==2.18.0",
+  "ruff==0.17.6",
+  "mypy==2.4.1",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+  "packages/pycommon",
+  "services/core",
+  "services/mcp",
+  "services/agent",
+  "services/voice",
+  "evals",
+]
+
+[tool.uv.sources]
+pycommon = { workspace = true }
+orderbol-core = { workspace = true }
+orderbol-mcp = { workspace = true }
+orderbol-agent = { workspace = true }
+orderbol-voice = { workspace = true }
+orderbol-evals = { workspace = true }
+
+# ---------- pytest ----------
+[tool.pytest.ini_options]
+minversion = "9.0"
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib", "-p", "pytester"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = [
+  "tests",
+  "packages/pycommon/tests",
+  "services/core/tests",
+  "services/mcp/tests",
+  "services/agent/tests",
+  "services/voice/tests",
+  "evals/tests",
+]
+markers = [
+  "pg: needs a real Postgres (TEST_DATABASE_URL). Must not skip when REQUIRE_PG=1.",
+]
+filterwarnings = ["error"]
+
+# ---------- ruff ----------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["apps", "node_modules", ".next"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F", "I", "B", "UP", "S", "ASYNC", "RUF", "SIM", "PT", "N", "C4", "DTZ", "T20",
+]
+ignore = ["S101"]  # asserts are fine in tests; production code uses explicit checks
+
+[tool.ruff.lint.isort]
+known-first-party = [
+  "pycommon", "orderbol_core", "orderbol_mcp", "orderbol_agent", "orderbol_voice", "orderbol_evals",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106", "S108", "S603", "S607"]
+"tests/**" = ["S105", "S106", "S108", "S603", "S607"]
+"scripts/**" = ["T20", "S603", "S607"]
+
+# ---------- mypy ----------
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+pretty = true
+plugins = ["pydantic.mypy"]
+explicit_package_bases = true
+mypy_path = [
+  "packages/pycommon/src",
+  "services/core/src",
+  "services/mcp/src",
+  "services/agent/src",
+  "services/voice/src",
+  "evals/src",
+]
+
+[[tool.mypy.overrides]]
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true

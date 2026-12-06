@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - services/gateway
+
+# Only these dependencies may run install scripts (pnpm blocks all others).
+allowBuilds:
+  esbuild: true
+
+# `pnpm add` writes exact versions; every dependency is pinned.
+savePrefix: ""
