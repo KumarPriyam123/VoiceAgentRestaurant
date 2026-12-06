@@ -68,7 +68,7 @@ kill_tree() {
 # Wait until a URL answers 200, or fail after $2 seconds.
 wait_http() {
   local url="$1" timeout="${2:-60}" waited=0
-  until curl -fsS -o /dev/null --max-time 2 "$url"; do
+  until curl -fs -o /dev/null --max-time 2 "$url"; do
     sleep 1
     waited=$((waited + 1))
     (( waited >= timeout )) && return 1

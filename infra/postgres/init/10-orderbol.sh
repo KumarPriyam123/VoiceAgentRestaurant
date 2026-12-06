@@ -10,5 +10,5 @@ psql -v ON_ERROR_STOP=1 \
   -v test_db="${POSTGRES_DB}_test" <<'SQL'
 CREATE ROLE :"n8n_user" LOGIN PASSWORD :'n8n_pass';
 CREATE DATABASE n8n OWNER :"n8n_user";
-CREATE DATABASE :"test_db" OWNER CURRENT_USER;
+CREATE DATABASE :"test_db";
 SQL
