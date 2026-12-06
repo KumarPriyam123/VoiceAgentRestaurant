@@ -12,6 +12,15 @@ export default defineConfig([
     },
   },
   {
+    rules: {
+      // Express error handlers must declare all four parameters.
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
     files: ["**/*.js"],
     ...tseslint.configs.disableTypeChecked,
   },

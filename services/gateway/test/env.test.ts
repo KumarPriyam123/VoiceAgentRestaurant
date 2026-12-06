@@ -12,7 +12,8 @@ function exampleKeys(): Set<string> {
   for (const raw of readFileSync(ENV_EXAMPLE, "utf8").split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    keys.add(line.split("=", 1)[0]!.trim());
+    const [key = ""] = line.split("=", 1);
+    keys.add(key.trim());
   }
   return keys;
 }
