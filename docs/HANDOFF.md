@@ -35,6 +35,7 @@ Service logs while `dev.sh` runs: `.run/logs/<service>.log`. Build an image: `do
 - **Postgres init scripts run once.** If `infra/postgres/init` changes or fails, recreate the volume: `docker compose -f infra/docker-compose.yml --env-file .env down -v` (destroys local data).
 - **Environment precedence**: real environment variables win over `.env` (CI relies on this for `TEST_DATABASE_URL`). `test.sh` always forces `REQUIRE_PG=1`.
 - **pnpm 11 blocks dependency install scripts** unless listed under `allowBuilds` in `pnpm-workspace.yaml`.
+- `next dev` writes `apps/web/AGENTS.md` on every run; it is gitignored as framework output.
 - `npm` commands fail at the repo root with `EBADDEVENGINES` (Node 24 pin); use `pnpm`, or run `npm view` elsewhere.
 
 ## Next

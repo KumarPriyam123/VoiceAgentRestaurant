@@ -49,3 +49,6 @@ Thumbs.db
 # Logs and run state
 *.log
 .run/
+
+# Written by `next dev` on every run (framework output, not project docs)
+apps/web/AGENTS.md
