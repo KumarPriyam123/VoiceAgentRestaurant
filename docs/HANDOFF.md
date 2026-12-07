@@ -2,30 +2,34 @@
 
 ## Current state
 
-**P01 — Order engine and menu data** is complete and fast-forward merged into local `main` (`9449aea`). Branch `phase/p02-asr-baseline` is created from it; **P02 has no code yet** (see Next). Nothing is pushed: no GitHub remote exists yet.
+**P02 — Speech-recognition baseline: tooling built and tested; measurements not run yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without audio, API keys or model weights is done and green; the real runs need four things from Kumar (see Next). P01 is merged into local `main` (`9449aea`). Nothing is pushed: no GitHub remote exists yet.
 
-P00 foundation (unchanged): uv + pnpm workspaces, six services with `/healthz`, JSON logs with request ids and phone masking, per-caller internal tokens, compose infra (Postgres 17 + pgvector, Redis 7, n8n), scripts, drift/guard/hygiene tests, CI workflow (never run).
+P00 foundation and P01 order engine are unchanged (schema, seed of 77 dishes, pricing, confirmation tokens, cart/order engine with outbox, internal API; see `docs/DECISIONS.md`).
 
-P01 adds, all in `services/core`:
+P02 adds, all in `evals/` (package `orderbol-evals`, CLI `orderbol-eval`):
 
-- **Schema** (`schema.py`, Alembic migration `0001`): restaurants, tables, categories, menu items, option groups and options, carts and lines, orders and lines (price snapshot), per-day order counters, calls, transcript turns, `events_outbox`, `processed_webhooks`. All in schema `app`; money columns are integer paise with CHECK constraints (e.g. `total = subtotal + tax + packaging`).
-- **Seed** (`seed/chulha.yaml`, loader `orderbol_core.seed`): Chulha & Co., 12 tables, 8 categories, 77 items with Devanagari names, 3–6 aliases, veg/Jain flags, spice level, listed allergens, and options (half/full, regular/large, spice level, add-ons with price deltas, a required sweet/salted/mixed choice for lime soda).
-- **Domain** (`domain/`, pure): pricing (`resolve_options`, `compute_totals`, tax rounded half up), HMAC confirmation tokens with key rotation, order transition table and order numbers, read-back text in English and Hindi.
-- **Store** (`store/`): cart engine with row locks and versioning, read-back + token, `place_order` (idempotent, version- and token-checked, price snapshot), order transitions, availability, transactional outbox.
-- **Internal API** (`api/`): `GET /menu`, `GET /menu/items/{id}`, `PATCH /menu/items/{id}/availability` (gateway), `POST /carts`, `GET /carts/{id}`, `POST/PATCH/DELETE /carts/{id}/lines…`, `PUT /carts/{id}/note`, `POST /carts/{id}/confirmation`, `POST /orders` (201 new, 200 replay), `GET /orders/{id}`, `POST /orders/{id}/transitions` (gateway). OpenAPI at `/openapi.json`. Errors: `{"error": {"code", "message", "details"}}`.
-- **Scripts**: `db-reset.sh` and `dev.sh` now run `alembic upgrade head` and the seed (both idempotent). `ensure_env` appends keys new in `.env.example` to an existing `.env`.
+- **Dataset files** (`evals/asr/`, git): `prompts.csv` (200 prompts generated from the seed menu by `templates.yaml` + `spoken_forms.yaml`; the first 150 cover all 77 dishes), `manifest.csv` (header only so far), `lexicon.yaml` + generated `lexicon_classes.txt`, `engines.yaml` (6 configurations), `prices.yaml` (dated), `synthetic.yaml`, `CONSENT.md` (v1), `TEST_SPEAKERS.txt` (no speakers yet). Audio, consent records and model weights go to `ASR_DATA_DIR` (`data/asr`, gitignored).
+- **Normaliser** (`asr/translit.py`, `asr/text.py`, `asr/vocab.py`): Devanagari→Roman, spelling folds, number words, menu-derived spelling classes.
+- **Metrics** (`asr/metrics.py`, `asr/dishes.py`): corpus WER/CER (jiwer), dish-name error rate (rapidfuzz alias matching, threshold 85), nearest-rank p50/p95.
+- **Engines** (`asr/engines/`): faster-whisper small and large-v3-turbo (local CPU), OpenAI `gpt-transcribe` with and without menu keyword hints, Sarvam `saaras:v4` codemix and translit; a fake engine for tests.
+- **Runner + report** (`asr/runner.py`, `asr/report.py`): `evals/results/asr/<UTC stamp>.json` + `.md` (real and synthetic in separate tables), raw per-clip lines in `evals/results/raw/asr/` (gitignored).
+- **Recording helper** (`asr/record.py`, `asr/speakers.py`): consent step, 16 kHz capture with level warnings, keep/re-record/play/skip/quit, delete-speaker with tombstone.
+- **Synthetic set** (`asr/tts.py`): Sarvam `bulbul:v4-flash`, 100 prompts × 6 voices, resumable.
+- **Scripts**: `scripts/eval.sh asr`, `scripts/asr.sh <models|synth|check|prompts|lexicon|delete>`, `scripts/record.sh`. Paid steps print a ₹ estimate and ask first.
 
-Definition of done, each proven by a test in `services/core/tests/`:
+Definition of done (phase file), honestly:
 
-| DoD item | Test |
-|---|---|
-| Property test: total = Σ lines + tax + packaging, all integers | `test_pricing.py::test_total_is_lines_plus_tax_plus_packaging` (hypothesis, 300 carts) |
-| 20 parallel `place_order`, same key → 1 order; different keys → 1 order, rest 409 | `test_concurrency.py` (also: same key on two carts, 20 parallel adds lose nothing) |
-| Token rejected after any cart change and after TTL | `test_api_orders.py::test_token_rejected_after_any_cart_change`, `::test_token_expires_after_ttl` |
-| Stale order transition → 409 | `test_api_orders.py::test_stale_transition_returns_409` |
-| Outbox row iff commit | `test_outbox.py` (plain rollback, and failures injected after the event was written in `place_order` and `add_line`) |
-| Seed loads; `GET /menu` has every item with Hindi names and options | `test_seed.py`, `test_api_menu.py::test_get_menu_returns_every_item_with_hindi_names_and_options` |
-| Injection note stored verbatim, changes nothing | `test_api_carts.py::test_injection_note_is_stored_verbatim_and_changes_nothing` |
+| DoD item | Status | Evidence |
+|---|---|---|
+| 150+ real utterances from 5+ speakers; consent recorded for each | **Not done** | Needs speakers; the helper and consent flow are tested with a fake microphone only (`test_speakers_record.py`) |
+| Table with ≥ 4 engine configurations, real and synthetic separate | **Not done** | 6 configurations wired; report separation tested with fake engines (`test_runner.py`), but no real numbers exist |
+| Normaliser: same sentence in Devanagari and Roman scores 0 errors | Done | `test_normaliser.py::test_same_sentence_in_devanagari_and_roman_scores_zero_errors`, and all 200 prompts (`::test_every_prompt_scores_zero_errors_across_scripts`) |
+| Dish-name error rate unit-tested on hand-made cases (alias, misspelling, missing) | Done | `test_dishes.py` |
+| Test speakers listed in `evals/asr/TEST_SPEAKERS.txt` | File exists, empty | `record.sh` adds each speaker on their first kept clip |
+
+Failure mode guarded against ("script differences counted as errors"): `test_every_prompt_scores_zero_errors_across_scripts`; "an engine that can't hear dal makhani" is guarded only once the real table exists.
+
+Not verified: microphone capture on real hardware, any live API call (the `LIVE=1` smoke tests have not run: no keys yet), model download and local transcription with real weights, real latency.
 
 ## How to run
 
@@ -44,6 +48,20 @@ Inside the core image: `alembic -c /app/core/alembic.ini upgrade head` and `pyth
 
 Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route needs `Authorization: Bearer <INTERNAL_TOKEN_...>` from `.env`.
 
+P02 (speech recognition):
+
+```bash
+scripts/asr.sh check                 # manifest, prompts, consent and audio consistent?
+scripts/asr.sh models                # download pinned faster-whisper weights (~2.1 GB, asks first)
+scripts/record.sh --list-devices
+scripts/record.sh --speaker S01      # consent on first use, then ~30 prompts; Enter/s/q
+scripts/asr.sh synth                 # synthetic set via Sarvam TTS (paid, asks first, resumable)
+scripts/eval.sh asr                  # all engines, real + synthetic; asks before paid engines
+scripts/eval.sh asr --engine fw-small --source real --limit 10   # cheap smoke run
+scripts/asr.sh delete --speaker S01  # withdrawal: delete all of S01's data (asks first)
+LIVE=1 uv run pytest evals/tests/asr/test_live_apis.py           # paid smoke tests, a few paise
+```
+
 ## Hazards in play
 
 - **Use `127.0.0.1`, not `localhost`, for local DSNs and service URLs** on Windows: `localhost` tries `::1` first and costs ~2 s per new connection. `.env.example` now uses `127.0.0.1`; an older `.env` may still say `localhost` (edit it by hand: `ensure_env` never rewrites existing values).
@@ -56,28 +74,23 @@ Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route need
 - **Windows console encoding**: printing `₹` or Devanagari from Python needs `PYTHONIOENCODING=utf-8`.
 - Real environment variables win over `.env`; `test.sh` forces `REQUIRE_PG=1`. The test fixtures refuse a test database whose name does not end in `_test`.
 - pnpm 11 `allowBuilds`; `next dev` writes a gitignored `apps/web/AGENTS.md`; `npm` fails at the repo root (`EBADDEVENGINES`).
+- **Raw voice recordings and consent records are personal data.** They live only in `data/asr/` (gitignored). Never copy them into the repo, a gist or a public dataset. A withdrawal is `scripts/asr.sh delete --speaker <id>`; then commit the manifest/`TEST_SPEAKERS.txt` change and re-run the eval (old results files still include the speaker in their averages).
+- **Paid APIs**: OpenAI and Sarvam keys go in `.env` (never printed; check presence only). Every paid command asks first; `--yes` skips the question, so use it only when the estimate is known.
+- **Prompts and spelling classes are generated**: after editing the seed menu, `templates.yaml`, `spoken_forms.yaml` or `lexicon.yaml`, run `scripts/asr.sh prompts` and `scripts/asr.sh lexicon --write`, review the diff, and remember that changing prompts invalidates recordings of changed prompts (`check` reports them).
+- **Evals extras** (faster-whisper, sounddevice) are installed by the eval scripts with `--inexact`; a plain `uv sync --frozen` removes them again (harmless, the scripts reinstall).
 
 ## Next
 
-**P02 — Speech-recognition baseline** (`docs/phases/P02-asr-baseline.md`), on branch `phase/p02-asr-baseline`. Still open from before: create the private GitHub repo, push, and confirm CI is green (CI has never run).
+Finish **P02**. Needed from Kumar, in this order:
 
-Planned order of work (build and test everything with fakes first, then run the real engines):
+1. **API keys**: put `OPENAI_API_KEY` and `SARVAM_API_KEY` in `.env` yourself (the scripts read them; nothing prints them).
+2. **Permission to download model weights** from Hugging Face (MIT licence): `Systran/faster-whisper-small` 486 MB and `dropbox-dash/faster-whisper-large-v3-turbo` 1,622 MB, pinned commits in `engines.yaml`. Then `scripts/asr.sh models`.
+3. **OK for paid spend** (estimates at 2026-12-07 prices, excl. GST): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes over ~10 min real + ~35 min synthetic ≈ ₹45; OpenAI 2 configs over the same ≈ $0.41 (≈ ₹38). Total ≈ ₹125. Each command shows its own estimate before spending.
+4. **5+ consenting adult speakers**, ~30 prompts each (`scripts/record.sh --speaker S01` … `S05`), 150+ utterances in total. Read them CONSENT.md first; the helper records consent.
 
-1. Read the current official docs and pin versions: OpenAI transcription models and endpoint, Sarvam speech-to-text (the docs mention Saaras v3 with verbatim, transliterated, code-mixed and translated modes: **unverified, confirm**), faster-whisper (`small`, `large-v3-turbo`), plus libraries for WER/CER (e.g. jiwer), fuzzy matching (e.g. rapidfuzz), audio I/O (e.g. sounddevice, soundfile) and a TTS for the synthetic set.
-2. Prompt scripts generated from `services/core/seed/chulha.yaml` with templates; `evals/asr/manifest.csv` (path, speaker_id, source, reference Roman + Devanagari, expected dish ids). Audio and consent records live in `data/asr/` (gitignored); git holds manifests only.
-3. Normaliser: one Roman form for hypothesis and reference. Rule-based Devanagari transliteration plus a lexicon built from the menu's parallel English/Hindi names (e.g. बटर ↔ butter), Roman spelling folding (paneer/panir, makhani/makhni), number words to digits. DoD test: the same sentence in Devanagari and Roman scores 0 errors.
-4. Metrics: WER, CER and dish-name error rate (alias matching against the menu, fuzzy threshold recorded in results), with hand-made unit cases.
-5. Engine interface with per-call timing; adapters for faster-whisper small and large-v3-turbo, OpenAI and Sarvam (two output modes), so at least 5 configurations. Fakes for unit tests, one `LIVE=1` smoke test each.
-6. `scripts/record.sh` recording helper: consent step per speaker (pseudonymous ids like `S01`), 16 kHz mono WAV, re-record and skip, and `delete --speaker` that removes a speaker's audio, consent record and manifest rows.
-7. Synthetic set via TTS in several voices, always reported separately from real audio (I11).
-8. `scripts/eval.sh asr` writes results JSON and a markdown table: engine, WER, CER, dish-name error rate, p50/p95 latency, and cost per minute from a dated price table.
+Then: `scripts/asr.sh check`, `scripts/eval.sh asr`, commit the results JSON/markdown and the manifest, tick the DoD items that are then true, and **ASK** Kumar which engine becomes pipeline A's default after he sees the real-recordings table.
 
-Needs from Kumar before the real runs:
-
-- 5+ consenting speakers for 150+ utterances (recorded with the helper); their pseudonymous ids go in `evals/asr/TEST_SPEAKERS.txt`.
-- `OPENAI_API_KEY` and `SARVAM_API_KEY` entered in `.env` yourself, and an OK for the paid API spend of the eval and TTS runs.
-- Permission to download the faster-whisper model weights (`small` about 0.5 GB, `large-v3-turbo` about 1.6 GB; confirm sizes and source before downloading).
-- **ASK (phase file):** which engine becomes pipeline A's default, after you see the table.
+Still open from before: create the private GitHub repo, push, and confirm CI is green (CI has never run).
 
 ## Later
 
@@ -89,3 +102,5 @@ Needs from Kumar before the real runs:
 - `phone_hash` is accepted on carts but nothing computes it yet (gateway, P09); decide salt/pepper then.
 - Faster DB tests: the per-test reset (truncate, seed upsert, fresh engines) dominates core test time.
 - shadcn/ui and Auth.js (P10); mypy over test code; shellcheck in `lint.sh`; deliberate upgrades (pnpm 12, uv 0.13, TypeScript 7).
+- P08 fine-tune must exclude every id in `evals/asr/TEST_SPEAKERS.txt`; keep the ASR normaliser and dish matcher as the shared scorer.
+- Streaming STT (P06): the engine protocol here is batch-only, one clip at a time.
