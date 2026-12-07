@@ -13,6 +13,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
+import numpy as np
+import numpy.typing as npt
+
+from orderbol_evals.asr.audio import AudioFormatError, pcm_frames, require_dataset_format
 from orderbol_evals.asr.config import FasterWhisperConfig
 from orderbol_evals.asr.engines.base import Clip, EngineError
 
@@ -62,13 +66,28 @@ class _Segment(Protocol):
 
 
 class _Model(Protocol):
-    def transcribe(self, audio: str, **kwargs: Any) -> tuple[Any, Any]: ...
+    def transcribe(self, audio: npt.NDArray[np.float32], **kwargs: Any) -> tuple[Any, Any]: ...
+
+
+def load_samples(clip: Clip) -> npt.NDArray[np.float32]:
+    """Dataset WAV (16 kHz mono 16-bit) as float32 in [-1, 1].
+
+    Decoded here rather than by faster-whisper, whose PyAV decoder passes
+    ``metadata_errors`` to ``av.open``, which PyAV 19 no longer accepts.
+    """
+    data = clip.read()
+    try:
+        require_dataset_format(data)
+    except AudioFormatError as exc:
+        raise EngineError(f"{clip.utt_id}: {exc}") from exc
+    pcm = np.frombuffer(pcm_frames(data), dtype="<i2")
+    return (pcm.astype(np.float32) / 32768.0).astype(np.float32)
 
 
 ModelFactory = Callable[[FasterWhisperConfig, Path], _Model]
 
 
-def _load_model(cfg: FasterWhisperConfig, path: Path) -> _Model:
+def load_model(cfg: FasterWhisperConfig, path: Path) -> _Model:
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:  # pragma: no cover - depends on the installed extras
@@ -90,7 +109,7 @@ class FasterWhisperEngine:
         self,
         cfg: FasterWhisperConfig,
         models_root: Path,
-        factory: ModelFactory = _load_model,
+        factory: ModelFactory = load_model,
     ) -> None:
         self.id = cfg.id
         self.cfg = cfg
@@ -126,7 +145,7 @@ class FasterWhisperEngine:
         if self._model is None:
             raise EngineError("warm_up() was not called")
         segments, _info = self._model.transcribe(
-            str(clip.path),
+            load_samples(clip),
             language=self.cfg.language,
             beam_size=self.cfg.beam_size,
             condition_on_previous_text=False,

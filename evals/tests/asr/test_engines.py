@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx2
+import numpy as np
 import pytest
 from asr_testkit import tone
 from pydantic import SecretStr
@@ -277,9 +278,9 @@ class FakeSegment:
 
 class FakeModel:
     def __init__(self) -> None:
-        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.calls: list[tuple[Any, dict[str, Any]]] = []
 
-    def transcribe(self, audio: str, **kwargs: Any) -> tuple[Any, Any]:
+    def transcribe(self, audio: Any, **kwargs: Any) -> tuple[Any, Any]:
         self.calls.append((audio, kwargs))
         return iter([FakeSegment(" ek paneer "), FakeSegment(" tikka ")]), None
 
@@ -309,7 +310,11 @@ def test_faster_whisper_transcribes_with_pinned_options(tmp_path: Path, clip: Cl
     engine.warm_up()
     assert engine.transcribe(clip) == "ek paneer tikka"
     assert loaded == [d]
-    _, kwargs = model.calls[0]
+    audio, kwargs = model.calls[0]
+    assert isinstance(audio, np.ndarray)
+    assert audio.dtype == np.float32
+    assert audio.shape == (16000,)  # one second at 16 kHz
+    assert 0.29 < float(np.abs(audio).max()) < 0.31  # tone() amplitude 0.3
     assert kwargs == {
         "language": cfg.language,
         "beam_size": cfg.beam_size,
@@ -317,3 +322,17 @@ def test_faster_whisper_transcribes_with_pinned_options(tmp_path: Path, clip: Cl
         "vad_filter": False,
     }
     assert engine.describe()["revision"] == cfg.revision
+
+
+def test_faster_whisper_rejects_clips_in_the_wrong_format(tmp_path: Path) -> None:
+    cfg = engine_cfg("fw-small")
+    d = model_dir(tmp_path, cfg)
+    d.mkdir(parents=True)
+    (d / "model.bin").write_bytes(b"x")
+    (d / "config.json").write_text("{}", encoding="utf-8")
+    path = tmp_path / "x.wav"
+    path.write_bytes(wav_bytes(tone(0.2), sample_rate=44100))
+    engine = FasterWhisperEngine(cfg, tmp_path, factory=lambda c, p: FakeModel())
+    engine.warm_up()
+    with pytest.raises(EngineError, match="16000 Hz"):
+        engine.transcribe(Clip("x", path, 200))
