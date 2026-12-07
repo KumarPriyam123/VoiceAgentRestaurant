@@ -1,0 +1,139 @@
+"""Local speech-to-text with faster-whisper (CTranslate2 Whisper) on the CPU.
+
+Weights are downloaded once, pinned by Hugging Face commit, into
+``ASR_DATA_DIR/models/<repo>/<revision>``; the engine never downloads on its own,
+so an eval run can't silently fetch gigabytes. faster-whisper is an optional
+extra (``local-asr``) and imported lazily.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any, Protocol
+
+from orderbol_evals.asr.config import FasterWhisperConfig
+from orderbol_evals.asr.engines.base import Clip, EngineError
+
+# The files faster-whisper loads (the same list its own download_model uses).
+MODEL_FILES = [
+    "config.json",
+    "preprocessor_config.json",
+    "model.bin",
+    "tokenizer.json",
+    "vocabulary.*",
+]
+
+
+def model_dir(models_root: Path, cfg: FasterWhisperConfig) -> Path:
+    return models_root / cfg.repo.replace("/", "--") / cfg.revision
+
+
+def is_downloaded(models_root: Path, cfg: FasterWhisperConfig) -> bool:
+    d = model_dir(models_root, cfg)
+    return (d / "model.bin").is_file() and (d / "config.json").is_file()
+
+
+def download(models_root: Path, cfg: FasterWhisperConfig) -> Path:
+    """Fetch the pinned revision from the Hugging Face Hub.
+
+    Calls ``huggingface_hub.snapshot_download`` directly: faster-whisper 1.2.1's
+    ``download_model(output_dir=...)`` passes ``local_dir_use_symlinks``, which
+    huggingface_hub 2.x no longer accepts.
+    """
+    from huggingface_hub import snapshot_download
+
+    target = model_dir(models_root, cfg)
+    target.mkdir(parents=True, exist_ok=True)
+    snapshot_download(
+        cfg.repo,
+        revision=cfg.revision,
+        local_dir=str(target),
+        allow_patterns=MODEL_FILES,
+    )
+    if not is_downloaded(models_root, cfg):
+        raise EngineError(f"download of {cfg.repo}@{cfg.revision} is incomplete")
+    return target
+
+
+class _Segment(Protocol):
+    text: str
+
+
+class _Model(Protocol):
+    def transcribe(self, audio: str, **kwargs: Any) -> tuple[Any, Any]: ...
+
+
+ModelFactory = Callable[[FasterWhisperConfig, Path], _Model]
+
+
+def _load_model(cfg: FasterWhisperConfig, path: Path) -> _Model:
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:  # pragma: no cover - depends on the installed extras
+        raise EngineError(
+            "faster-whisper is not installed; run with the local-asr extra (scripts/eval.sh does)"
+        ) from exc
+    model: _Model = WhisperModel(
+        str(path),
+        device="cpu",
+        compute_type=cfg.compute_type,
+        cpu_threads=cfg.cpu_threads,
+        local_files_only=True,
+    )
+    return model
+
+
+class FasterWhisperEngine:
+    def __init__(
+        self,
+        cfg: FasterWhisperConfig,
+        models_root: Path,
+        factory: ModelFactory = _load_model,
+    ) -> None:
+        self.id = cfg.id
+        self.cfg = cfg
+        self._root = models_root
+        self._factory = factory
+        self._model: _Model | None = None
+        self.load_seconds: float | None = None
+
+    def describe(self) -> Mapping[str, object]:
+        return {
+            "provider": "local",
+            "library": "faster-whisper 1.2.1 (CTranslate2)",
+            "repo": self.cfg.repo,
+            "revision": self.cfg.revision,
+            "device": "cpu",
+            "compute_type": self.cfg.compute_type,
+            "beam_size": self.cfg.beam_size,
+            "language": self.cfg.language,
+            "load_seconds": self.load_seconds,
+        }
+
+    def warm_up(self) -> None:
+        if not is_downloaded(self._root, self.cfg):
+            raise EngineError(
+                f"{self.cfg.repo}@{self.cfg.revision[:8]} is not downloaded; "
+                "run scripts/asr.sh models first"
+            )
+        started = time.perf_counter()
+        self._model = self._factory(self.cfg, model_dir(self._root, self.cfg))
+        self.load_seconds = round(time.perf_counter() - started, 2)
+
+    def transcribe(self, clip: Clip) -> str:
+        if self._model is None:
+            raise EngineError("warm_up() was not called")
+        segments, _info = self._model.transcribe(
+            str(clip.path),
+            language=self.cfg.language,
+            beam_size=self.cfg.beam_size,
+            condition_on_previous_text=False,
+            vad_filter=False,
+        )
+        # segments is a generator: decoding happens while it is consumed
+        return " ".join(seg.text.strip() for seg in segments).strip()
+
+    def close(self) -> None:
+        self._model = None

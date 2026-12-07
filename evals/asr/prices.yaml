@@ -1,0 +1,27 @@
+# Dated price table for the cost-per-minute column. Prices change: re-check the
+# sources and update `checked_on` before quoting a cost.
+
+checked_on: 2026-12-07
+
+# Converts USD prices to rupees for the ₹/min column.
+fx:
+  usd_inr: 93.0431
+  date: 2026-12-04
+  source: https://www.rbi.org.in/scripts/referenceratearchive.aspx
+
+prices:
+  local:
+    kind: local
+    note: runs on the dev laptop (CPU); no API price, compute not costed
+  openai-gpt-transcribe:
+    kind: api
+    currency: USD
+    per_minute: 0.0045
+    note: per minute of audio
+    source: https://developers.openai.com/api/docs/models/gpt-transcribe
+  sarvam-stt:
+    kind: api
+    currency: INR
+    per_minute: 0.49
+    note: pay-as-you-go plan, billed per second, excludes GST
+    source: https://docs.sarvam.ai/api/getting-started/pricing
