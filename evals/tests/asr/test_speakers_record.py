@@ -7,19 +7,24 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from asr_testkit import Script, prompts, tone
+from asr_testkit import Script, add_clip, prompts, tone, vocab
 
+from orderbol_evals.asr.config import load_engines
+from orderbol_evals.asr.dataset import check_dataset
 from orderbol_evals.asr.manifest import read_manifest
 from orderbol_evals.asr.paths import ASR_DIR
 from orderbol_evals.asr.record import Console, Session, choose_prompts
 from orderbol_evals.asr.speakers import (
+    ConsentText,
     consent_path,
+    consent_version,
     delete_speaker,
     has_consent,
     is_retired,
     load_consent_text,
     plan_deletion,
     read_test_speakers,
+    record_consent,
     tombstone_path,
 )
 
@@ -68,10 +73,77 @@ def session(env: dict[str, Path], speaker: str, script: Script, recorder: FakeRe
 
 def test_consent_text_is_versioned() -> None:
     consent = load_consent_text(ASR_DIR / "CONSENT.md")
-    assert consent.version >= 1
+    assert consent.version >= 2
     assert "18" in consent.text
-    assert "OpenAI" in consent.text
-    assert "Sarvam" in consent.text
+
+
+PROVIDER_NAMES = {
+    "openai": "OpenAI",
+    "sarvam": "Sarvam",
+    "elevenlabs": "ElevenLabs",
+    "deepgram": "Deepgram",
+    "groq": "Groq",
+}
+
+
+def test_consent_names_every_service_that_receives_audio() -> None:
+    # adding an engine from a new provider must come with a new consent version
+    text = load_consent_text(ASR_DIR / "CONSENT.md").text
+    kinds = {e.kind for e in load_engines().engines} - {"faster_whisper"}
+    assert kinds <= PROVIDER_NAMES.keys(), f"name new providers here: {kinds}"
+    for kind in kinds:
+        assert PROVIDER_NAMES[kind] in text
+
+
+OLD_CONSENT = ConsentText(1, "Version: 1\n\nan older notice\n")
+
+
+def test_outdated_consent_is_not_consent(tmp_path: Path) -> None:
+    current = load_consent_text(ASR_DIR / "CONSENT.md")
+    record_consent(tmp_path, "S01", OLD_CONSENT, "Test Speaker", NOW)
+    assert consent_version(tmp_path, "S01") == 1
+    assert has_consent(tmp_path, "S01")
+    assert not has_consent(tmp_path, "S01", current.version)
+    assert consent_version(tmp_path, "S02") is None
+
+
+def test_check_flags_speakers_on_an_older_consent(env: dict[str, Path]) -> None:
+    current = load_consent_text(ASR_DIR / "CONSENT.md")
+    row = add_clip(env["data"], prompts()[0], "real", "S01")
+    env["speakers"].write_text("S01\n", encoding="utf-8")
+    record_consent(env["data"], "S01", OLD_CONSENT, "Test Speaker", NOW)
+    problems = check_dataset(
+        vocab(), list(prompts()), [row], env["speakers"], env["data"], current.version
+    )
+    assert problems == [
+        f"S01: agreed to consent version 1, current is {current.version}; ask them again "
+        "(scripts/record.sh --speaker S01) or delete their clips (scripts/asr.sh delete)"
+    ]
+    record_consent(env["data"], "S01", current, "Test Speaker", NOW)
+    assert (
+        check_dataset(
+            vocab(), list(prompts()), [row], env["speakers"], env["data"], current.version
+        )
+        == []
+    )
+
+
+def test_session_asks_again_when_the_notice_changed(env: dict[str, Path]) -> None:
+    current = load_consent_text(ASR_DIR / "CONSENT.md")
+    record_consent(env["data"], "S01", OLD_CONSENT, "Test Speaker", NOW)
+    script = Script(*CONSENT, "q")
+    session(env, "S01", script, FakeRecorder([])).run(5)
+    assert script.done
+    assert any("Please read it again" in line for line in script.said)
+    assert consent_version(env["data"], "S01") == current.version
+
+
+def test_declining_new_consent_keeps_old_clips_out(env: dict[str, Path]) -> None:
+    record_consent(env["data"], "S01", OLD_CONSENT, "Test Speaker", NOW)
+    script = Script("no")
+    assert session(env, "S01", script, FakeRecorder([])).run(5) == 0
+    assert consent_version(env["data"], "S01") == 1
+    assert any("stay out of scoring" in line for line in script.said)
 
 
 def test_first_session_records_consent_and_clips(env: dict[str, Path]) -> None:

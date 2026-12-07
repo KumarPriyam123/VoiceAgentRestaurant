@@ -151,3 +151,48 @@ def test_progress_and_clip_paths(rows: list[Row], tmp_path: Path) -> None:
     evaluate([engine], rows, tmp_path, vocab(), progress=messages.append)
     assert [c.path for c in seen] == [tmp_path / r.path for r in rows]
     assert messages == ["e: 3/3"]
+
+
+class PacedFake(FakeEngine):
+    """A rate-limited engine whose waits move the clock."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__("paced", lambda c: "x")
+        self.clock = clock
+        self.waits = 0
+
+    def wait_turn(self) -> None:
+        self.waits += 1
+        self.clock.t += 3.0  # three seconds of rate-limit waiting
+
+
+def test_rate_limit_waits_are_not_latency(rows: list[Row], tmp_path: Path) -> None:
+    clock = Clock(0.25)
+    engine = PacedFake(clock)
+    results = evaluate([engine], rows, tmp_path, vocab(), clock=clock)
+    assert engine.waits == len(rows)
+    assert {r.latency_ms for r in results} == {250.0}
+
+
+def test_cost_applies_the_minimum_billed_duration(rows: list[Row], tmp_path: Path) -> None:
+    prices = load_prices()
+    groq = prices.prices["groq-whisper-large-v3"]
+    assert groq.min_billed_seconds == 10
+    engine = FakeEngine("groq-fake", lambda c: "x")
+    results = evaluate([engine], rows, tmp_path, vocab(), clock=Clock(0.25))
+    summary = summarize(
+        results,
+        rows,
+        [engine],
+        {"groq-fake": "groq-whisper-large-v3"},
+        prices,
+        {"manifest": ASR_DIR / "manifest.csv"},
+        85.0,
+        NOW,
+    )
+    real = subset(summary, "groq-fake", "real")
+    inr = groq.per_minute_inr(prices.fx.usd_inr)
+    assert inr is not None
+    # both real clips are shorter than 10 s, so each bills as 10 s
+    assert all(r.duration_ms < 10_000 for r in rows)
+    assert real["estimated_cost_inr"] == round(2 * 10 / 60 * inr, 2)

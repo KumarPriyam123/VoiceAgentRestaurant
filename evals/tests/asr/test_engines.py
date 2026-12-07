@@ -217,12 +217,32 @@ def test_sarvam_response_without_transcript_is_an_error(clip: Clip) -> None:
 
 def test_missing_keys_for_chosen_engines() -> None:
     configs = load_engines().engines
-    none = Settings(openai_api_key="", sarvam_api_key="")
-    assert missing_keys(configs, none) == ["OPENAI_API_KEY", "SARVAM_API_KEY"]
+    none = Settings(
+        openai_api_key="",
+        sarvam_api_key="",
+        elevenlabs_api_key="",
+        deepgram_api_key="",
+        groq_api_key="",
+    )
+    assert missing_keys(configs, none) == [
+        "DEEPGRAM_API_KEY",
+        "ELEVENLABS_API_KEY",
+        "GROQ_API_KEY",
+        "OPENAI_API_KEY",
+        "SARVAM_API_KEY",
+    ]
     local_only = [c for c in configs if isinstance(c, FasterWhisperConfig)]
     assert missing_keys(local_only, none) == []
-    both = Settings(openai_api_key="x", sarvam_api_key="y")
-    assert missing_keys(configs, both) == []
+    sarvam_only = [c for c in configs if isinstance(c, SarvamConfig)]
+    assert missing_keys(sarvam_only, none) == ["SARVAM_API_KEY"]
+    every = Settings(
+        openai_api_key="x",
+        sarvam_api_key="y",
+        elevenlabs_api_key="z",
+        deepgram_api_key="w",
+        groq_api_key="v",
+    )
+    assert missing_keys(configs, every) == []
 
 
 # ---------- Sarvam TTS ----------

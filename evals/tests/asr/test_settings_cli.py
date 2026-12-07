@@ -1,6 +1,7 @@
 """Settings and the orderbol-eval asr commands, including the paid-run guards."""
 
 import argparse
+import datetime as dt
 import shutil
 from pathlib import Path
 
@@ -8,17 +9,31 @@ import pytest
 from asr_testkit import add_clip, prompts
 
 from orderbol_evals.asr import cli as asr_cli
-from orderbol_evals.asr.manifest import write_manifest
+from orderbol_evals.asr.manifest import read_manifest, write_manifest
 from orderbol_evals.asr.paths import ASR_DIR, REPO_ROOT
+from orderbol_evals.asr.speakers import add_test_speaker, load_consent_text, record_consent
 from orderbol_evals.cli import EXIT_NOT_IMPLEMENTED, build_parser, main
 from orderbol_evals.settings import Settings
 
 
 def test_empty_keys_are_unset_and_data_dir_is_from_repo_root() -> None:
-    s = Settings(openai_api_key="", sarvam_api_key="", asr_data_dir=Path("data/asr"))
+    s = Settings(
+        openai_api_key="",
+        sarvam_api_key="",
+        elevenlabs_api_key="",
+        deepgram_api_key="",
+        groq_api_key="",
+        elevenlabs_training_opt_out="",
+        asr_data_dir=Path("data/asr"),
+    )
     assert s.openai_api_key is None
     assert s.sarvam_api_key is None
+    assert s.elevenlabs_api_key is None
+    assert s.deepgram_api_key is None
+    assert s.groq_api_key is None
+    assert s.elevenlabs_training_opt_out is False
     assert s.asr_data_dir == REPO_ROOT / "data" / "asr"
+    assert Settings(elevenlabs_training_opt_out="true").elevenlabs_training_opt_out is True
 
 
 def test_committed_files_pass_the_cli_checks(capsys: pytest.CaptureFixture[str]) -> None:
@@ -100,6 +115,33 @@ def test_dataset_problems_stop_the_run(
     code, _ = run_asr(workspace, ["--engine", "fw-small"], NO_KEYS, [])
     assert code == asr_cli.EXIT_FAILED
     assert "changed since it was added" in capsys.readouterr().err
+
+
+def test_real_audio_never_reaches_elevenlabs_before_training_is_off(
+    workspace: asr_cli.Paths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = read_manifest(workspace.manifest)
+    rows.append(add_clip(workspace.data_dir, prompts()[1], "real", "S01"))
+    write_manifest(workspace.manifest, rows)
+    add_test_speaker(workspace.test_speakers, "S01")
+    consent = load_consent_text(workspace.asr_dir / "CONSENT.md")
+    record_consent(
+        workspace.data_dir, "S01", consent, "Test Speaker", dt.datetime(2026, 12, 7, tzinfo=dt.UTC)
+    )
+    keys = Settings(elevenlabs_api_key="not-real", elevenlabs_training_opt_out="false")
+    code, asked = run_asr(workspace, ["--engine", "elevenlabs-scribe-v3"], keys, [])
+    assert code == asr_cli.EXIT_FAILED
+    assert asked == []
+    assert "Improve the models for everyone" in capsys.readouterr().err
+    # synthetic clips only: allowed, so the run reaches the paid-run question
+    code, asked = run_asr(
+        workspace,
+        ["--engine", "elevenlabs-scribe-v3", "--source", "synthetic"],
+        keys,
+        ["no"],
+    )
+    assert code == asr_cli.EXIT_FAILED
+    assert len(asked) == 1
 
 
 @pytest.mark.parametrize("suite", ["menu_search", "agent", "voice", "all"])
