@@ -1,0 +1,65 @@
+# Order utterance templates for the ASR test set. Each template has a Roman
+# (Hinglish) and a Devanagari version that say the same words in the same order.
+# `orderbol-eval asr prompts` fills them from the seed menu with a fixed random
+# seed and writes evals/asr/prompts.csv. Changing anything here changes the
+# dataset: bump `version`, regenerate, and re-record or re-synthesise.
+#
+# Slots: {item} {item2} {item3} distinct dishes; {qty} {qty2} quantities;
+# {spice} a spice level (only with a dish that offers one); {size} a size of
+# {item}; {addon} an add-on of {item}; {choice} a required choice of {item};
+# {table} a table number.
+
+version: 1
+seed: 20261207
+count: 200
+tables: 12
+
+quantities:
+  - { value: 1, roman: ek, deva: एक }
+  - { value: 2, roman: do, deva: दो }
+  - { value: 3, roman: teen, deva: तीन }
+  - { value: 4, roman: chaar, deva: चार }
+
+templates:
+  - id: two-dishes
+    roman: "{qty} {item} aur {qty2} {item2} dena"
+    deva: "{qty} {item} और {qty2} {item2} देना"
+  - id: want
+    roman: "mujhe {qty} {item} chahiye"
+    deva: "मुझे {qty} {item} चाहिए"
+  - id: spice
+    roman: "{qty} {item}, {spice} rakhna please"
+    deva: "{qty} {item}, {spice} रखना प्लीज़"
+  - id: size
+    roman: "ek {item} {size} aur ek {item2}"
+    deva: "एक {item} {size} और एक {item2}"
+  - id: available
+    roman: "{item} milega kya?"
+    deva: "{item} मिलेगा क्या?"
+  - id: parcel
+    roman: "bhaiya {qty} plate {item} pack kar dijiye"
+    deva: "भैया {qty} प्लेट {item} पैक कर दीजिए"
+  - id: table
+    roman: "table number {table} pe {qty} {item} bhej do"
+    deva: "टेबल नंबर {table} पे {qty} {item} भेज दो"
+  - id: add-on-order
+    roman: "{item} ke saath {qty} {item2} bhi add karo"
+    deva: "{item} के साथ {qty} {item2} भी ऐड करो"
+  - id: swap
+    roman: "{item} cancel karo, uski jagah {item2} de do"
+    deva: "{item} कैंसल करो, उसकी जगह {item2} दे दो"
+  - id: three-dishes
+    roman: "{qty} {item}, {qty2} {item2} aur ek {item3}"
+    deva: "{qty} {item}, {qty2} {item2} और एक {item3}"
+  - id: addon
+    roman: "ek {item} {addon} ke saath"
+    deva: "एक {item} {addon} के साथ"
+  - id: one-more
+    roman: "ek {item} aur add kar do"
+    deva: "एक {item} और ऐड कर दो"
+  - id: choice
+    roman: "ek {item}, {choice} wala"
+    deva: "एक {item}, {choice} वाला"
+  - id: spice-size
+    roman: "{item} {size} chahiye, {spice}"
+    deva: "{item} {size} चाहिए, {spice}"
