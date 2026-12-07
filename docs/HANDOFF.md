@@ -2,7 +2,7 @@
 
 ## Current state
 
-**P02 — Speech-recognition baseline: tooling built and tested; measurements not run yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without audio, API keys or model weights is done and green; the real runs need four things from Kumar (see Next). P01 is merged into local `main` (`9449aea`). Nothing is pushed: no GitHub remote exists yet.
+**P02 — Speech-recognition baseline: tooling built and tested; measurements not run yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real runs need three more things from Kumar (see Next). P01 is merged into local `main` (`9449aea`). Nothing is pushed: no GitHub remote exists yet.
 
 P00 foundation and P01 order engine are unchanged (schema, seed of 77 dishes, pricing, confirmation tokens, cart/order engine with outbox, internal API; see `docs/DECISIONS.md`).
 
@@ -29,7 +29,9 @@ Definition of done (phase file), honestly:
 
 Failure mode guarded against ("script differences counted as errors"): `test_every_prompt_scores_zero_errors_across_scripts`; "an engine that can't hear dal makhani" is guarded only once the real table exists.
 
-Not verified: microphone capture on real hardware, any live API call (the `LIVE=1` smoke tests have not run: no keys yet), model download and local transcription with real weights, real latency.
+Verified by hand: both faster-whisper models load from the pinned weights and transcribe a clip from Windows' offline TTS ("One butter chicken, two garlic naan and one dal makhani, please."); small in `hi` mode returned Devanagari, large-v3-turbo returned Roman with digits and, in `hi` mode, `dalmachani` for dal makhani. `test_local_models.py` keeps the real-weights path tested on this machine.
+
+Not verified: microphone capture on real hardware, any live API call (the `LIVE=1` smoke tests have not run: no keys yet), latency on real recordings.
 
 ## How to run
 
@@ -77,6 +79,7 @@ LIVE=1 uv run pytest evals/tests/asr/test_live_apis.py           # paid smoke te
 - **Raw voice recordings and consent records are personal data.** They live only in `data/asr/` (gitignored). Never copy them into the repo, a gist or a public dataset. A withdrawal is `scripts/asr.sh delete --speaker <id>`; then commit the manifest/`TEST_SPEAKERS.txt` change and re-run the eval (old results files still include the speaker in their averages).
 - **Paid APIs**: OpenAI and Sarvam keys go in `.env` (never printed; check presence only). Every paid command asks first; `--yes` skips the question, so use it only when the estimate is known.
 - **Prompts and spelling classes are generated**: after editing the seed menu, `templates.yaml`, `spoken_forms.yaml` or `lexicon.yaml`, run `scripts/asr.sh prompts` and `scripts/asr.sh lexicon --write`, review the diff, and remember that changing prompts invalidates recordings of changed prompts (`check` reports them).
+- **faster-whisper never decodes files itself here**: its PyAV path breaks with PyAV 19 (`metadata_errors`); the engine passes a float32 array. Keep it that way, or pin PyAV, before changing the engine.
 - **Evals extras** (faster-whisper, sounddevice) are installed by the eval scripts with `--inexact`; a plain `uv sync --frozen` removes them again (harmless, the scripts reinstall).
 
 ## Next
@@ -84,11 +87,10 @@ LIVE=1 uv run pytest evals/tests/asr/test_live_apis.py           # paid smoke te
 Finish **P02**. Needed from Kumar, in this order:
 
 1. **API keys**: put `OPENAI_API_KEY` and `SARVAM_API_KEY` in `.env` yourself (the scripts read them; nothing prints them).
-2. **Permission to download model weights** from Hugging Face (MIT licence): `Systran/faster-whisper-small` 486 MB and `dropbox-dash/faster-whisper-large-v3-turbo` 1,622 MB, pinned commits in `engines.yaml`. Then `scripts/asr.sh models`.
-3. **OK for paid spend** (estimates at 2026-12-07 prices, excl. GST): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes over ~10 min real + ~35 min synthetic ≈ ₹45; OpenAI 2 configs over the same ≈ $0.41 (≈ ₹38). Total ≈ ₹125. Each command shows its own estimate before spending.
-4. **5+ consenting adult speakers**, ~30 prompts each (`scripts/record.sh --speaker S01` … `S05`), 150+ utterances in total. Read them CONSENT.md first; the helper records consent.
+2. **OK for paid spend** (estimates at 2026-12-07 prices, excl. GST): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes over ~10 min real + ~35 min synthetic ≈ ₹45; OpenAI 2 configs over the same ≈ $0.41 (≈ ₹38). Total ≈ ₹125. Each command shows its own estimate before spending.
+3. **5+ consenting adult speakers**, ~30 prompts each (`scripts/record.sh --speaker S01` … `S05`), 150+ utterances in total. Read them CONSENT.md first; the helper records consent.
 
-Then: `scripts/asr.sh check`, `scripts/eval.sh asr`, commit the results JSON/markdown and the manifest, tick the DoD items that are then true, and **ASK** Kumar which engine becomes pipeline A's default after he sees the real-recordings table.
+Then: `scripts/asr.sh check`, `scripts/eval.sh asr` (plan for the local models' CPU time: on this laptop about 7 s per clip for fw-small and 23 s for fw-large-v3-turbo, measured on one 5 s clip, so ~750 clips take roughly 1.5 h and 5 h; start with `--source real`), commit the results JSON/markdown and the manifest, tick the DoD items that are then true, and **ASK** Kumar which engine becomes pipeline A's default after he sees the real-recordings table.
 
 Still open from before: create the private GitHub repo, push, and confirm CI is green (CI has never run).
 
