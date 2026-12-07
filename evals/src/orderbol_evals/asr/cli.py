@@ -12,13 +12,14 @@ from orderbol_evals.asr import paths
 from orderbol_evals.asr.config import FasterWhisperConfig, load_engines, load_prices, load_synthetic
 from orderbol_evals.asr.dataset import check_dataset
 from orderbol_evals.asr.dishes import DEFAULT_THRESHOLD
-from orderbol_evals.asr.engines import build_engine, missing_keys
+from orderbol_evals.asr.engines import build_engine, data_use_problems, missing_keys
 from orderbol_evals.asr.engines.base import EngineError
 from orderbol_evals.asr.engines.local import download, is_downloaded, model_dir
 from orderbol_evals.asr.manifest import SOURCES, read_manifest
 from orderbol_evals.asr.prompts import generate_prompts, prompts_csv, read_prompts
 from orderbol_evals.asr.report import markdown
 from orderbol_evals.asr.runner import evaluate, stamp_for, summarize, write_outputs
+from orderbol_evals.asr.speakers import load_consent_text
 from orderbol_evals.asr.vocab import Vocabulary
 from orderbol_evals.settings import Settings
 
@@ -134,6 +135,7 @@ def cmd_check(args: argparse.Namespace, p: Paths) -> int:
         read_manifest(p.manifest),
         p.test_speakers,
         None if args.no_audio else p.data_dir,
+        load_consent_text(p.asr_dir / "CONSENT.md").version,
     )
     for problem in problems:
         _err(problem)
@@ -198,7 +200,6 @@ def cmd_synth(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) 
 
 def cmd_record(args: argparse.Namespace, p: Paths) -> int:
     from orderbol_evals.asr.record import Console, Session, SoundDeviceRecorder
-    from orderbol_evals.asr.speakers import load_consent_text
 
     if args.list_devices:
         import sounddevice as sd
@@ -270,7 +271,14 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
             "or synthesise (scripts/asr.sh synth) first"
         )
         return EXIT_USAGE
-    problems = check_dataset(vocab, read_prompts(p.prompts), rows, p.test_speakers, p.data_dir)
+    problems = check_dataset(
+        vocab,
+        read_prompts(p.prompts),
+        rows,
+        p.test_speakers,
+        p.data_dir,
+        load_consent_text(p.asr_dir / "CONSENT.md").version,
+    )
     if problems:
         for problem in problems[:20]:
             _err(problem)
@@ -283,6 +291,11 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
     ]
     if absent:
         _err(f"model weights missing for {absent}: run scripts/asr.sh models first")
+        return EXIT_FAILED
+    refused = data_use_problems(configs, {r.source for r in rows}, settings)
+    if refused:
+        for problem in refused:
+            _err(problem)
         return EXIT_FAILED
     keys = missing_keys(configs, settings)
     if keys:
@@ -299,12 +312,13 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
     minutes = sum(r.duration_ms for r in rows) / 60_000
     paid = []
     for c in configs:
-        inr = prices.prices[c.price].per_minute_inr(prices.fx.usd_inr)
-        if inr:
-            paid.append(f"{c.id} ≈ ₹{minutes * inr:.2f}")
+        cost = prices.prices[c.price].cost_inr([r.duration_ms for r in rows], prices.fx.usd_inr)
+        if cost:
+            paid.append(f"{c.id} ≈ ₹{cost:.2f}")
     _out(f"{len(rows)} clips, {minutes:.1f} min of audio, {len(configs)} engine(s).")
     if paid:
-        _out("Estimated API cost (prices.yaml): " + ", ".join(paid))
+        _out("Estimated API cost at list prices (prices.yaml): " + ", ".join(paid))
+        _out("Free tiers or credits may cover some of it; the provider bills what they don't.")
         if not args.yes and not _confirm(ask, "Run paid transcription?"):
             for engine in engines:
                 engine.close()

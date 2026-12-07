@@ -33,6 +33,7 @@ from orderbol_evals.asr.prompts import Prompt
 from orderbol_evals.asr.speakers import (
     ConsentText,
     add_test_speaker,
+    consent_version,
     has_consent,
     is_retired,
     record_consent,
@@ -172,10 +173,23 @@ class Session:
         if is_retired(self.data_dir, self.speaker):
             say(f"{self.speaker} withdrew consent earlier; use a new id.")
             return 0
-        if not has_consent(self.data_dir, self.speaker) and not obtain_consent(
-            self.console, self.data_dir, self.speaker, self.consent, self.now
-        ):
-            return 0
+        if not has_consent(self.data_dir, self.speaker, self.consent.version):
+            agreed = consent_version(self.data_dir, self.speaker)
+            if agreed is not None:
+                say(
+                    f"{self.speaker} agreed to consent version {agreed}; the notice changed "
+                    f"(version {self.consent.version}). Please read it again."
+                )
+            if not obtain_consent(
+                self.console, self.data_dir, self.speaker, self.consent, self.now
+            ):
+                if agreed is not None:
+                    say(
+                        f"Earlier recordings of {self.speaker} stay out of scoring. "
+                        "To delete them: scripts/asr.sh delete --speaker "
+                        f"{self.speaker}"
+                    )
+                return 0
         rows = read_manifest(self.manifest_path)
         todo = choose_prompts(self.prompts, rows, self.speaker, count)
         if not todo:

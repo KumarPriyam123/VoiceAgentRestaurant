@@ -19,13 +19,34 @@ class Settings(BaseServiceSettings):
     openai_api_key: SecretStr | None = None
     # Sarvam API key for speech-to-text and the synthetic (TTS) set (paid)
     sarvam_api_key: SecretStr | None = None
+    # ElevenLabs API key for Scribe speech-to-text (free plan has a monthly allowance)
+    elevenlabs_api_key: SecretStr | None = None
+    # true only after switching off "Improve the models for everyone" in the
+    # ElevenLabs account; real recordings are not sent to ElevenLabs otherwise
+    elevenlabs_training_opt_out: bool = False
+    # Deepgram API key for Nova-3 speech-to-text (one-time free credit)
+    deepgram_api_key: SecretStr | None = None
+    # Groq API key for hosted Whisper (free tier, rate limited)
+    groq_api_key: SecretStr | None = None
     # Audio, consent records and model weights; relative paths are from the repo root
     asr_data_dir: Path = DEFAULT_DATA_DIR
 
-    @field_validator("openai_api_key", "sarvam_api_key", mode="before")
+    @field_validator(
+        "openai_api_key",
+        "sarvam_api_key",
+        "elevenlabs_api_key",
+        "deepgram_api_key",
+        "groq_api_key",
+        mode="before",
+    )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         return None if value == "" else value
+
+    @field_validator("elevenlabs_training_opt_out", mode="before")
+    @classmethod
+    def _empty_is_false(cls, value: object) -> object:
+        return False if value == "" else value
 
     @field_validator("asr_data_dir", mode="after")
     @classmethod

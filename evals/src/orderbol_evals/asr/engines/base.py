@@ -8,10 +8,10 @@ another request. Streaming integration is a later phase (P06).
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import httpx2
 
@@ -48,6 +48,43 @@ class SttEngine(Protocol):
     def close(self) -> None: ...
 
 
+@runtime_checkable
+class Paced(Protocol):
+    """An engine whose provider limits requests per minute.
+
+    The runner calls ``wait_turn()`` before it starts the clock, so time spent
+    waiting for the rate limit never counts as latency.
+    """
+
+    def wait_turn(self) -> None: ...
+
+
+class Pacer:
+    """Spaces calls at least ``60 / per_minute`` seconds apart."""
+
+    def __init__(
+        self,
+        per_minute: int,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        if per_minute < 1:
+            raise ValueError("per_minute must be at least 1")
+        self.interval_s = 60.0 / per_minute
+        self._clock = clock
+        self._sleep = sleep
+        self._last: float | None = None
+
+    def wait(self) -> None:
+        now = self._clock()
+        if self._last is not None:
+            gap = self._last + self.interval_s - now
+            if gap > 0:
+                self._sleep(gap)
+                now = self._clock()
+        self._last = now
+
+
 @dataclass
 class RetryPolicy:
     attempts: int = 4
@@ -65,13 +102,27 @@ def post_with_retries(
     files: Mapping[str, tuple[str, bytes, str]] | None = None,
     data: Mapping[str, str | list[str]] | None = None,
     json: object | None = None,
+    params: Sequence[tuple[str, str]] | None = None,
+    content: bytes | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> httpx2.Response:
-    """POST, retrying transient failures with exponential backoff (honours Retry-After)."""
+    """POST, retrying transient failures with exponential backoff (honours Retry-After).
+
+    ``params`` is a list of pairs so a query key can repeat (``keyterm=a&keyterm=b``).
+    """
     last = ""
     for attempt in range(1, retry.attempts + 1):
         retry_after: str | None = None
         try:
-            response = client.post(url, files=files, data=data, json=json)
+            response = client.post(
+                url,
+                files=files,
+                data=data,
+                json=json,
+                params=list(params) if params is not None else None,
+                content=content,
+                headers=headers,
+            )
         except httpx2.TransportError as exc:
             last = type(exc).__name__
         else:
@@ -107,6 +158,11 @@ def _error_text(response: httpx2.Response) -> str:
             return str(err.get("message") or err.get("code") or err)[:200]
         if err:
             return str(err)[:200]
-        if "detail" in body:
-            return str(body["detail"])[:200]
+        detail = body.get("detail")
+        if isinstance(detail, dict):
+            return str(detail.get("message") or detail.get("status") or detail)[:200]
+        if detail:
+            return str(detail)[:200]
+        if body.get("err_msg"):
+            return str(body["err_msg"])[:200]
     return str(body)[:200]

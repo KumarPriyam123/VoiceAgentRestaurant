@@ -8,7 +8,7 @@ from pathlib import Path
 from orderbol_evals.asr.manifest import Row, validate_speaker
 from orderbol_evals.asr.prompts import Prompt
 from orderbol_evals.asr.runner import verify_audio
-from orderbol_evals.asr.speakers import has_consent, read_test_speakers
+from orderbol_evals.asr.speakers import consent_version, read_test_speakers
 from orderbol_evals.asr.vocab import Vocabulary
 
 
@@ -18,9 +18,11 @@ def check_dataset(
     rows: Sequence[Row],
     test_speakers_path: Path,
     data_dir: Path | None,
+    required_consent: int = 1,
 ) -> list[str]:
     """Problems found; empty means consistent. ``data_dir=None`` skips audio and
-    consent checks (CI has neither)."""
+    consent checks (CI has neither). Every real speaker must have agreed to
+    CONSENT.md version ``required_consent`` or later."""
     problems: list[str] = []
     by_id = {p.prompt_id: p for p in prompts}
     norm = vocab.normaliser
@@ -55,7 +57,14 @@ def check_dataset(
         problems.append(f"{speaker} has real recordings but is not in TEST_SPEAKERS.txt")
     if data_dir is not None:
         for speaker in sorted(real_speakers):
-            if not has_consent(data_dir, speaker):
+            agreed = consent_version(data_dir, speaker)
+            if agreed is None:
                 problems.append(f"{speaker}: no consent record")
+            elif agreed < required_consent:
+                problems.append(
+                    f"{speaker}: agreed to consent version {agreed}, current is "
+                    f"{required_consent}; ask them again (scripts/record.sh --speaker "
+                    f"{speaker}) or delete their clips (scripts/asr.sh delete)"
+                )
         problems += verify_audio(rows, data_dir)
     return problems

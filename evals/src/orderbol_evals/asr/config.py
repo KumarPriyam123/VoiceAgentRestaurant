@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from orderbol_evals.asr.paths import ASR_DIR
 
@@ -49,8 +50,57 @@ class SarvamConfig(_Model):
     price: str
 
 
+class ElevenLabsConfig(_Model):
+    kind: Literal["elevenlabs"]
+    id: EngineId
+    model: str
+    language_code: str
+    # other languages expected in the audio (scribe_v3 only)
+    secondary_language_codes: list[str] = Field(default_factory=list)
+    # digits or words; None lets the model choose (scribe_v3 only)
+    numbers_format: Literal["digits", "words"] | None = None
+    # "menu": every dish's prompt name as a keyterm (billed as an add-on)
+    keyterms: Literal["none", "menu"] = "none"
+    price: str
+
+
+class DeepgramConfig(_Model):
+    kind: Literal["deepgram"]
+    id: EngineId
+    model: str
+    # BCP-47 code, or "multi" for code-switching
+    language: str
+    # bias "multi" detection toward these languages (ignored otherwise)
+    language_hints: list[str] = Field(default_factory=list)
+    # "menu": every dish's prompt name as a keyterm (billed as an add-on)
+    keyterms: Literal["none", "menu"] = "none"
+    price: str
+
+    @model_validator(mode="after")
+    def _hints_need_multi(self) -> DeepgramConfig:
+        if self.language_hints and self.language != "multi":
+            raise ValueError(f"{self.id}: language_hints only apply with language: multi")
+        return self
+
+
+class GroqConfig(_Model):
+    kind: Literal["groq"]
+    id: EngineId
+    model: str
+    language: str
+    # requests are spaced to stay under the account's rate limit (free tier: 20/min)
+    requests_per_minute: Annotated[int, Field(ge=1, le=1000)] = 20
+    price: str
+
+
 EngineConfig = Annotated[
-    FasterWhisperConfig | OpenAIConfig | SarvamConfig, Field(discriminator="kind")
+    FasterWhisperConfig
+    | OpenAIConfig
+    | SarvamConfig
+    | ElevenLabsConfig
+    | DeepgramConfig
+    | GroqConfig,
+    Field(discriminator="kind"),
 ]
 
 
@@ -75,6 +125,8 @@ class Price(_Model):
     kind: Literal["api", "local"]
     currency: Literal["USD", "INR"] | None = None
     per_minute: Annotated[float, Field(ge=0)] | None = None
+    # shortest duration a request is billed for (e.g. Groq bills at least 10 s)
+    min_billed_seconds: Annotated[float, Field(ge=0)] = 0.0
     note: str = ""
     source: AnyHttpUrl | None = None
 
@@ -82,6 +134,14 @@ class Price(_Model):
         if self.kind == "local" or self.per_minute is None:
             return None
         return self.per_minute * (usd_inr if self.currency == "USD" else 1.0)
+
+    def billed_minutes(self, durations_ms: Iterable[int]) -> float:
+        """Minutes billed for one request per clip, applying the minimum per request."""
+        return sum(max(d / 1000, self.min_billed_seconds) for d in durations_ms) / 60
+
+    def cost_inr(self, durations_ms: Iterable[int], usd_inr: float) -> float | None:
+        inr = self.per_minute_inr(usd_inr)
+        return None if inr is None else self.billed_minutes(durations_ms) * inr
 
     def label(self) -> str:
         if self.kind == "local" or self.per_minute is None:

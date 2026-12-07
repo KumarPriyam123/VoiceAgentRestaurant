@@ -21,7 +21,7 @@ from orderbol_evals.asr.manifest import Row, write_manifest
 
 CONSENT_USES = (
     "evaluate speech-recognition engines (OrderBol P02)",
-    "send audio to OpenAI and Sarvam AI for transcription",
+    "send audio to OpenAI, Sarvam AI, ElevenLabs, Deepgram and Groq for transcription",
     "not used to train or fine-tune models",
 )
 
@@ -52,8 +52,26 @@ def tombstone_path(data_dir: Path, speaker: str) -> Path:
     return data_dir / "consent" / f"{speaker}.withdrawn.json"
 
 
-def has_consent(data_dir: Path, speaker: str) -> bool:
-    return consent_path(data_dir, speaker).is_file()
+def consent_version(data_dir: Path, speaker: str) -> int | None:
+    """Version of CONSENT.md the speaker agreed to; None without a readable record."""
+    path = consent_path(data_dir, speaker)
+    if not path.is_file():
+        return None
+    try:
+        version = json.loads(path.read_text(encoding="utf-8")).get("consent_version")
+    except (ValueError, AttributeError):
+        return None
+    return version if isinstance(version, int) else None
+
+
+def has_consent(data_dir: Path, speaker: str, min_version: int = 1) -> bool:
+    """The speaker agreed to CONSENT.md version ``min_version`` or later.
+
+    A new version (for example, a new transcription service) needs fresh
+    consent before their recordings are used again.
+    """
+    version = consent_version(data_dir, speaker)
+    return version is not None and version >= min_version
 
 
 def is_retired(data_dir: Path, speaker: str) -> bool:

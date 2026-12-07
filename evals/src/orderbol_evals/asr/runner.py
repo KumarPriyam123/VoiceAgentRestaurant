@@ -27,7 +27,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from orderbol_evals.asr.audio import AudioFormatError, require_dataset_format, sha256_bytes
-from orderbol_evals.asr.config import PricesFile
+from orderbol_evals.asr.config import Price, PricesFile
 from orderbol_evals.asr.dishes import (
     DEFAULT_THRESHOLD,
     METHOD,
@@ -37,7 +37,7 @@ from orderbol_evals.asr.dishes import (
     DishOutcome,
     dish_outcome,
 )
-from orderbol_evals.asr.engines.base import Clip, EngineError, SttEngine
+from orderbol_evals.asr.engines.base import Clip, EngineError, Paced, SttEngine
 from orderbol_evals.asr.manifest import SOURCES, Row
 from orderbol_evals.asr.metrics import char_edits, dish_counts, percentile, word_edits
 from orderbol_evals.asr.paths import REPO_ROOT
@@ -100,6 +100,8 @@ def evaluate(
             for i, row in enumerate(rows, 1):
                 clip = Clip(row.utt_id, data_dir / row.path, row.duration_ms)
                 error: str | None = None
+                if isinstance(engine, Paced):
+                    engine.wait_turn()  # rate-limit waits are not latency
                 started = clock()
                 try:
                     hypothesis = engine.transcribe(clip)
@@ -134,7 +136,7 @@ def evaluate(
 
 
 def _subset_summary(
-    results: Sequence[UttResult], price_inr_per_min: float | None
+    results: Sequence[UttResult], price: Price, usd_inr: float
 ) -> dict[str, object]:
     refs = [r.reference_norm for r in results]
     hyps = [r.hypothesis_norm for r in results]
@@ -143,6 +145,7 @@ def _subset_summary(
     dishes = dish_counts([DishOutcome(r.dishes_expected, r.dishes_found) for r in results])
     latencies = [r.latency_ms for r in results if r.latency_ms is not None]
     minutes = sum(r.duration_ms for r in results) / 60_000
+    cost = price.cost_inr([r.duration_ms for r in results], usd_inr)
     return {
         "utterances": len(results),
         "speakers": len({r.speaker_id for r in results}),
@@ -163,9 +166,7 @@ def _subset_summary(
             if latencies
             else None
         ),
-        "estimated_cost_inr": (
-            round(minutes * price_inr_per_min, 2) if price_inr_per_min is not None else None
-        ),
+        "estimated_cost_inr": round(cost, 2) if cost is not None else None,
     }
 
 
@@ -209,7 +210,7 @@ def summarize(
         for source in sources:
             subset = [r for r in results if r.engine == engine.id and r.source == source]
             if subset:
-                subsets[source] = _subset_summary(subset, inr)
+                subsets[source] = _subset_summary(subset, price, prices.fx.usd_inr)
         engines_out.append(
             {
                 "id": engine.id,
@@ -217,6 +218,7 @@ def summarize(
                 "price": {
                     "label": price.label(),
                     "inr_per_minute": round(inr, 4) if inr is not None else None,
+                    "min_billed_seconds": price.min_billed_seconds,
                     "note": price.note,
                     "source": str(price.source) if price.source else None,
                 },

@@ -55,3 +55,53 @@ engines:
     mode: translit
     language_code: hi-IN
     price: sarvam-stt
+
+  # ElevenLabs Scribe v3 (batch). Hindi first, English expected alongside;
+  # numbers as digits (the normaliser maps number words to digits anyway).
+  # Real recordings are sent only once ELEVENLABS_TRAINING_OPT_OUT=true.
+  - id: elevenlabs-scribe-v3
+    kind: elevenlabs
+    model: scribe_v3
+    language_code: hi
+    secondary_language_codes: [en]
+    numbers_format: digits
+    price: elevenlabs-scribe
+  - id: elevenlabs-scribe-v3-menu-hints
+    kind: elevenlabs
+    model: scribe_v3
+    language_code: hi
+    secondary_language_codes: [en]
+    numbers_format: digits
+    keyterms: menu
+    price: elevenlabs-scribe-keyterms
+
+  # Deepgram Nova-3 pre-recorded. "multi" is code-switching mode; hints bias
+  # detection toward Hindi and English. Every request opts out of Deepgram's
+  # model-improvement programme (mip_opt_out=true, set in code).
+  - id: deepgram-nova3-multi
+    kind: deepgram
+    model: nova-3
+    language: multi
+    language_hints: [hi, en]
+    price: deepgram-nova3-multi
+  - id: deepgram-nova3-multi-menu-hints
+    kind: deepgram
+    model: nova-3
+    language: multi
+    language_hints: [hi, en]
+    keyterms: menu
+    price: deepgram-nova3-multi-keyterms
+  - id: deepgram-nova3-hi
+    kind: deepgram
+    model: nova-3
+    language: hi
+    price: deepgram-nova3-mono
+
+  # Whisper large-v3 on Groq (full model, which is too slow for this laptop's
+  # CPU). Spaced to the free tier's 20 requests per minute.
+  - id: groq-whisper-large-v3
+    kind: groq
+    model: whisper-large-v3
+    language: hi
+    requests_per_minute: 20
+    price: groq-whisper-large-v3
