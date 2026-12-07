@@ -1,0 +1,33 @@
+"""Eval settings (the only settings module for the evals package).
+
+API keys are optional: unit tests never need them, and a live run that needs a
+missing key fails with a message naming it.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import SecretStr, field_validator
+
+from orderbol_evals.asr.paths import DEFAULT_DATA_DIR, REPO_ROOT
+from pycommon.settings import BaseServiceSettings
+
+
+class Settings(BaseServiceSettings):
+    # OpenAI API key for the transcription configurations (paid)
+    openai_api_key: SecretStr | None = None
+    # Sarvam API key for speech-to-text and the synthetic (TTS) set (paid)
+    sarvam_api_key: SecretStr | None = None
+    # Audio, consent records and model weights; relative paths are from the repo root
+    asr_data_dir: Path = DEFAULT_DATA_DIR
+
+    @field_validator("openai_api_key", "sarvam_api_key", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("asr_data_dir", mode="after")
+    @classmethod
+    def _from_repo_root(cls, value: Path) -> Path:
+        return value if value.is_absolute() else REPO_ROOT / value

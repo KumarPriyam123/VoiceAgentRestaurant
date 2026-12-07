@@ -44,7 +44,7 @@ addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importli
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # Uniquely named helper modules used by tests (never a second "conftest").
-pythonpath = ["services/core/tests"]
+pythonpath = ["services/core/tests", "evals/tests/asr"]
 testpaths = [
   "tests",
   "packages/pycommon/tests",
@@ -103,4 +103,9 @@ mypy_path = [
 
 [[tool.mypy.overrides]]
 module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
+
+# Optional evals extras without type information (imported lazily, behind protocols).
+[[tool.mypy.overrides]]
+module = ["faster_whisper", "faster_whisper.*", "sounddevice"]
 ignore_missing_imports = true
