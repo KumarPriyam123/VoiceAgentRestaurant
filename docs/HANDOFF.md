@@ -8,10 +8,10 @@ P00 foundation and P01 order engine are unchanged (schema, seed of 77 dishes, pr
 
 P02 adds, all in `evals/` (package `orderbol-evals`, CLI `orderbol-eval`):
 
-- **Dataset files** (`evals/asr/`, git): `prompts.csv` (200 prompts generated from the seed menu by `templates.yaml` + `spoken_forms.yaml`; the first 150 cover all 77 dishes), `manifest.csv` (header only so far), `lexicon.yaml` + generated `lexicon_classes.txt`, `engines.yaml` (6 configurations), `prices.yaml` (dated), `synthetic.yaml`, `CONSENT.md` (v1), `TEST_SPEAKERS.txt` (no speakers yet). Audio, consent records and model weights go to `ASR_DATA_DIR` (`data/asr`, gitignored).
+- **Dataset files** (`evals/asr/`, git): `prompts.csv` (200 prompts generated from the seed menu by `templates.yaml` + `spoken_forms.yaml`; the first 150 cover all 77 dishes), `manifest.csv` (header only so far), `lexicon.yaml` + generated `lexicon_classes.txt`, `engines.yaml` (12 configurations), `prices.yaml` (dated, with per-request minimums), `synthetic.yaml`, `CONSENT.md` (v2: names all five services), `TEST_SPEAKERS.txt` (no speakers yet). Audio, consent records and model weights go to `ASR_DATA_DIR` (`data/asr`, gitignored).
 - **Normaliser** (`asr/translit.py`, `asr/text.py`, `asr/vocab.py`): Devanagari→Roman, spelling folds, number words, menu-derived spelling classes.
 - **Metrics** (`asr/metrics.py`, `asr/dishes.py`): corpus WER/CER (jiwer), dish-name error rate (rapidfuzz alias matching, threshold 85), nearest-rank p50/p95.
-- **Engines** (`asr/engines/`): faster-whisper small and large-v3-turbo (local CPU), OpenAI `gpt-transcribe` with and without menu keyword hints, Sarvam `saaras:v4` codemix and translit; a fake engine for tests.
+- **Engines** (`asr/engines/`): faster-whisper small and large-v3-turbo (local CPU), OpenAI `gpt-transcribe` with and without menu keyword hints, Sarvam `saaras:v4` codemix and translit, ElevenLabs Scribe v3 with and without menu keyterms, Deepgram Nova-3 (`multi` with and without menu keyterms, monolingual `hi`; every request opts out of training), Whisper large-v3 on Groq (paced to 20 requests/min outside the latency clock); a fake engine for tests.
 - **Runner + report** (`asr/runner.py`, `asr/report.py`): `evals/results/asr/<UTC stamp>.json` + `.md` (real and synthetic in separate tables), raw per-clip lines in `evals/results/raw/asr/` (gitignored).
 - **Recording helper** (`asr/record.py`, `asr/speakers.py`): consent step, 16 kHz capture with level warnings, keep/re-record/play/skip/quit, delete-speaker with tombstone.
 - **Synthetic set** (`asr/tts.py`): Sarvam `bulbul:v4-flash`, 100 prompts × 6 voices, resumable.
@@ -22,7 +22,7 @@ Definition of done (phase file), honestly:
 | DoD item | Status | Evidence |
 |---|---|---|
 | 150+ real utterances from 5+ speakers; consent recorded for each | **Not done** | Needs speakers; the helper and consent flow are tested with a fake microphone only (`test_speakers_record.py`) |
-| Table with ≥ 4 engine configurations, real and synthetic separate | **Not done** | 6 configurations wired; report separation tested with fake engines (`test_runner.py`), but no real numbers exist |
+| Table with ≥ 4 engine configurations, real and synthetic separate | **Not done** | 12 configurations wired; report separation tested with fake engines (`test_runner.py`), but no real numbers exist |
 | Normaliser: same sentence in Devanagari and Roman scores 0 errors | Done | `test_normaliser.py::test_same_sentence_in_devanagari_and_roman_scores_zero_errors`, and all 200 prompts (`::test_every_prompt_scores_zero_errors_across_scripts`) |
 | Dish-name error rate unit-tested on hand-made cases (alias, misspelling, missing) | Done | `test_dishes.py` |
 | Test speakers listed in `evals/asr/TEST_SPEAKERS.txt` | File exists, empty | `record.sh` adds each speaker on their first kept clip |
@@ -31,7 +31,7 @@ Failure mode guarded against ("script differences counted as errors"): `test_eve
 
 Verified by hand: both faster-whisper models load from the pinned weights and transcribe a clip from Windows' offline TTS ("One butter chicken, two garlic naan and one dal makhani, please."); small in `hi` mode returned Devanagari, large-v3-turbo returned Roman with digits and, in `hi` mode, `dalmachani` for dal makhani. `test_local_models.py` keeps the real-weights path tested on this machine.
 
-Not verified: microphone capture on real hardware, any live API call (the `LIVE=1` smoke tests have not run: no keys yet), latency on real recordings.
+Not verified: microphone capture on real hardware, any live API call (the `LIVE=1` smoke tests have not run: no keys yet), latency on real recordings. For the three newest providers the request shapes come from their docs and are tested against faked transports only; the least certain parts (ElevenLabs `keyterms` as repeated form fields, Deepgram keyterms with `multi`) are what the `LIVE=1` tests exercise first.
 
 ## How to run
 
@@ -77,7 +77,9 @@ LIVE=1 uv run pytest evals/tests/asr/test_live_apis.py           # paid smoke te
 - Real environment variables win over `.env`; `test.sh` forces `REQUIRE_PG=1`. The test fixtures refuse a test database whose name does not end in `_test`.
 - pnpm 11 `allowBuilds`; `next dev` writes a gitignored `apps/web/AGENTS.md`; `npm` fails at the repo root (`EBADDEVENGINES`).
 - **Raw voice recordings and consent records are personal data.** They live only in `data/asr/` (gitignored). Never copy them into the repo, a gist or a public dataset. A withdrawal is `scripts/asr.sh delete --speaker <id>`; then commit the manifest/`TEST_SPEAKERS.txt` change and re-run the eval (old results files still include the speaker in their averages).
-- **Paid APIs**: OpenAI and Sarvam keys go in `.env` (never printed; check presence only). Every paid command asks first; `--yes` skips the question, so use it only when the estimate is known.
+- **Paid APIs**: OpenAI, Sarvam, ElevenLabs, Deepgram and Groq keys go in `.env` (never printed; check presence only). Every paid command asks first; `--yes` skips the question, so use it only when the estimate is known. Engines without a key are skipped only if you leave them out with `--engine`.
+- **Provider data use (consent v2 depends on these)**: ElevenLabs trains on audio unless "Improve the models for everyone" is off in the account (Settings > Terms and Privacy > Data use); real clips are refused until `ELEVENLABS_TRAINING_OPT_OUT=true`. Deepgram keeps audio for training unless `mip_opt_out=true` (set in code on every request; never remove it). Groq keeps nothing by default but may log up to 30 days for faults or abuse; turn on Zero Data Retention in its Data Controls if you can. Changing any of this, or adding a provider, needs a new `CONSENT.md` version, and speakers on the older version must consent again.
+- **Groq free tier**: 20 requests/min, 2,000 requests/day, 28,800 audio seconds/day. One run over ~750 clips takes ~40 min of pacing and fits in a day; a second full run the same day may hit the daily cap (failures are counted, not hidden).
 - **Prompts and spelling classes are generated**: after editing the seed menu, `templates.yaml`, `spoken_forms.yaml` or `lexicon.yaml`, run `scripts/asr.sh prompts` and `scripts/asr.sh lexicon --write`, review the diff, and remember that changing prompts invalidates recordings of changed prompts (`check` reports them).
 - **faster-whisper never decodes files itself here**: its PyAV path breaks with PyAV 19 (`metadata_errors`); the engine passes a float32 array. Keep it that way, or pin PyAV, before changing the engine.
 - **Evals extras** (faster-whisper, sounddevice) are installed by the eval scripts with `--inexact`; a plain `uv sync --frozen` removes them again (harmless, the scripts reinstall).
@@ -86,9 +88,9 @@ LIVE=1 uv run pytest evals/tests/asr/test_live_apis.py           # paid smoke te
 
 Finish **P02**. Needed from Kumar, in this order:
 
-1. **API keys**: put `OPENAI_API_KEY` and `SARVAM_API_KEY` in `.env` yourself (the scripts read them; nothing prints them).
-2. **OK for paid spend** (estimates at 2026-12-07 prices, excl. GST): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes over ~10 min real + ~35 min synthetic ≈ ₹45; OpenAI 2 configs over the same ≈ $0.41 (≈ ₹38). Total ≈ ₹125. Each command shows its own estimate before spending.
-3. **5+ consenting adult speakers**, ~30 prompts each (`scripts/record.sh --speaker S01` … `S05`), 150+ utterances in total. Read them CONSENT.md first; the helper records consent.
+1. **API keys**: put `OPENAI_API_KEY`, `SARVAM_API_KEY`, `ELEVENLABS_API_KEY`, `DEEPGRAM_API_KEY` and `GROQ_API_KEY` in `.env` yourself (the next script run adds the empty lines; nothing prints them). Before real recordings go to ElevenLabs, switch off "Improve the models for everyone" in the ElevenLabs account and set `ELEVENLABS_TRAINING_OPT_OUT=true`.
+2. **OK for paid spend** (estimates at 2026-12-07 list prices, excl. GST, over ~10 min real + ~35 min synthetic): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes ≈ ₹45 (Sarvam's ₹100 signup credit may cover it); OpenAI 2 configs ≈ $0.41 (≈ ₹38). Total ≈ ₹125. The new providers add ≈ ₹126 at list price (ElevenLabs 2 configs ≈ ₹31, Deepgram 3 configs ≈ ₹74, Groq ≈ ₹21 with the 10 s minimum) but should cost nothing within ElevenLabs' free 4.5 h/month, Deepgram's $200 credit and Groq's free tier. Each command shows its own estimate before spending.
+3. **5+ consenting adult speakers**, ~30 prompts each (`scripts/record.sh --speaker S01` … `S05`), 150+ utterances in total. Read them CONSENT.md (v2) first; the helper records consent.
 
 Then: `scripts/asr.sh check`, `scripts/eval.sh asr` (plan for the local models' CPU time: on this laptop about 7 s per clip for fw-small and 23 s for fw-large-v3-turbo, measured on one 5 s clip, so ~750 clips take roughly 1.5 h and 5 h; start with `--source real`), commit the results JSON/markdown and the manifest, tick the DoD items that are then true, and **ASK** Kumar which engine becomes pipeline A's default after he sees the real-recordings table.
 
