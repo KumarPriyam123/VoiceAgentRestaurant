@@ -3,7 +3,11 @@
 They check that the pinned request shapes still work against the real APIs:
 Sarvam text-to-speech makes a clip, then each API engine transcribes it. The
 menu-hint variants run here because their keyterm fields are the least
-certain part of each request. A test whose key is not set in .env is skipped.
+certain part of each request. A test whose key is not set is skipped.
+
+Run them with ``scripts/asr.sh live``: settings read the environment, not
+``.env``, and the script loads ``.env`` first. Each test prints what the engine
+heard (pytest ``-s``).
 """
 
 import os
@@ -29,7 +33,7 @@ TEXT = "एक मसाला चाय और दो समोसे"
 
 def need(key: SecretStr | None, name: str) -> None:
     if key is None:
-        pytest.skip(f"{name} not set in .env")
+        pytest.skip(f"{name} not set (run via scripts/asr.sh live, which loads .env)")
 
 
 @pytest.fixture(scope="module")
@@ -64,6 +68,9 @@ def test_engine_transcribes(clip: Clip, engine_id: str, key_name: str) -> None:
     engine = build_engine(cfg, settings, vocab(), DEFAULT_DATA_DIR / "models")
     engine.warm_up()
     try:
-        assert engine.transcribe(clip).strip()
+        text = engine.transcribe(clip)
     finally:
         engine.close()
+    # shown with pytest -s (scripts/asr.sh live): what each engine heard
+    print(f"\n  said:  {TEXT}\n  heard: {text}")  # noqa: T201
+    assert text.strip()
