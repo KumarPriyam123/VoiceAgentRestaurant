@@ -30,7 +30,8 @@ info "gitleaks (history + working tree)"
 # The working tree is scanned through a copy of exactly the files git would see
 # (tracked + untracked, minus ignored), so node_modules and .venv are skipped.
 snapshot="$(mktemp -d)"
-trap 'rm -rf "$snapshot"' EXIT
+history_dir="$(mktemp -d)"
+trap 'rm -rf "$snapshot" "$history_dir"' EXIT
 git ls-files -z -co --exclude-standard | xargs -0 -I{} cp --parents -- {} "$snapshot/" 2>/dev/null || true
 cp .gitleaks.toml "$snapshot/.gitleaks.toml"
 if command -v gitleaks >/dev/null; then
@@ -38,9 +39,18 @@ if command -v gitleaks >/dev/null; then
   gitleaks dir --no-banner --redact --config .gitleaks.toml "$snapshot"
 else
   docker info >/dev/null 2>&1 || die "gitleaks needs either a local binary or a running docker"
+  # In a git worktree, .git is a file holding a host path the container cannot
+  # follow, and gitleaks then scans 0 commits without failing. Scan a local
+  # clone of every branch instead.
+  history="."
+  if [[ -f .git ]]; then
+    history="$history_dir/repo"
+    git clone --quiet --no-checkout --no-hardlinks . "$history"
+    cp .gitleaks.toml "$history/.gitleaks.toml"
+  fi
   MSYS_NO_PATHCONV=1 docker run --rm \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
-    -v "$(host_path .):/repo:ro" "$GITLEAKS_IMAGE" \
+    -v "$(host_path "$history"):/repo:ro" "$GITLEAKS_IMAGE" \
     git --no-banner --redact --config /repo/.gitleaks.toml /repo
   MSYS_NO_PATHCONV=1 docker run --rm \
     -v "$(host_path "$snapshot"):/scan:ro" "$GITLEAKS_IMAGE" \
