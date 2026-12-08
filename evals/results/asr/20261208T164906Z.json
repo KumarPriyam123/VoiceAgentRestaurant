@@ -1,0 +1,532 @@
+{
+  "suite": "asr",
+  "created_at": "2026-12-08T16:49:06+00:00",
+  "git": {
+    "commit": "f7985e4f5139472ae0cb70e95e9f918d2ba2025b",
+    "dirty": true
+  },
+  "machine": {
+    "os": "Windows",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cpus": 16,
+    "python": "3.12.13"
+  },
+  "dataset": {
+    "files": {
+      "manifest": {
+        "path": "evals/asr/manifest.csv",
+        "sha256": "3afea6eff40f0f07c04b10a99b89f786659c1bbcdc60deec54a21cb91ede8888"
+      },
+      "prompts": {
+        "path": "evals/asr/prompts.csv",
+        "sha256": "a48dde0a8c15b8567e036e70f24011210457fd0d7a8d279e040aaa0182b7bf82"
+      },
+      "templates": {
+        "path": "evals/asr/templates.yaml",
+        "sha256": "9a4ac9a4e6a1ae2caf48c3cfd8c8387c0c6886d152cd599fe750dc77bfa2d3c6"
+      },
+      "lexicon": {
+        "path": "evals/asr/lexicon.yaml",
+        "sha256": "cb80b6baad1abe4710742388f1be3638a15d004c35bedb5f69a24e99dc875578"
+      },
+      "spoken_forms": {
+        "path": "evals/asr/spoken_forms.yaml",
+        "sha256": "73c1418c158e946cef1854f919426ce74f4e6e7eb59c0f6ebfc5df9b3c955f6f"
+      },
+      "engines": {
+        "path": "evals/asr/engines.yaml",
+        "sha256": "ab3208b0ac27dfc3c3b574d648d5fe259b00cb9bbaeafce7b85368f9cb9c47d8"
+      },
+      "prices": {
+        "path": "evals/asr/prices.yaml",
+        "sha256": "c8256b63cd7480eac6433f14c1f9e314f0687c43ec3fe03846e6b7dcf598297a"
+      }
+    },
+    "sources": {
+      "synthetic": {
+        "utterances": 600,
+        "speakers": 6
+      }
+    }
+  },
+  "normaliser_version": "1",
+  "dish_match": {
+    "threshold": 85.0,
+    "split_window_threshold": 95.0,
+    "exact_below_letters": 6,
+    "method": "rapidfuzz.fuzz.ratio on space-free normalised text; same-length windows at the threshold, windows one token longer/shorter at >= 95, forms under 6 letters exact"
+  },
+  "latency": "time to final transcript per clip, one request at a time; API engines include the upload from the dev machine",
+  "prices": {
+    "checked_on": "2026-12-07",
+    "usd_inr": 93.0431,
+    "fx_date": "2026-12-04",
+    "fx_source": "https://www.rbi.org.in/scripts/referenceratearchive.aspx"
+  },
+  "engines": [
+    {
+      "id": "sarvam-saaras-v4-codemix",
+      "config": {
+        "provider": "sarvam",
+        "endpoint": "https://api.sarvam.ai/speech-to-text",
+        "model": "saaras:v4",
+        "mode": "codemix",
+        "language_code": "hi-IN"
+      },
+      "price": {
+        "label": "₹0.49/min",
+        "inr_per_minute": 0.49,
+        "min_billed_seconds": 0.0,
+        "note": "pay-as-you-go plan, billed per second, excludes GST",
+        "source": "https://docs.sarvam.ai/api/getting-started/pricing"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0059,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 22,
+            "deletions": 1,
+            "insertions": 4
+          },
+          "cer": 0.0022,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 22,
+            "deletions": 3,
+            "insertions": 22
+          },
+          "dish_error_rate": 0.0047,
+          "dishes": {
+            "expected": 858,
+            "missed": 4,
+            "extra": 0
+          },
+          "latency_ms": {
+            "p50": 276.7,
+            "p95": 387.0,
+            "mean": 302.5
+          },
+          "estimated_cost_inr": 14.06
+        }
+      }
+    },
+    {
+      "id": "sarvam-saaras-v4-translit",
+      "config": {
+        "provider": "sarvam",
+        "endpoint": "https://api.sarvam.ai/speech-to-text",
+        "model": "saaras:v4",
+        "mode": "translit",
+        "language_code": "hi-IN"
+      },
+      "price": {
+        "label": "₹0.49/min",
+        "inr_per_minute": 0.49,
+        "min_billed_seconds": 0.0,
+        "note": "pay-as-you-go plan, billed per second, excludes GST",
+        "source": "https://docs.sarvam.ai/api/getting-started/pricing"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0044,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 13,
+            "deletions": 2,
+            "insertions": 5
+          },
+          "cer": 0.003,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 17,
+            "deletions": 3,
+            "insertions": 44
+          },
+          "dish_error_rate": 0.0047,
+          "dishes": {
+            "expected": 858,
+            "missed": 4,
+            "extra": 0
+          },
+          "latency_ms": {
+            "p50": 278.1,
+            "p95": 396.1,
+            "mean": 306.0
+          },
+          "estimated_cost_inr": 14.06
+        }
+      }
+    },
+    {
+      "id": "elevenlabs-scribe-v3",
+      "config": {
+        "provider": "elevenlabs",
+        "endpoint": "https://api.elevenlabs.io/v1/speech-to-text",
+        "model": "scribe_v3",
+        "language_code": "hi",
+        "secondary_language_codes": [
+          "en"
+        ],
+        "numbers_format": "digits",
+        "keyterms": 0,
+        "tag_audio_events": false
+      },
+      "price": {
+        "label": "$0.0033333/min",
+        "inr_per_minute": 0.3101,
+        "min_billed_seconds": 0.0,
+        "note": "Scribe v3 batch $0.20/hour, billed per second, no minimum; free plan includes 4.5 h/month",
+        "source": "https://elevenlabs.io/pricing/api"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0063,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 22,
+            "deletions": 1,
+            "insertions": 6
+          },
+          "cer": 0.0028,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 29,
+            "deletions": 6,
+            "insertions": 25
+          },
+          "dish_error_rate": 0.0152,
+          "dishes": {
+            "expected": 858,
+            "missed": 13,
+            "extra": 2
+          },
+          "latency_ms": {
+            "p50": 694.3,
+            "p95": 1035.6,
+            "mean": 740.1
+          },
+          "estimated_cost_inr": 8.9
+        }
+      }
+    },
+    {
+      "id": "elevenlabs-scribe-v3-menu-hints",
+      "config": {
+        "provider": "elevenlabs",
+        "endpoint": "https://api.elevenlabs.io/v1/speech-to-text",
+        "model": "scribe_v3",
+        "language_code": "hi",
+        "secondary_language_codes": [
+          "en"
+        ],
+        "numbers_format": "digits",
+        "keyterms": 77,
+        "tag_audio_events": false
+      },
+      "price": {
+        "label": "$0.0041667/min",
+        "inr_per_minute": 0.3877,
+        "min_billed_seconds": 0.0,
+        "note": "Scribe v3 batch plus keyterm prompting ($0.05/hour); over 100 keyterms bills each request as at least 20 s (the menu has 77)",
+        "source": "https://elevenlabs.io/pricing/api"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0031,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 8,
+            "deletions": 0,
+            "insertions": 6
+          },
+          "cer": 0.0009,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 3,
+            "deletions": 1,
+            "insertions": 16
+          },
+          "dish_error_rate": 0.0012,
+          "dishes": {
+            "expected": 858,
+            "missed": 1,
+            "extra": 0
+          },
+          "latency_ms": {
+            "p50": 740.1,
+            "p95": 1066.2,
+            "mean": 778.9
+          },
+          "estimated_cost_inr": 11.12
+        }
+      }
+    },
+    {
+      "id": "deepgram-nova3-multi",
+      "config": {
+        "provider": "deepgram",
+        "endpoint": "https://api.deepgram.com/v1/listen",
+        "model": "nova-3",
+        "language": "multi",
+        "language_hints": [
+          "hi",
+          "en"
+        ],
+        "keyterms": 0,
+        "keyterm_mode": "none",
+        "keyterm_skip": [],
+        "smart_format": true,
+        "mip_opt_out": true
+      },
+      "price": {
+        "label": "$0.0058/min",
+        "inr_per_minute": 0.5396,
+        "min_billed_seconds": 0.0,
+        "note": "Nova-3 multilingual pay-as-you-go promotional list price; the page says pre-recorded runs lower, so this is an upper bound; $200 one-time free credit",
+        "source": "https://deepgram.com/pricing"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0962,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 112,
+            "deletions": 311,
+            "insertions": 18
+          },
+          "cer": 0.0827,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 94,
+            "deletions": 1530,
+            "insertions": 158
+          },
+          "dish_error_rate": 0.1096,
+          "dishes": {
+            "expected": 858,
+            "missed": 94,
+            "extra": 10
+          },
+          "latency_ms": {
+            "p50": 628.3,
+            "p95": 991.9,
+            "mean": 659.8
+          },
+          "estimated_cost_inr": 15.48
+        }
+      }
+    },
+    {
+      "id": "deepgram-nova3-multi-menu-hints",
+      "config": {
+        "provider": "deepgram",
+        "endpoint": "https://api.deepgram.com/v1/listen",
+        "model": "nova-3",
+        "language": "multi",
+        "language_hints": [
+          "hi",
+          "en"
+        ],
+        "keyterms": 62,
+        "keyterm_mode": "menu-words",
+        "keyterm_skip": [
+          "65",
+          "butter",
+          "cheese",
+          "chicken",
+          "chilli",
+          "coffee",
+          "cold",
+          "curry",
+          "fish",
+          "fresh",
+          "garlic",
+          "lime",
+          "lollipop",
+          "mango",
+          "mineral",
+          "mix",
+          "mushroom",
+          "rice",
+          "soda",
+          "veg",
+          "water",
+          "ka",
+          "ke"
+        ],
+        "smart_format": true,
+        "mip_opt_out": true
+      },
+      "price": {
+        "label": "$0.0071/min",
+        "inr_per_minute": 0.6606,
+        "min_billed_seconds": 0.0,
+        "note": "Nova-3 multilingual plus keyterm prompting ($0.0013/min); upper bound as above",
+        "source": "https://deepgram.com/pricing"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0916,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 109,
+            "deletions": 276,
+            "insertions": 35
+          },
+          "cer": 0.0781,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 82,
+            "deletions": 1387,
+            "insertions": 214
+          },
+          "dish_error_rate": 0.1131,
+          "dishes": {
+            "expected": 858,
+            "missed": 97,
+            "extra": 10
+          },
+          "latency_ms": {
+            "p50": 839.1,
+            "p95": 1466.2,
+            "mean": 935.1
+          },
+          "estimated_cost_inr": 18.95
+        }
+      }
+    },
+    {
+      "id": "deepgram-nova3-hi",
+      "config": {
+        "provider": "deepgram",
+        "endpoint": "https://api.deepgram.com/v1/listen",
+        "model": "nova-3",
+        "language": "hi",
+        "language_hints": [],
+        "keyterms": 0,
+        "keyterm_mode": "none",
+        "keyterm_skip": [],
+        "smart_format": true,
+        "mip_opt_out": true
+      },
+      "price": {
+        "label": "$0.0048/min",
+        "inr_per_minute": 0.4466,
+        "min_billed_seconds": 0.0,
+        "note": "Nova-3 monolingual pay-as-you-go promotional list price; upper bound as above",
+        "source": "https://deepgram.com/pricing"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0279,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 123,
+            "deletions": 1,
+            "insertions": 4
+          },
+          "cer": 0.0132,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 118,
+            "deletions": 25,
+            "insertions": 142
+          },
+          "dish_error_rate": 0.0117,
+          "dishes": {
+            "expected": 858,
+            "missed": 10,
+            "extra": 0
+          },
+          "latency_ms": {
+            "p50": 553.1,
+            "p95": 760.8,
+            "mean": 583.0
+          },
+          "estimated_cost_inr": 12.81
+        }
+      }
+    },
+    {
+      "id": "groq-whisper-large-v3",
+      "config": {
+        "provider": "groq",
+        "endpoint": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "model": "whisper-large-v3",
+        "language": "hi",
+        "temperature": 0,
+        "requests_per_minute": 20
+      },
+      "price": {
+        "label": "$0.00185/min",
+        "inr_per_minute": 0.1721,
+        "min_billed_seconds": 10.0,
+        "note": "$0.111/hour, each request billed as at least 10 s; free tier 20 requests/min, 2,000 requests/day, 28,800 audio s/day",
+        "source": "https://console.groq.com/docs/speech-to-text"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "wer": 0.0678,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 268,
+            "deletions": 13,
+            "insertions": 30
+          },
+          "cer": 0.0177,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 114,
+            "deletions": 165,
+            "insertions": 102
+          },
+          "dish_error_rate": 0.0268,
+          "dishes": {
+            "expected": 858,
+            "missed": 23,
+            "extra": 9
+          },
+          "latency_ms": {
+            "p50": 3514.2,
+            "p95": 3829.4,
+            "mean": 3158.1
+          },
+          "estimated_cost_inr": 17.21
+        }
+      }
+    }
+  ]
+}

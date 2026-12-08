@@ -1,0 +1,121 @@
+{
+  "suite": "asr",
+  "created_at": "2026-12-08T18:20:03+00:00",
+  "git": {
+    "commit": "e4825c4d2bfd057d4027722ba0298336fa3ec0fe",
+    "dirty": true
+  },
+  "machine": {
+    "os": "Windows",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cpus": 16,
+    "python": "3.12.13"
+  },
+  "dataset": {
+    "files": {
+      "manifest": {
+        "path": "evals/asr/manifest.csv",
+        "sha256": "3afea6eff40f0f07c04b10a99b89f786659c1bbcdc60deec54a21cb91ede8888"
+      },
+      "prompts": {
+        "path": "evals/asr/prompts.csv",
+        "sha256": "a48dde0a8c15b8567e036e70f24011210457fd0d7a8d279e040aaa0182b7bf82"
+      },
+      "templates": {
+        "path": "evals/asr/templates.yaml",
+        "sha256": "9a4ac9a4e6a1ae2caf48c3cfd8c8387c0c6886d152cd599fe750dc77bfa2d3c6"
+      },
+      "lexicon": {
+        "path": "evals/asr/lexicon.yaml",
+        "sha256": "cb80b6baad1abe4710742388f1be3638a15d004c35bedb5f69a24e99dc875578"
+      },
+      "spoken_forms": {
+        "path": "evals/asr/spoken_forms.yaml",
+        "sha256": "73c1418c158e946cef1854f919426ce74f4e6e7eb59c0f6ebfc5df9b3c955f6f"
+      },
+      "engines": {
+        "path": "evals/asr/engines.yaml",
+        "sha256": "b548da9aa0e6cd2794d15eec8084654bb81ecd4bf92a3a42fd48cefabf1de507"
+      },
+      "prices": {
+        "path": "evals/asr/prices.yaml",
+        "sha256": "c8256b63cd7480eac6433f14c1f9e314f0687c43ec3fe03846e6b7dcf598297a"
+      }
+    },
+    "sources": {
+      "synthetic": {
+        "utterances": 600,
+        "speakers": 6
+      }
+    }
+  },
+  "normaliser_version": "1",
+  "dish_match": {
+    "threshold": 85.0,
+    "split_window_threshold": 95.0,
+    "exact_below_letters": 6,
+    "method": "rapidfuzz.fuzz.ratio on space-free normalised text; same-length windows at the threshold, windows one token longer/shorter at >= 95, forms under 6 letters exact"
+  },
+  "latency": "time to final transcript per clip, one request at a time; API engines: the round trip of the request that succeeded, upload from the dev machine included, retries and their waits left out (counted under Retries)",
+  "prices": {
+    "checked_on": "2026-12-07",
+    "usd_inr": 93.0431,
+    "fx_date": "2026-12-04",
+    "fx_source": "https://www.rbi.org.in/scripts/referenceratearchive.aspx"
+  },
+  "engines": [
+    {
+      "id": "groq-whisper-large-v3",
+      "config": {
+        "provider": "groq",
+        "endpoint": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "model": "whisper-large-v3",
+        "language": "hi",
+        "temperature": 0,
+        "requests_per_minute": 18
+      },
+      "price": {
+        "label": "$0.00185/min",
+        "inr_per_minute": 0.1721,
+        "min_billed_seconds": 10.0,
+        "note": "$0.111/hour, each request billed as at least 10 s; free tier 20 requests/min, 2,000 requests/day, 28,800 audio s/day",
+        "source": "https://console.groq.com/docs/speech-to-text"
+      },
+      "subsets": {
+        "synthetic": {
+          "utterances": 600,
+          "speakers": 6,
+          "audio_minutes": 28.69,
+          "failures": 0,
+          "retries": 0,
+          "wer": 0.0678,
+          "words": {
+            "reference_units": 4584,
+            "substitutions": 268,
+            "deletions": 13,
+            "insertions": 30
+          },
+          "cer": 0.0177,
+          "chars": {
+            "reference_units": 21552,
+            "substitutions": 114,
+            "deletions": 165,
+            "insertions": 102
+          },
+          "dish_error_rate": 0.0268,
+          "dishes": {
+            "expected": 858,
+            "missed": 23,
+            "extra": 9
+          },
+          "latency_ms": {
+            "p50": 489.1,
+            "p95": 695.8,
+            "mean": 500.8
+          },
+          "estimated_cost_inr": 17.21
+        }
+      }
+    }
+  ]
+}

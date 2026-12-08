@@ -2,17 +2,17 @@
 
 ## Current state
 
-**P02 — Speech-recognition baseline: tooling built and tested; measurements not run yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real runs need three more things from Kumar (see Next). P01 is merged into `main` (`9449aea`). Remote: https://github.com/KumarPriyam123/VoiceAgentRestaurant (**public**); `main` and all phase branches pushed 2026-12-08. First CI run on `main` passed (lint, tests, 6 Docker builds: https://github.com/KumarPriyam123/VoiceAgentRestaurant/actions/runs/48038651141). CI runs on pushes to `main` and on pull requests only, so the P02 branch has not been through CI yet.
+**P02 — Speech-recognition baseline: tooling built and tested; synthetic set measured, real recordings not made yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real-recordings table still needs speakers from Kumar (see Next). P01 is merged into `main` (`9449aea`). Remote: https://github.com/KumarPriyam123/VoiceAgentRestaurant (**public**); `main` and all phase branches pushed 2026-12-08. First CI run on `main` passed (lint, tests, 6 Docker builds: https://github.com/KumarPriyam123/VoiceAgentRestaurant/actions/runs/48038651141). CI runs on pushes to `main` and on pull requests only, so the P02 branch has not been through CI yet.
 
 P00 foundation and P01 order engine are unchanged (schema, seed of 77 dishes, pricing, confirmation tokens, cart/order engine with outbox, internal API; see `docs/DECISIONS.md`).
 
 P02 adds, all in `evals/` (package `orderbol-evals`, CLI `orderbol-eval`):
 
-- **Dataset files** (`evals/asr/`, git): `prompts.csv` (200 prompts generated from the seed menu by `templates.yaml` + `spoken_forms.yaml`; the first 150 cover all 77 dishes), `manifest.csv` (header only so far), `lexicon.yaml` + generated `lexicon_classes.txt`, `engines.yaml` (12 configurations), `prices.yaml` (dated, with per-request minimums), `synthetic.yaml`, `CONSENT.md` (v2: names all five services), `TEST_SPEAKERS.txt` (no speakers yet). Audio, consent records and model weights go to `ASR_DATA_DIR` (`data/asr`, gitignored).
+- **Dataset files** (`evals/asr/`, git): `prompts.csv` (200 prompts generated from the seed menu by `templates.yaml` + `spoken_forms.yaml`; the first 150 cover all 77 dishes), `manifest.csv` (600 synthetic clips; no real recordings yet), `lexicon.yaml` + generated `lexicon_classes.txt`, `engines.yaml` (12 configurations), `prices.yaml` (dated, with per-request minimums), `synthetic.yaml`, `CONSENT.md` (v2: names all five services), `TEST_SPEAKERS.txt` (no speakers yet). Audio, consent records and model weights go to `ASR_DATA_DIR` (`data/asr`, gitignored).
 - **Normaliser** (`asr/translit.py`, `asr/text.py`, `asr/vocab.py`): Devanagari→Roman, spelling folds, number words, menu-derived spelling classes.
 - **Metrics** (`asr/metrics.py`, `asr/dishes.py`): corpus WER/CER (jiwer), dish-name error rate (rapidfuzz alias matching, threshold 85), nearest-rank p50/p95.
-- **Engines** (`asr/engines/`): faster-whisper small and large-v3-turbo (local CPU), OpenAI `gpt-transcribe` with and without menu keyword hints, Sarvam `saaras:v4` codemix and translit, ElevenLabs Scribe v3 with and without menu keyterms, Deepgram Nova-3 (`multi` with and without menu keyterms, monolingual `hi`; every request opts out of training), Whisper large-v3 on Groq (paced to 20 requests/min outside the latency clock); a fake engine for tests.
-- **Runner + report** (`asr/runner.py`, `asr/report.py`): `evals/results/asr/<UTC stamp>.json` + `.md` (real and synthetic in separate tables), raw per-clip lines in `evals/results/raw/asr/` (gitignored).
+- **Engines** (`asr/engines/`): faster-whisper small and large-v3-turbo (local CPU), OpenAI `gpt-transcribe` with and without menu keyword hints, Sarvam `saaras:v4` codemix and translit, ElevenLabs Scribe v3 with and without menu keyterms, Deepgram Nova-3 (`multi` with and without menu keyterms, monolingual `hi`; every request opts out of training), Whisper large-v3 on Groq (paced to 18 requests/min outside the latency clock); a fake engine for tests.
+- **Runner + report** (`asr/runner.py`, `asr/report.py`): `evals/results/asr/<UTC stamp>.json` + `.md` (real and synthetic in separate tables), raw per-clip lines in `evals/results/raw/asr/` (gitignored). API latency is the round trip of the request that succeeded; provider retries are counted in a Retries column, never folded into latency.
 - **Recording helper** (`asr/record.py`, `asr/speakers.py`): consent step, 16 kHz capture with level warnings, keep/re-record/play/skip/quit, delete-speaker with tombstone.
 - **Synthetic set** (`asr/tts.py`): Sarvam `bulbul:v4-flash`, 100 prompts × 6 voices, resumable.
 - **Scripts**: `scripts/eval.sh asr`, `scripts/asr.sh <models|synth|check|prompts|lexicon|delete>`, `scripts/record.sh`. Paid steps print a ₹ estimate and ask first.
@@ -37,7 +37,33 @@ Verified live (2026-12-08): Groq `whisper-large-v3` heard the same clip word for
 
 Verified live (2026-12-08): Deepgram `nova-3` `multi` with `hi,en` hints and 62 menu-word keyterms heard "एक मसाला चाय और दो समोसे." The first attempt sent all 77 dish names and got HTTP 400 (500-token keyterm cap); see RETRO and DECISIONS for the switch to distinct menu words and the token estimate.
 
-Not verified: microphone capture on real hardware, live calls to OpenAI (no key), the plain Deepgram `multi` and `hi` configs (same request shape minus keyterms), latency on real recordings. For the three newest providers the request shapes come from their docs and are tested against faked transports only; the least certain parts (ElevenLabs `keyterms` as repeated form fields, Deepgram keyterms with `multi`) are what the live tests exercise first.
+Not verified: microphone capture on real hardware, live calls to OpenAI (no key), anything on real recordings (accuracy and latency). For the three newest providers the request shapes come from their docs and are tested against faked transports only; the least certain parts (ElevenLabs `keyterms` as repeated form fields, Deepgram keyterms with `multi`) are what the live tests exercise first.
+
+### Synthetic results (2026-12-08): synthetic audio only, never enough alone to pick an engine
+
+600 clips: 100 prompts read by 6 Sarvam `bulbul:v4-flash` voices, 28.7 min. Results files `evals/results/asr/20261208T164906Z.*` (API engines) and `20261208T182003Z.*` (Groq re-run after the latency fix; the first file's Groq latency is wrong, see RETRO). WER and dish errors are per corpus; latency is one request at a time from this laptop.
+
+| Engine | WER | CER | Dish-name error | p50 | p95 |
+|---|---:|---:|---:|---:|---:|
+| elevenlabs-scribe-v3-menu-hints | 0.3% | 0.1% | 0.1% (1/858) | 740 ms | 1,066 ms |
+| sarvam-saaras-v4-translit | 0.4% | 0.3% | 0.5% (4/858) | 278 ms | 396 ms |
+| sarvam-saaras-v4-codemix | 0.6% | 0.2% | 0.5% (4/858) | 277 ms | 387 ms |
+| elevenlabs-scribe-v3 | 0.6% | 0.3% | 1.5% (13/858) | 694 ms | 1,036 ms |
+| deepgram-nova3-hi | 2.8% | 1.3% | 1.2% (10/858) | 553 ms | 761 ms |
+| groq-whisper-large-v3 | 6.8% | 1.8% | 2.7% (23/858) | 489 ms | 696 ms |
+| deepgram-nova3-multi-menu-hints | 9.2% | 7.8% | 11.3% (97/858) | 839 ms | 1,466 ms |
+| deepgram-nova3-multi | 9.6% | 8.3% | 11.0% (94/858) | 628 ms | 992 ms |
+| fw-small (local CPU) | pending | | | | |
+| fw-large-v3-turbo (local CPU) | pending | | | | |
+
+No engine failed a clip. The first API run predates the Retries column: Groq took over 2 s on 525 of 600 calls (retries, hence the re-run); every other engine on at most 3, too few to move p50 or p95. The local models ran at the same time as the API runs, so their latency is pessimistic.
+
+Read with care:
+
+- **Sarvam voiced the clips and Sarvam transcribes them best.** Same vendor at both ends may favour it; only the real-recordings table can settle that.
+- **Deepgram `multi` drops the opening word or two on 66 of 600 clips** (e.g. "मैंगो लस्सी के साथ…" heard as "लस्सी के साथ…"); `hi` mode never does on the same audio. The synthetic clips start speech ~20 ms in. Re-sending 12 of the clipped clips with 500 ms of leading silence fixed all 12 (one-off probe, not in the results). Its keyterms cannot help a word it never transcribes, which is why the hint config is no better.
+- **Menu hints help ElevenLabs**: dish misses 13 → 1.
+- **Groq Whisper** mostly misspells English-origin dish words in Devanagari ("अमरिच्छरी फिश", "mix weight").
 
 ## How to run
 
@@ -87,7 +113,7 @@ scripts/asr.sh live --yes -k groq    # one provider; prints what the engine hear
 - **Paid APIs**: OpenAI, Sarvam, ElevenLabs, Deepgram and Groq keys go in `.env` (never printed; check presence only). Every paid command asks first; `--yes` skips the question, so use it only when the estimate is known. Engines without a key are skipped only if you leave them out with `--engine`.
 - **Provider data use (consent v2 depends on these)**: ElevenLabs trains on audio unless "Improve the models for everyone" is off in the account (profile picture, top right > Terms and privacy > Data use; not under Settings > Profile); real clips are refused until `ELEVENLABS_TRAINING_OPT_OUT=true`. Kumar switched it off on 2026-12-08 and set the flag. The opt-out covers only audio sent afterwards; if the account or key ever changes, check the toggle again. Deepgram keeps audio for training unless `mip_opt_out=true` (set in code on every request; never remove it). Groq keeps nothing by default but may log up to 30 days for faults or abuse; turn on Zero Data Retention in its Data Controls if you can. Changing any of this, or adding a provider, needs a new `CONSENT.md` version, and speakers on the older version must consent again.
 - **Deepgram keyterm cap**: 500 tokens per request (tokenizer unpublished). The menu-hints config sends distinct menu words minus `keyterm_skip` (62 terms, ≈ 390 tokens by the live probes, 442 by the conservative estimate). If the menu grows, the engine refuses the list before any request; add plain words to `keyterm_skip` in `engines.yaml` and re-run `scripts/asr.sh live -k deepgram`.
-- **Groq free tier**: 20 requests/min, 2,000 requests/day, 28,800 audio seconds/day. One run over ~750 clips takes ~40 min of pacing and fits in a day; a second full run the same day may hit the daily cap (failures are counted, not hidden).
+- **Groq free tier**: 20 requests/min, 2,000 requests/day, 7,200 audio seconds/hour, 28,800/day. Paced at 18/min: at exactly 20 a 600-clip run fell into ~3 s rate-limit retries after ~40 calls. One run over ~750 clips takes ~45 min of pacing and fits in a day; a second full run the same day may hit the daily cap (failures are counted, not hidden).
 - **Prompts and spelling classes are generated**: after editing the seed menu, `templates.yaml`, `spoken_forms.yaml` or `lexicon.yaml`, run `scripts/asr.sh prompts` and `scripts/asr.sh lexicon --write`, review the diff, and remember that changing prompts invalidates recordings of changed prompts (`check` reports them).
 - **faster-whisper never decodes files itself here**: its PyAV path breaks with PyAV 19 (`metadata_errors`); the engine passes a float32 array. Keep it that way, or pin PyAV, before changing the engine.
 - **Evals extras** (faster-whisper, sounddevice) are installed by the eval scripts with `--inexact`; a plain `uv sync --frozen` removes them again (harmless, the scripts reinstall).
@@ -116,3 +142,5 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - shadcn/ui and Auth.js (P10); mypy over test code; shellcheck in `lint.sh`; deliberate upgrades (pnpm 12, uv 0.13, TypeScript 7).
 - P08 fine-tune must exclude every id in `evals/asr/TEST_SPEAKERS.txt`; keep the ASR normaliser and dish matcher as the shared scorer.
 - Streaming STT (P06): the engine protocol here is batch-only, one clip at a time.
+- Pipeline A (P06): if Deepgram `multi` is used, send at least ~0.5 s of audio before speech onset (VAD pre-roll); it dropped opening words on synthetic clips that start ~20 ms in. Re-check on real recordings first.
+- Synthetic set: if it is ever regenerated, pad each clip with ~0.5 s of leading silence, as a browser capture would have.
