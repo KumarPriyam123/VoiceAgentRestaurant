@@ -3,9 +3,8 @@
 import pytest
 from asr_testkit import prompts, vocab
 
+from orderbol_core.search.hinglish import fold, numbers_to_digits, romanize_word, tokenize
 from orderbol_evals.asr.metrics import char_edits, word_edits
-from orderbol_evals.asr.text import fold, numbers_to_digits, tokenize
-from orderbol_evals.asr.translit import romanize_word
 
 ROMAN = "do paneer butter masala aur do mutton seekh kabab dena"
 DEVA = "दो पनीर बटर मसाला और दो मटन सीख कबाब देना"
@@ -103,7 +102,7 @@ def test_numbers_to_digits() -> None:
 
 
 def test_hindi_and_english_number_words_never_collide_after_folding() -> None:
-    from orderbol_evals.asr import text
+    from orderbol_core.search import hinglish as text
 
     hindi = {fold(w): n for w, n in text._HINDI_NUMBERS.items()}
     english = {fold(w): n for n, w in enumerate(text._ENGLISH_UNITS)}

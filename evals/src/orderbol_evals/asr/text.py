@@ -8,7 +8,8 @@ Pipeline for every token, applied identically to reference and hypothesis:
 
 1. ``tokenize``: Unicode NFC, lower case, Devanagari digits to ASCII, apostrophes
    dropped; tokens are runs of ASCII letters/digits or of Devanagari.
-2. Devanagari tokens are romanized (``translit.romanize_word``).
+2. Devanagari tokens are romanized (``orderbol_core.search.hinglish``, shared with
+   menu search).
 3. ``fold`` removes spelling noise: ``aa/ee/oo`` → ``a/i/u``, doubled letters,
    ``w``→``v``, ``z``→``j``, ``ph``→``f``, ``q``→``k``, ``x``→``ks``, hard/soft ``c``.
 4. Number words (Hindi and English) become digits; ``sixty five`` → ``65``.
@@ -23,98 +24,13 @@ results file; change it whenever the output of ``Normaliser.tokens`` can change.
 
 from __future__ import annotations
 
-import re
-import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 
 from rapidfuzz import fuzz
 
-from orderbol_evals.asr.translit import DIGITS, is_devanagari, romanize_word
+from orderbol_core.search.hinglish import numbers_to_digits, roman_form, skeleton, tokenize
 
 NORMALISER_VERSION = "1"
-
-_APOSTROPHES = re.compile("['`\u2019\u00b4]")
-_TOKEN = re.compile("[a-z0-9]+|[\u0900-\u0963\u0966-\u097f\u200c\u200d]+")
-
-
-def tokenize(text: str) -> list[str]:
-    """Split text into ASCII and Devanagari tokens; everything else separates."""
-    text = unicodedata.normalize("NFC", text).lower()
-    text = _APOSTROPHES.sub("", text)
-    text = "".join(DIGITS.get(ch, ch) for ch in text)
-    return _TOKEN.findall(text)
-
-
-def fold(token: str) -> str:
-    """Fold a Roman token to a spelling-insensitive form."""
-    t = re.sub(r"[^a-z0-9]", "", token.lower())
-    if not t:
-        return ""
-    if t.isdigit():
-        return str(int(t))
-    t = t.replace("ck", "k").replace("ph", "f").replace("q", "k")
-    t = t.replace("x", "ks").replace("w", "v").replace("z", "j")
-    t = re.sub(r"c(?!h)(?=[eiy])", "s", t)
-    t = re.sub(r"c(?!h)", "k", t)
-    t = t.replace("aa", "a").replace("ee", "i").replace("ii", "i")
-    t = t.replace("oo", "u").replace("uu", "u")
-    t = re.sub(r"iy(?=[aeiou])", "i", t)  # chahiye / चाहिए → chahie
-    return re.sub(r"(.)\1+", r"\1", t)
-
-
-def skeleton(folded: str) -> str:
-    """Consonant skeleton of a folded token: vowels and y removed."""
-    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouy]", "", folded))
-
-
-def roman_form(token: str) -> str:
-    """Folded Roman form of one token from ``tokenize`` (either script)."""
-    return fold(romanize_word(token) if is_devanagari(token[0]) else token)
-
-
-# ---------- numbers ----------
-
-_HINDI_NUMBERS: dict[str, int] = {
-    "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5,
-    "chhe": 6, "chhah": 6, "che": 6, "cheh": 6, "chah": 6, "saat": 7, "aath": 8,
-    "nau": 9, "das": 10, "gyarah": 11, "barah": 12,
-}  # fmt: skip
-_ENGLISH_UNITS = [
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
-    "nineteen",
-]  # fmt: skip
-_ENGLISH_TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
-
-NUMBER_WORDS: dict[str, int] = {fold(w): n for w, n in _HINDI_NUMBERS.items()}
-NUMBER_WORDS.update({fold(w): n for n, w in enumerate(_ENGLISH_UNITS)})
-TENS_WORDS: dict[str, int] = {fold(w): 20 + 10 * i for i, w in enumerate(_ENGLISH_TENS)}
-_ENGLISH_DIGIT_WORDS: dict[str, int] = {
-    fold(w): n for n, w in enumerate(_ENGLISH_UNITS) if 1 <= n <= 9
-}
-
-
-def numbers_to_digits(tokens: Sequence[str]) -> list[str]:
-    """Replace folded number words by digits; join ``sixty five`` into ``65``."""
-    out: list[str] = []
-    i = 0
-    while i < len(tokens):
-        tok = tokens[i]
-        if tok in TENS_WORDS:
-            value = TENS_WORDS[tok]
-            nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
-            if nxt in _ENGLISH_DIGIT_WORDS:
-                out.append(str(value + _ENGLISH_DIGIT_WORDS[nxt]))
-                i += 2
-                continue
-            out.append(str(value))
-        elif tok in NUMBER_WORDS:
-            out.append(str(NUMBER_WORDS[tok]))
-        else:
-            out.append(tok)
-        i += 1
-    return out
-
 
 # ---------- equivalence lexicon ----------
 

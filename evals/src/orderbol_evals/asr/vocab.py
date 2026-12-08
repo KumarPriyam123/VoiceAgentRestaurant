@@ -22,16 +22,14 @@ from typing import Annotated
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from orderbol_core.search.hinglish import fold, roman_form, tokenize
 from orderbol_core.seed import MenuSeed, load_menu
 from orderbol_evals.asr.paths import ASR_DIR
 from orderbol_evals.asr.text import (
     Lexicon,
     Normaliser,
-    fold,
     is_spelling_variant,
     is_transliteration_pair,
-    roman_form,
-    tokenize,
 )
 
 Text = Annotated[str, StringConstraints(min_length=1, max_length=120)]
