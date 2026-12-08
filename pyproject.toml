@@ -107,5 +107,6 @@ ignore_missing_imports = true
 
 # Optional evals extras without type information (imported lazily, behind protocols).
 [[tool.mypy.overrides]]
-module = ["faster_whisper", "faster_whisper.*", "sounddevice"]
+# huggingface_hub arrives only with faster-whisper; CI installs no extras.
+module = ["faster_whisper", "faster_whisper.*", "huggingface_hub", "huggingface_hub.*", "sounddevice"]
 ignore_missing_imports = true
