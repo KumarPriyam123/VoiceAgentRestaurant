@@ -2,7 +2,7 @@
 
 ## Current state
 
-**P02 — Speech-recognition baseline: tooling built and tested; measurements not run yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real runs need three more things from Kumar (see Next). P01 is merged into local `main` (`9449aea`). Nothing is pushed: no GitHub remote exists yet.
+**P02 — Speech-recognition baseline: tooling built and tested; measurements not run yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real runs need three more things from Kumar (see Next). P01 is merged into `main` (`9449aea`). Remote: https://github.com/KumarPriyam123/VoiceAgentRestaurant (**public**); `main` and all phase branches pushed 2026-12-08. First CI run on `main` passed (lint, tests, 6 Docker builds: https://github.com/KumarPriyam123/VoiceAgentRestaurant/actions/runs/48038651141). CI runs on pushes to `main` and on pull requests only, so the P02 branch has not been through CI yet.
 
 P00 foundation and P01 order engine are unchanged (schema, seed of 77 dishes, pricing, confirmation tokens, cart/order engine with outbox, internal API; see `docs/DECISIONS.md`).
 
@@ -99,7 +99,7 @@ Finish **P02**. Needed from Kumar, in this order:
 
 Then: `scripts/asr.sh check`, `scripts/eval.sh asr` (plan for the local models' CPU time: on this laptop about 7 s per clip for fw-small and 23 s for fw-large-v3-turbo, measured on one 5 s clip, so ~750 clips take roughly 1.5 h and 5 h; start with `--source real`), commit the results JSON/markdown and the manifest, tick the DoD items that are then true, and **ASK** Kumar which engine becomes pipeline A's default after he sees the real-recordings table.
 
-Still open from before: create the private GitHub repo, push, and confirm CI is green (CI has never run).
+The repo is public: never commit recordings, consent records, `.env` or raw results (all gitignored); commit author emails are visible.
 
 ## Later
 
