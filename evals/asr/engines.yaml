@@ -1,0 +1,115 @@
+# Speech-to-text configurations compared by `scripts/eval.sh asr`.
+# Model names, parameters and revisions were checked against the providers'
+# docs on 2026-12-07 (links in docs/DECISIONS.md). Each `price` names an entry
+# in prices.yaml.
+
+version: 1
+
+engines:
+  # Local, CPU (int8). Weights are pinned by Hugging Face commit and downloaded
+  # with `scripts/asr.sh models` into ASR_DATA_DIR/models.
+  - id: fw-small
+    kind: faster_whisper
+    repo: Systran/faster-whisper-small
+    revision: 536b0662742c02347bc0e980a01041f333bce120
+    language: hi
+    compute_type: int8
+    beam_size: 5
+    price: local
+  - id: fw-large-v3-turbo
+    kind: faster_whisper
+    # faster-whisper 1.2.1 maps "large-v3-turbo" to mobiuslabsgmbh/..., which
+    # Hugging Face now redirects to this repository.
+    repo: dropbox-dash/faster-whisper-large-v3-turbo
+    revision: 0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf
+    language: hi
+    compute_type: int8
+    beam_size: 5
+    price: local
+
+  # OpenAI's recommended file-transcription model; `languages` lists the
+  # expected input languages (it replaces the single `language` hint).
+  - id: openai-gpt-transcribe
+    kind: openai
+    model: gpt-transcribe
+    languages: [hi, en]
+    price: openai-gpt-transcribe
+  - id: openai-gpt-transcribe-menu-hints
+    kind: openai
+    model: gpt-transcribe
+    languages: [hi, en]
+    keywords: menu
+    price: openai-gpt-transcribe
+
+  # Sarvam Saaras v4 (v3 is legacy). codemix: English words in Latin, Hindi in
+  # Devanagari. translit: everything in Latin script.
+  - id: sarvam-saaras-v4-codemix
+    kind: sarvam
+    model: "saaras:v4"
+    mode: codemix
+    language_code: hi-IN
+    price: sarvam-stt
+  - id: sarvam-saaras-v4-translit
+    kind: sarvam
+    model: "saaras:v4"
+    mode: translit
+    language_code: hi-IN
+    price: sarvam-stt
+
+  # ElevenLabs Scribe v3 (batch). Hindi first, English expected alongside;
+  # numbers as digits (the normaliser maps number words to digits anyway).
+  # Real recordings are sent only once ELEVENLABS_TRAINING_OPT_OUT=true.
+  - id: elevenlabs-scribe-v3
+    kind: elevenlabs
+    model: scribe_v3
+    language_code: hi
+    secondary_language_codes: [en]
+    numbers_format: digits
+    price: elevenlabs-scribe
+  - id: elevenlabs-scribe-v3-menu-hints
+    kind: elevenlabs
+    model: scribe_v3
+    language_code: hi
+    secondary_language_codes: [en]
+    numbers_format: digits
+    keyterms: menu
+    price: elevenlabs-scribe-keyterms
+
+  # Deepgram Nova-3 pre-recorded. "multi" is code-switching mode; hints bias
+  # detection toward Hindi and English. Every request opts out of Deepgram's
+  # model-improvement programme (mip_opt_out=true, set in code).
+  - id: deepgram-nova3-multi
+    kind: deepgram
+    model: nova-3
+    language: multi
+    language_hints: [hi, en]
+    price: deepgram-nova3-multi
+  - id: deepgram-nova3-multi-menu-hints
+    kind: deepgram
+    model: nova-3
+    language: multi
+    language_hints: [hi, en]
+    # Whole dish names (77) exceed Deepgram's 500-token keyterm cap, so this
+    # sends each distinct menu word once, minus plain English words and Hindi
+    # particles that need no boost (62 terms, about 390 tokens).
+    keyterms: menu-words
+    keyterm_skip: [
+      "65", butter, cheese, chicken, chilli, coffee, cold, curry, fish, fresh,
+      garlic, lime, lollipop, mango, mineral, mix, mushroom, rice, soda, veg,
+      water, ka, ke,
+    ]
+    price: deepgram-nova3-multi-keyterms
+  - id: deepgram-nova3-hi
+    kind: deepgram
+    model: nova-3
+    language: hi
+    price: deepgram-nova3-mono
+
+  # Whisper large-v3 on Groq (full model, which is too slow for this laptop's
+  # CPU). Spaced under the free tier's 20 requests per minute.
+  - id: groq-whisper-large-v3
+    kind: groq
+    model: whisper-large-v3
+    language: hi
+    requests_per_minute: 18  # at exactly 20, a 600-clip run fell into rate-limit retries
+    price: groq-whisper-large-v3

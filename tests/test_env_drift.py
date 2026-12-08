@@ -1,6 +1,6 @@
 """`.env.example` lists exactly the keys that settings, compose and tests read (I10).
 
-Consumers: every Python service's Settings, the pytest Postgres plugin, the
+Consumers: every Python service's Settings, the evals Settings, the pytest Postgres plugin, the
 TypeScript services' zod schemas (printed by `pnpm run env:keys`), and the
 `${VAR}` interpolations in infra/docker-compose.yml.
 """
@@ -16,6 +16,7 @@ from pydantic_settings import BaseSettings
 
 from orderbol_agent.settings import Settings as AgentSettings
 from orderbol_core.settings import Settings as CoreSettings
+from orderbol_evals.settings import Settings as EvalsSettings
 from orderbol_mcp.settings import Settings as McpSettings
 from orderbol_voice.settings import Settings as VoiceSettings
 from pycommon.settings import env_var_names
@@ -26,6 +27,7 @@ PY_SETTINGS: dict[str, type[BaseSettings]] = {
     "mcp": McpSettings,
     "agent": AgentSettings,
     "voice": VoiceSettings,
+    "evals": EvalsSettings,
     "pytest-pg": PgTestSettings,
 }
 TS_PACKAGES = {"gateway": "@orderbol/gateway", "web": "@orderbol/web"}

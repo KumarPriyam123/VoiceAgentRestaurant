@@ -84,6 +84,14 @@ migrate_and_seed() {
   DATABASE_URL="$dsn" uv run --frozen --no-sync python -m orderbol_core.seed
 }
 
+# Install the evals extras (faster-whisper, sounddevice) on top of the workspace.
+# --inexact: never remove what other scripts installed. Python prints Devanagari,
+# so force UTF-8 stdio on Windows consoles.
+sync_eval_extras() {
+  uv sync --all-packages --all-extras --frozen --inexact --quiet
+  export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+}
+
 dc() { docker compose -f "$COMPOSE_FILE" --env-file .env "$@"; }
 
 # Path form that `docker run -v` accepts on this host.
