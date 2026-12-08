@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from asr_testkit import tone
+from asr_testkit import tone, vocab
 from pydantic import SecretStr, ValidationError
 
 from orderbol_evals.asr.audio import wav_bytes
@@ -16,15 +16,18 @@ from orderbol_evals.asr.config import (
     GroqConfig,
     load_engines,
 )
-from orderbol_evals.asr.engines import data_use_problems
+from orderbol_evals.asr.engines import build_engine, data_use_problems
 from orderbol_evals.asr.engines.base import Clip, EngineError, Paced, Pacer, RetryPolicy
 from orderbol_evals.asr.engines.remote import (
+    DEEPGRAM_KEYTERM_TOKENS,
     DEEPGRAM_URL,
     ELEVENLABS_URL,
     GROQ_URL,
     DeepgramEngine,
     ElevenLabsEngine,
     GroqEngine,
+    deepgram_keyterm_tokens,
+    deepgram_menu_words,
 )
 from orderbol_evals.settings import Settings
 
@@ -225,6 +228,65 @@ def test_deepgram_rejects_keyterms_with_separators() -> None:
     # the API would treat "a,b" as one literal term and silently boost nothing
     with pytest.raises(ValueError, match="separator"):
         DeepgramEngine(engine_cfg("deepgram-nova3-multi-menu-hints"), KEY, keyterms=["a,b"])
+
+
+def terms_of(count: int, chars: int) -> list[str]:
+    """`count` terms with `chars` characters in total."""
+    base, extra = divmod(chars, count)
+    return ["x" * (base + (i < extra)) for i in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("count", "chars"),
+    [(57, 720), (81, 422), (80, 428), (82, 415)],
+    ids=["57-names", "81-words", "80-longest-words", "82-shortest-words"],
+)
+def test_keyterm_estimate_refuses_every_list_deepgram_refused(count: int, chars: int) -> None:
+    # sizes of the lists the live API refused with "Keyterm limit exceeded" (2026-12-08)
+    assert deepgram_keyterm_tokens(terms_of(count, chars)) > DEEPGRAM_KEYTERM_TOKENS
+
+
+def test_whole_dish_names_are_refused_before_any_request() -> None:
+    # the bug the live test found: all 77 dish names went out and every request got HTTP 400
+    names = [item.roman for item in vocab().items]
+    with pytest.raises(ValueError, match="over Deepgram's 500"):
+        DeepgramEngine(engine_cfg("deepgram-nova3-multi-menu-hints"), KEY, keyterms=names)
+
+
+def test_menu_hints_engine_sends_distinct_menu_words_within_the_cap(clip: Clip) -> None:
+    cfg = engine_cfg("deepgram-nova3-multi-menu-hints")
+    settings = Settings(deepgram_api_key=KEY)
+    engine = build_engine(cfg, settings, vocab(), Path("unused"))
+    assert isinstance(engine, DeepgramEngine)
+    terms = engine.params()
+    words = [v for k, v in terms if k == "keyterm"]
+    menu_words = {w for item in vocab().items for w in item.roman.split()}
+    assert len(words) == len(set(words)) == len(menu_words) - len(cfg.keyterm_skip)
+    assert {"makhani", "paneer", "biryani", "jamun"} <= set(words)
+    assert not set(cfg.keyterm_skip) & set(words)
+    assert deepgram_keyterm_tokens(words) <= DEEPGRAM_KEYTERM_TOKENS
+
+
+def test_menu_words_keep_first_seen_order_and_drop_skipped() -> None:
+    words = deepgram_menu_words(["dal makhani", "dal tadka", "butter naan"], ["butter"])
+    assert words == ["dal", "makhani", "tadka", "naan"]
+
+
+def test_menu_words_skip_list_typo_is_an_error() -> None:
+    with pytest.raises(ValueError, match="not in any dish name: buter"):
+        deepgram_menu_words(["butter naan"], ["buter"])
+
+
+def test_keyterm_skip_needs_menu_words() -> None:
+    with pytest.raises(ValidationError, match="keyterm_skip only applies"):
+        DeepgramConfig(
+            kind="deepgram",
+            id="dg",
+            model="nova-3",
+            language="multi",
+            keyterm_skip=["butter"],
+            price="deepgram-nova3-multi",
+        )
 
 
 # ---------- Groq ----------

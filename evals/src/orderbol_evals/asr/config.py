@@ -72,14 +72,20 @@ class DeepgramConfig(_Model):
     language: str
     # bias "multi" detection toward these languages (ignored otherwise)
     language_hints: list[str] = Field(default_factory=list)
-    # "menu": every dish's prompt name as a keyterm (billed as an add-on)
-    keyterms: Literal["none", "menu"] = "none"
+    # "menu-words": each distinct word of the dishes' prompt names as a keyterm,
+    # minus keyterm_skip (billed as an add-on). Whole dish names do not fit
+    # Deepgram's 500-token keyterm cap.
+    keyterms: Literal["none", "menu-words"] = "none"
+    # plain English words that need no boost (Deepgram advises against common words)
+    keyterm_skip: list[str] = Field(default_factory=list)
     price: str
 
     @model_validator(mode="after")
     def _hints_need_multi(self) -> DeepgramConfig:
         if self.language_hints and self.language != "multi":
             raise ValueError(f"{self.id}: language_hints only apply with language: multi")
+        if self.keyterm_skip and self.keyterms == "none":
+            raise ValueError(f"{self.id}: keyterm_skip only applies with keyterms: menu-words")
         return self
 
 

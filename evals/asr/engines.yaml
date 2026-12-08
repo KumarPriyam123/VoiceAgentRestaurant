@@ -89,7 +89,15 @@ engines:
     model: nova-3
     language: multi
     language_hints: [hi, en]
-    keyterms: menu
+    # Whole dish names (77) exceed Deepgram's 500-token keyterm cap, so this
+    # sends each distinct menu word once, minus plain English words and Hindi
+    # particles that need no boost (62 terms, about 390 tokens).
+    keyterms: menu-words
+    keyterm_skip: [
+      "65", butter, cheese, chicken, chilli, coffee, cold, curry, fish, fresh,
+      garlic, lime, lollipop, mango, mineral, mix, mushroom, rice, soda, veg,
+      water, ka, ke,
+    ]
     price: deepgram-nova3-multi-keyterms
   - id: deepgram-nova3-hi
     kind: deepgram

@@ -7,6 +7,7 @@ follow the providers' REST references (links in docs/DECISIONS.md).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 
 import httpx2
@@ -309,6 +310,29 @@ class ElevenLabsEngine(_HttpEngine):
 
 
 DEEPGRAM_KEYTERM_MAX = 100
+DEEPGRAM_KEYTERM_TOKENS = 500
+
+
+def deepgram_keyterm_tokens(terms: Sequence[str]) -> int:
+    """Upper estimate of the tokens Deepgram counts against its 500-token keyterm cap.
+
+    The tokenizer is not published. Probing nova-3 on 2026-12-08 with menu terms
+    put every accept/reject boundary at about 4.4 tokens per keyterm plus one per
+    2.8 characters (56 dish names / 706 chars fit, 57 / 720 did not; 80 single
+    words / 417 chars fit, 81 / 422 did not). This rounds both rates up so it
+    never under-counts those cases; a list it accepts can still be refused, which
+    the live test checks.
+    """
+    return 5 * len(terms) + math.ceil(sum(len(t) for t in terms) / 2.5)
+
+
+def deepgram_menu_words(names: Sequence[str], skip: Sequence[str]) -> list[str]:
+    """Distinct words of the dish names, first-seen order, minus the skip list."""
+    words = list(dict.fromkeys(w for name in names for w in name.split()))
+    unknown = sorted(set(skip) - set(words))
+    if unknown:
+        raise ValueError(f"keyterm_skip words not in any dish name: {', '.join(unknown)}")
+    return [w for w in words if w not in set(skip)]
 
 
 class DeepgramEngine(_HttpEngine):
@@ -330,9 +354,16 @@ class DeepgramEngine(_HttpEngine):
     ) -> None:
         super().__init__(cfg.id, api_key, transport, retry)
         self.cfg = cfg
-        self._keyterms = list(keyterms) if cfg.keyterms == "menu" else []
+        self._keyterms = list(keyterms) if cfg.keyterms == "menu-words" else []
         if len(self._keyterms) > DEEPGRAM_KEYTERM_MAX:
             raise ValueError(f"{cfg.id}: more than {DEEPGRAM_KEYTERM_MAX} keyterms")
+        tokens = deepgram_keyterm_tokens(self._keyterms)
+        if tokens > DEEPGRAM_KEYTERM_TOKENS:
+            # the API refuses every request with HTTP 400; fail before the first clip
+            raise ValueError(
+                f"{cfg.id}: {len(self._keyterms)} keyterms come to about {tokens} tokens, "
+                f"over Deepgram's {DEEPGRAM_KEYTERM_TOKENS}; add words to keyterm_skip"
+            )
         for term in self._keyterms:
             if any(ch in term for ch in ",;:\r\n"):
                 # the API would take it as one literal term and silently boost nothing
@@ -360,6 +391,8 @@ class DeepgramEngine(_HttpEngine):
             "language": self.cfg.language,
             "language_hints": self.cfg.language_hints,
             "keyterms": len(self._keyterms),
+            "keyterm_mode": self.cfg.keyterms,
+            "keyterm_skip": self.cfg.keyterm_skip,
             "smart_format": True,
             "mip_opt_out": True,
         }

@@ -24,6 +24,7 @@ from orderbol_evals.asr.engines.remote import (
     GroqEngine,
     OpenAIEngine,
     SarvamEngine,
+    deepgram_menu_words,
 )
 from orderbol_evals.asr.vocab import Vocabulary
 from orderbol_evals.settings import Settings
@@ -51,7 +52,8 @@ def build_engine(
     if isinstance(cfg, ElevenLabsConfig):
         return ElevenLabsEngine(cfg, settings.elevenlabs_api_key, keyterms=menu)
     if isinstance(cfg, DeepgramConfig):
-        return DeepgramEngine(cfg, settings.deepgram_api_key, keyterms=menu)
+        words = deepgram_menu_words(menu, cfg.keyterm_skip)
+        return DeepgramEngine(cfg, settings.deepgram_api_key, keyterms=words)
     if isinstance(cfg, GroqConfig):
         return GroqEngine(cfg, settings.groq_api_key)
     raise TypeError(f"unknown engine config {type(cfg).__name__}")  # pragma: no cover
