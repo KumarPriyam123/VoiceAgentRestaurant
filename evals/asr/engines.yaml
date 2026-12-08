@@ -106,10 +106,10 @@ engines:
     price: deepgram-nova3-mono
 
   # Whisper large-v3 on Groq (full model, which is too slow for this laptop's
-  # CPU). Spaced to the free tier's 20 requests per minute.
+  # CPU). Spaced under the free tier's 20 requests per minute.
   - id: groq-whisper-large-v3
     kind: groq
     model: whisper-large-v3
     language: hi
-    requests_per_minute: 20
+    requests_per_minute: 18  # at exactly 20, a 600-clip run fell into rate-limit retries
     price: groq-whisper-large-v3

@@ -56,8 +56,8 @@ def markdown(summary: Mapping[str, Any]) -> str:
             f"{minutes:g} min of audio.",
             "",
             "| Engine | WER | CER | Dish-name error | p50 latency | p95 latency "
-            "| Cost/min | Failures |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|",
+            "| Cost/min | Failures | Retries |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for engine, s in rows:
             lines.append(
@@ -65,7 +65,7 @@ def markdown(summary: Mapping[str, Any]) -> str:
                 f"{_pct(s['dish_error_rate'])} "
                 f"({s['dishes']['missed']}/{s['dishes']['expected']}) | "
                 f"{_ms(s['latency_ms'], 'p50')} | {_ms(s['latency_ms'], 'p95')} | "
-                f"{_cost(engine['price'])} | {s['failures']} |"
+                f"{_cost(engine['price'])} | {s['failures']} | {s.get('retries', 'n/a')} |"
             )
         lines.append("")
     git = summary.get("git") or {}

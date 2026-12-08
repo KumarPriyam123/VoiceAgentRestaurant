@@ -48,6 +48,27 @@ class SttEngine(Protocol):
     def close(self) -> None: ...
 
 
+@dataclass(frozen=True)
+class CallStats:
+    """How one provider call went: attempts made, and the round trip of the last one."""
+
+    attempts: int
+    request_ms: float
+
+
+@runtime_checkable
+class Retrying(Protocol):
+    """An engine that retries transient provider failures inside ``transcribe()``.
+
+    ``last_call`` describes its last successful call. The runner takes latency
+    from the attempt that succeeded, so failed attempts and backoff or
+    Retry-After waits (mostly the eval's own pace hitting a provider limit)
+    never count as latency; they are counted as retries instead.
+    """
+
+    last_call: CallStats | None
+
+
 @runtime_checkable
 class Paced(Protocol):
     """An engine whose provider limits requests per minute.
@@ -91,6 +112,7 @@ class RetryPolicy:
     base_delay_s: float = 1.0
     max_delay_s: float = 20.0
     sleep: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.perf_counter
 
 
 def post_with_retries(
@@ -105,14 +127,17 @@ def post_with_retries(
     params: Sequence[tuple[str, str]] | None = None,
     content: bytes | None = None,
     headers: Mapping[str, str] | None = None,
-) -> httpx2.Response:
+) -> tuple[httpx2.Response, CallStats]:
     """POST, retrying transient failures with exponential backoff (honours Retry-After).
 
+    Returns the response and the call's stats: attempts made, and the round trip
+    of the attempt that succeeded (failed attempts and waits left out).
     ``params`` is a list of pairs so a query key can repeat (``keyterm=a&keyterm=b``).
     """
     last = ""
     for attempt in range(1, retry.attempts + 1):
         retry_after: str | None = None
+        started = retry.clock()
         try:
             response = client.post(
                 url,
@@ -127,7 +152,8 @@ def post_with_retries(
             last = type(exc).__name__
         else:
             if response.status_code < 400:
-                return response
+                request_ms = round((retry.clock() - started) * 1000, 1)
+                return response, CallStats(attempt, request_ms)
             last = f"HTTP {response.status_code}: {_error_text(response)}"
             if response.status_code not in RETRY_STATUS:
                 break

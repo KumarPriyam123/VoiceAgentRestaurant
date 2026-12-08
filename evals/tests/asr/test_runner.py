@@ -8,7 +8,7 @@ import pytest
 from asr_testkit import add_clip, prompts, vocab
 
 from orderbol_evals.asr.config import load_prices
-from orderbol_evals.asr.engines.base import Clip
+from orderbol_evals.asr.engines.base import CallStats, Clip
 from orderbol_evals.asr.engines.fake import FakeEngine
 from orderbol_evals.asr.manifest import Row
 from orderbol_evals.asr.paths import ASR_DIR
@@ -172,6 +172,47 @@ def test_rate_limit_waits_are_not_latency(rows: list[Row], tmp_path: Path) -> No
     results = evaluate([engine], rows, tmp_path, vocab(), clock=clock)
     assert engine.waits == len(rows)
     assert {r.latency_ms for r in results} == {250.0}
+
+
+class RetryingFake(FakeEngine):
+    """A provider engine that hit a 429 on every clip: 3 s of waiting, 0.3 s answer."""
+
+    def __init__(self, clock: Clock) -> None:
+        super().__init__("retrying", lambda c: "x")
+        self.clock = clock
+        self.last_call: CallStats | None = None
+
+    def transcribe(self, clip: Clip) -> str:
+        self.clock.t += 3.3
+        self.last_call = CallStats(attempts=2, request_ms=300.0)
+        return super().transcribe(clip)
+
+
+def test_retry_waits_are_not_latency(rows: list[Row], tmp_path: Path) -> None:
+    """Failure mode: a provider rate limit inflating latency tenfold (Groq, 2026-12-08)."""
+    clock = Clock(0.25)
+    engine = RetryingFake(clock)
+    results = evaluate([engine], rows, tmp_path, vocab(), clock=clock)
+    assert {r.latency_ms for r in results} == {300.0}
+    assert {r.retries for r in results} == {1}
+    summary = summarize(
+        results,
+        rows,
+        [engine],
+        {"retrying": "groq-whisper-large-v3"},
+        load_prices(),
+        {"manifest": ASR_DIR / "manifest.csv"},
+        85.0,
+        NOW,
+    )
+    assert subset(summary, "retrying", "real")["retries"] == 2
+    assert "| 0 | 2 |" in markdown(summary)  # Failures, Retries
+
+
+def test_engines_without_retry_stats_use_the_runner_clock(rows: list[Row], tmp_path: Path) -> None:
+    engine = FakeEngine("local", lambda c: "x")
+    results = evaluate([engine], rows, tmp_path, vocab(), clock=Clock(0.25))
+    assert {(r.latency_ms, r.retries) for r in results} == {(250.0, 0)}
 
 
 def test_cost_applies_the_minimum_billed_duration(rows: list[Row], tmp_path: Path) -> None:

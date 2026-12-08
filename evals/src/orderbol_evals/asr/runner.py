@@ -10,6 +10,7 @@ Output, named by a UTC timestamp:
 
 A failed transcription counts as an empty transcript (every word deleted, every
 dish missed) and is reported in the ``failures`` column; it never disappears.
+Provider retries are counted in the ``retries`` column and left out of latency.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from orderbol_evals.asr.dishes import (
     DishOutcome,
     dish_outcome,
 )
-from orderbol_evals.asr.engines.base import Clip, EngineError, Paced, SttEngine
+from orderbol_evals.asr.engines.base import Clip, EngineError, Paced, Retrying, SttEngine
 from orderbol_evals.asr.manifest import SOURCES, Row
 from orderbol_evals.asr.metrics import char_edits, dish_counts, percentile, word_edits
 from orderbol_evals.asr.paths import REPO_ROOT
@@ -57,6 +58,7 @@ class UttResult:
     hypothesis_norm: str
     reference_norm: str
     latency_ms: float | None
+    retries: int
     error: str | None
     dishes_expected: tuple[str, ...]
     dishes_found: tuple[str, ...]
@@ -103,9 +105,14 @@ def evaluate(
                 if isinstance(engine, Paced):
                     engine.wait_turn()  # rate-limit waits are not latency
                 started = clock()
+                retries = 0
                 try:
                     hypothesis = engine.transcribe(clip)
                     latency: float | None = round((clock() - started) * 1000, 1)
+                    if isinstance(engine, Retrying) and engine.last_call is not None:
+                        # time the attempt that succeeded; retry waits are not latency
+                        latency = engine.last_call.request_ms
+                        retries = engine.last_call.attempts - 1
                 except EngineError as exc:
                     hypothesis, latency, error = "", None, str(exc)
                 hyp_tokens = norm.tokens(hypothesis)
@@ -122,6 +129,7 @@ def evaluate(
                         hypothesis_norm=" ".join(hyp_tokens),
                         reference_norm=norm.text(row.ref_roman),
                         latency_ms=latency,
+                        retries=retries,
                         error=error,
                         dishes_expected=outcome.expected,
                         dishes_found=outcome.found,
@@ -151,6 +159,7 @@ def _subset_summary(
         "speakers": len({r.speaker_id for r in results}),
         "audio_minutes": round(minutes, 2),
         "failures": sum(1 for r in results if r.error),
+        "retries": sum(r.retries for r in results),
         "wer": round(words.rate, 4),
         "words": asdict(words),
         "cer": round(chars.rate, 4),
@@ -260,7 +269,8 @@ def summarize(
         },
         "latency": (
             "time to final transcript per clip, one request at a time; "
-            "API engines include the upload from the dev machine"
+            "API engines: the round trip of the request that succeeded, upload from the "
+            "dev machine included, retries and their waits left out (counted under Retries)"
         ),
         "prices": {
             "checked_on": prices.checked_on.isoformat(),

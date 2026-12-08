@@ -21,6 +21,7 @@ from orderbol_evals.asr.config import (
     SarvamConfig,
 )
 from orderbol_evals.asr.engines.base import (
+    CallStats,
     Clip,
     EngineError,
     Pacer,
@@ -61,6 +62,7 @@ class OpenAIEngine:
         self._transport = transport
         self._retry = retry or RetryPolicy()
         self._client: httpx2.Client | None = None
+        self.last_call: CallStats | None = None
 
     def describe(self) -> Mapping[str, object]:
         return {
@@ -89,7 +91,7 @@ class OpenAIEngine:
         }
         if self._keywords:
             data["keywords[]"] = self._keywords
-        response = post_with_retries(
+        response, self.last_call = post_with_retries(
             self._client,
             OPENAI_URL,
             retry=self._retry,
@@ -122,6 +124,7 @@ class SarvamEngine:
         self._transport = transport
         self._retry = retry or RetryPolicy()
         self._client: httpx2.Client | None = None
+        self.last_call: CallStats | None = None
 
     def describe(self) -> Mapping[str, object]:
         return {
@@ -143,7 +146,7 @@ class SarvamEngine:
     def transcribe(self, clip: Clip) -> str:
         if self._client is None:
             raise EngineError("warm_up() was not called")
-        response = post_with_retries(
+        response, self.last_call = post_with_retries(
             self._client,
             SARVAM_URL,
             retry=self._retry,
@@ -183,6 +186,7 @@ class _HttpEngine:
         self._transport = transport
         self._retry = retry or RetryPolicy()
         self._client: httpx2.Client | None = None
+        self.last_call: CallStats | None = None
 
     def _auth_headers(self, key: str) -> dict[str, str]:
         raise NotImplementedError
@@ -206,7 +210,7 @@ class _HttpEngine:
     ) -> dict[str, object]:
         if self._client is None:
             raise EngineError("warm_up() was not called")
-        response = post_with_retries(
+        response, self.last_call = post_with_retries(
             self._client,
             url,
             retry=self._retry,

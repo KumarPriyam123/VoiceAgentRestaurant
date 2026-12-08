@@ -21,7 +21,7 @@ from orderbol_evals.asr.config import (
     load_synthetic,
 )
 from orderbol_evals.asr.engines import missing_keys
-from orderbol_evals.asr.engines.base import Clip, EngineError, RetryPolicy
+from orderbol_evals.asr.engines.base import CallStats, Clip, EngineError, RetryPolicy
 from orderbol_evals.asr.engines.local import FasterWhisperEngine, model_dir
 from orderbol_evals.asr.engines.remote import OPENAI_URL, SARVAM_URL, OpenAIEngine, SarvamEngine
 from orderbol_evals.asr.tts import SARVAM_TTS_URL, SarvamTts
@@ -118,6 +118,43 @@ def test_retries_transient_errors_then_succeeds(clip: Clip) -> None:
     engine.warm_up()
     assert engine.transcribe(clip) == "ok"
     assert slept == [2.0, 2.0]  # Retry-After honoured, then backoff 1 * 2**1
+
+
+def test_call_stats_time_only_the_attempt_that_succeeded(clip: Clip) -> None:
+    """Failed attempts and Retry-After waits stay out of the request time."""
+    now = 0.0
+
+    def clock() -> float:
+        return now
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    replies = iter(
+        [
+            (0.05, httpx2.Response(429, headers={"retry-after": "3"}, json={})),
+            (0.3, httpx2.Response(200, json={"text": "ok"})),
+        ]
+    )
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal now
+        took, response = next(replies)
+        now += took
+        return response
+
+    engine = OpenAIEngine(
+        engine_cfg("openai-gpt-transcribe"),
+        KEY,
+        transport=httpx2.MockTransport(handler),
+        retry=RetryPolicy(attempts=3, sleep=sleep, clock=clock),
+    )
+    engine.warm_up()
+    assert engine.last_call is None
+    assert engine.transcribe(clip) == "ok"
+    assert engine.last_call == CallStats(attempts=2, request_ms=300.0)
+    assert now == pytest.approx(3.35)  # the call took 3.35 s; 0.3 s of it was the answer
 
 
 def test_client_errors_fail_without_retry_and_without_the_key(clip: Clip) -> None:

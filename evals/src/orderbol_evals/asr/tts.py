@@ -59,7 +59,7 @@ class SarvamTts:
 
     def synthesize(self, text: str, voice: str) -> bytes:
         """WAV bytes (16 kHz mono 16-bit) for one text."""
-        response = post_with_retries(
+        response, _ = post_with_retries(
             self._client,
             SARVAM_TTS_URL,
             retry=self._retry,
