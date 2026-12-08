@@ -99,6 +99,6 @@ def data_use_problems(
     return [
         f"{', '.join(names)}: ElevenLabs uses audio to train its models unless the account "
         "owner switches it off. Turn off 'Improve the models for everyone' "
-        "(elevenlabs.io > Settings > Terms and Privacy > Data use), then set "
+        "(elevenlabs.io > profile picture, top right > Terms and privacy > Data use), then set "
         "ELEVENLABS_TRAINING_OPT_OUT=true in .env; or use --source synthetic"
     ]
