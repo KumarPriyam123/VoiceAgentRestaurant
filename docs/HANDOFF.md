@@ -33,7 +33,9 @@ Verified by hand: both faster-whisper models load from the pinned weights and tr
 
 Verified live (2026-12-08, `scripts/asr.sh live -k sarvam`): Sarvam TTS made a clip of "एक मसाला चाय और दो समोसे" and Sarvam STT (`saaras:v4`, codemix) heard "1 मसाला चाय और 2 समोसे।".
 
-Not verified: microphone capture on real hardware, live calls to OpenAI, ElevenLabs, Deepgram and Groq (no keys yet), latency on real recordings. For the three newest providers the request shapes come from their docs and are tested against faked transports only; the least certain parts (ElevenLabs `keyterms` as repeated form fields, Deepgram keyterms with `multi`) are what the live tests exercise first.
+Verified live (2026-12-08): Groq `whisper-large-v3` heard the same clip word for word ("एक मसाला चाय और दो समोसे।"). ElevenLabs answered HTTP 401 "missing the permission speech_to_text": the API key must have Speech to Text access enabled (ElevenLabs > API Keys > edit key).
+
+Not verified: microphone capture on real hardware, live calls to OpenAI, ElevenLabs (key permission) and Deepgram (no key yet), latency on real recordings. For the three newest providers the request shapes come from their docs and are tested against faked transports only; the least certain parts (ElevenLabs `keyterms` as repeated form fields, Deepgram keyterms with `multi`) are what the live tests exercise first.
 
 ## How to run
 
@@ -91,7 +93,7 @@ scripts/asr.sh live --yes -k groq    # one provider; prints what the engine hear
 
 Finish **P02**. Needed from Kumar, in this order:
 
-1. **API keys**: `SARVAM_API_KEY` is in and verified. Put `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `DEEPGRAM_API_KEY` and `GROQ_API_KEY` in `.env` yourself (the next script run adds the empty lines; nothing prints them), then run `scripts/asr.sh live`. Before real recordings go to ElevenLabs, switch off "Improve the models for everyone" in the ElevenLabs account and set `ELEVENLABS_TRAINING_OPT_OUT=true`.
+1. **API keys**: Sarvam and Groq are in and verified; the ElevenLabs key is in but needs Speech to Text permission. Still missing: `DEEPGRAM_API_KEY` (free $200 credit) and `OPENAI_API_KEY` (paid, optional). Put them in `.env` yourself (the next script run adds the empty lines; nothing prints them), then run `scripts/asr.sh live`. Before real recordings go to ElevenLabs, switch off "Improve the models for everyone" in the ElevenLabs account and set `ELEVENLABS_TRAINING_OPT_OUT=true`.
 2. **OK for paid spend** (estimates at 2026-12-07 list prices, excl. GST, over ~10 min real + ~35 min synthetic): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes ≈ ₹45 (Sarvam's ₹100 signup credit may cover it); OpenAI 2 configs ≈ $0.41 (≈ ₹38). Total ≈ ₹125. The new providers add ≈ ₹126 at list price (ElevenLabs 2 configs ≈ ₹31, Deepgram 3 configs ≈ ₹74, Groq ≈ ₹21 with the 10 s minimum) but should cost nothing within ElevenLabs' free 4.5 h/month, Deepgram's $200 credit and Groq's free tier. Each command shows its own estimate before spending.
 3. **5+ consenting adult speakers**, ~30 prompts each (`scripts/record.sh --speaker S01` … `S05`), 150+ utterances in total. Read them CONSENT.md (v2) first; the helper records consent.
 
