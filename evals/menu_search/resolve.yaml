@@ -1,0 +1,250 @@
+purpose: P03 resolve accuracy (reported)
+audio: 'synthetic: P02 clips voiced by Sarvam bulbul:v4-flash (TTS), not real speech'
+label: synthetic-audio hypotheses
+built_by: orderbol-eval menu-search build-resolve
+sources:
+- file: 20261208T164906Z.jsonl
+  sha256: 350f055c4303a4a6c59a6227a25c07f12f9547636ec17d21cec63f40481390c3
+- file: 20261208T182003Z.jsonl
+  sha256: 610f1d1d82c2ab27aeb27ea97e6648416ba77e9167597e6a21cd637b594d36fa
+items:
+- id: r01
+  text: big veg
+  expected: mix-veg
+  engine: elevenlabs-scribe-v3
+  utt_id: tts-aparna_hi_customer-p042
+  missed_in_p02: true
+- id: r02
+  text: ज़िरा
+  expected: jaljeera
+  engine: deepgram-nova3-multi
+  utt_id: tts-shubh_enhi_ads-p089
+  missed_in_p02: false
+- id: r03
+  text: अंडा क
+  expected: egg-curry
+  engine: deepgram-nova3-multi
+  utt_id: tts-rahul_hi_conversational-p020
+  missed_in_p02: true
+- id: r04
+  text: दही के कबाप
+  expected: dahi-ke-kabab
+  engine: groq-whisper-large-v3
+  utt_id: tts-amit_hi_conversational-p094
+  missed_in_p02: false
+- id: r05
+  text: अमरिच्छरी फिश
+  expected: amritsari-fish
+  engine: groq-whisper-large-v3
+  utt_id: tts-amit_hi_conversational-p038
+  missed_in_p02: true
+- id: r06
+  text: शाई पनीर
+  expected: shahi-paneer
+  engine: groq-whisper-large-v3
+  utt_id: tts-ishita_enhi_customer-p053
+  missed_in_p02: false
+- id: r07
+  text: लस्सी
+  expected: salted-lassi
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-kavya_hi_conversational-p047
+  missed_in_p02: true
+- id: r08
+  text: टिक्का मसाला
+  expected: chicken-tikka-masala
+  engine: deepgram-nova3-multi
+  utt_id: tts-amit_hi_conversational-p014
+  missed_in_p02: false
+- id: r09
+  text: यह कोफ़्ता
+  expected: malai-kofta
+  engine: deepgram-nova3-hi
+  utt_id: tts-amit_hi_conversational-p056
+  missed_in_p02: true
+- id: r10
+  text: तंदूरी झिंघा
+  expected: tandoori-prawns
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-aparna_hi_customer-p049
+  missed_in_p02: false
+- id: r11
+  text: दमा लो
+  expected: dum-aloo
+  engine: deepgram-nova3-hi
+  utt_id: tts-shubh_enhi_ads-p087
+  missed_in_p02: true
+- id: r12
+  text: पनेर बटर मसाला
+  expected: paneer-butter-masala
+  engine: groq-whisper-large-v3
+  utt_id: tts-shubh_enhi_ads-p001
+  missed_in_p02: false
+- id: r13
+  text: zen पनीर टिक्का
+  expected: jain-paneer-tikka
+  engine: elevenlabs-scribe-v3
+  utt_id: tts-kavya_hi_conversational-p075
+  missed_in_p02: true
+- id: r14
+  text: अंडा पकौड़ा
+  expected: anda-pakoda
+  engine: deepgram-nova3-hi
+  utt_id: tts-amit_hi_conversational-p033
+  missed_in_p02: false
+- id: r15
+  text: रुमाल रौटी
+  expected: rumali-roti
+  engine: deepgram-nova3-multi
+  utt_id: tts-aparna_hi_customer-p090
+  missed_in_p02: true
+- id: r16
+  text: ज़्यादा चावल
+  expected: steamed-rice
+  engine: deepgram-nova3-hi
+  utt_id: tts-ishita_enhi_customer-p002
+  missed_in_p02: false
+- id: r17
+  text: झेंका मसाला
+  expected: prawn-masala
+  engine: deepgram-nova3-multi
+  utt_id: tts-kavya_hi_conversational-p062
+  missed_in_p02: true
+- id: r18
+  text: कराही chicken
+  expected: kadai-chicken
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-shubh_enhi_ads-p084
+  missed_in_p02: false
+- id: r19
+  text: अंडा बि नी
+  expected: egg-biryani
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-kavya_hi_conversational-p010
+  missed_in_p02: true
+- id: r20
+  text: मसाला मसाला चाय
+  expected: masala-chai
+  engine: deepgram-nova3-multi
+  utt_id: tts-kavya_hi_conversational-p093
+  missed_in_p02: false
+- id: r21
+  text: 0 rise
+  expected: jeera-rice
+  engine: deepgram-nova3-multi
+  utt_id: tts-shubh_enhi_ads-p051
+  missed_in_p02: true
+- id: r22
+  text: मलाई
+  expected: rasmalai
+  engine: elevenlabs-scribe-v3
+  utt_id: tts-amit_hi_conversational-p023
+  missed_in_p02: false
+- id: r23
+  text: वैदसी कबाब
+  expected: veg-seekh-kabab
+  engine: deepgram-nova3-multi
+  utt_id: tts-shubh_enhi_ads-p076
+  missed_in_p02: true
+- id: r24
+  text: chicken पैंसठ
+  expected: chicken-65
+  engine: deepgram-nova3-hi
+  utt_id: tts-amit_hi_conversational-p017
+  missed_in_p02: false
+- id: r25
+  text: missi
+  expected: missi-roti
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-aparna_hi_customer-p010
+  missed_in_p02: true
+- id: r26
+  text: लू टिक्की
+  expected: aloo-tikki
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-shubh_enhi_ads-p088
+  missed_in_p02: false
+- id: r27
+  text: भि
+  expected: bhindi-masala
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-shubh_enhi_ads-p057
+  missed_in_p02: true
+- id: r28
+  text: आलू पराढ़ा
+  expected: aloo-paratha
+  engine: groq-whisper-large-v3
+  utt_id: tts-aparna_hi_customer-p039
+  missed_in_p02: false
+- id: r29
+  text: matter
+  expected: keema-matar
+  engine: deepgram-nova3-multi
+  utt_id: tts-amit_hi_conversational-p036
+  missed_in_p02: true
+- id: r30
+  text: पनीर पकौड़ा
+  expected: paneer-pakora
+  engine: deepgram-nova3-hi
+  utt_id: tts-amit_hi_conversational-p038
+  missed_in_p02: false
+- id: r31
+  text: chicken बि नी
+  expected: chicken-biryani
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-ishita_enhi_customer-p063
+  missed_in_p02: true
+- id: r32
+  text: लच्छा पराटा
+  expected: lachha-paratha
+  engine: groq-whisper-large-v3
+  utt_id: tts-amit_hi_conversational-p052
+  missed_in_p02: false
+- id: r33
+  text: moong दाल
+  expected: moong-dal-halwa
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-ishita_enhi_customer-p006
+  missed_in_p02: true
+- id: r34
+  text: री रोटी
+  expected: tandoori-roti
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-aparna_hi_customer-p064
+  missed_in_p02: false
+- id: r35
+  text: सोडा
+  expected: fresh-lime-soda
+  engine: deepgram-nova3-multi
+  utt_id: tts-aparna_hi_customer-p083
+  missed_in_p02: true
+- id: r36
+  text: साधा नान
+  expected: plain-naan
+  engine: groq-whisper-large-v3
+  utt_id: tts-aparna_hi_customer-p025
+  missed_in_p02: false
+- id: r37
+  text: बटर चकन
+  expected: butter-chicken
+  engine: groq-whisper-large-v3
+  utt_id: tts-shubh_enhi_ads-p045
+  missed_in_p02: true
+- id: r38
+  text: लू गोभी
+  expected: aloo-gobi
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-shubh_enhi_ads-p088
+  missed_in_p02: false
+- id: r39
+  text: का हलवा
+  expected: gajar-halwa
+  engine: deepgram-nova3-multi-menu-hints
+  utt_id: tts-amit_hi_conversational-p019
+  missed_in_p02: true
+- id: r40
+  text: दाल मकनी
+  expected: dal-makhani
+  engine: deepgram-nova3-multi
+  utt_id: tts-aparna_hi_customer-p011
+  missed_in_p02: false

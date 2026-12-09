@@ -3,18 +3,39 @@
 from __future__ import annotations
 
 import time
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from orderbol_core.domain.confirmation import Clock, ConfirmationSigner, parse_keys
 from pycommon.settings import BaseServiceSettings, InternalToken
 
 
-class Settings(BaseServiceSettings):
+class SearchSettings(BaseServiceSettings):
+    """What menu search maintenance needs (scripts/search.sh): no service secrets."""
+
     # postgresql://user:password@host:port/db  (driver suffix is added in code)
     database_url: str
 
+    # The restaurant this deployment serves (seeded by `python -m orderbol_core.seed`).
+    restaurant_slug: str = "chulha-and-co"
+
+    # Menu search embeddings (P03): "local" runs multilingual-e5-small from
+    # EMBEDDING_MODEL_DIR (scripts/search.sh models); "openai" calls the OpenAI API
+    # with OPENAI_API_KEY; "none" turns vector ranking off (lexical search only).
+    embedding_provider: Literal["local", "openai", "none"] = "local"
+    # Relative paths are from the working directory (the repo root in dev).
+    embedding_model_dir: Path = Path("data/models")
+    openai_api_key: SecretStr | None = None
+
+    @field_validator("openai_api_key", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+
+class Settings(SearchSettings):
     # Tokens core accepts, one per caller service (INTERNAL_TOKEN_<CALLER>).
     internal_token_gateway: InternalToken
     internal_token_mcp: InternalToken
@@ -26,9 +47,6 @@ class Settings(BaseServiceSettings):
     confirm_token_keys: SecretStr
     confirm_token_active_kid: str
     confirm_token_ttl_seconds: Annotated[int, Field(ge=30, le=3600)] = 300
-
-    # The restaurant this deployment serves (seeded by `python -m orderbol_core.seed`).
-    restaurant_slug: str = "chulha-and-co"
 
     @model_validator(mode="after")
     def _check_confirm_keys(self) -> Settings:

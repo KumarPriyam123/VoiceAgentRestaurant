@@ -105,6 +105,11 @@ mypy_path = [
 module = ["asyncpg", "asyncpg.*"]
 ignore_missing_imports = true
 
+# ONNX Runtime ships no type information (menu search embedder, P03).
+[[tool.mypy.overrides]]
+module = ["onnxruntime", "onnxruntime.*"]
+ignore_missing_imports = true
+
 # Optional evals extras without type information (imported lazily, behind protocols).
 [[tool.mypy.overrides]]
 # huggingface_hub arrives only with faster-whisper; CI installs no extras.

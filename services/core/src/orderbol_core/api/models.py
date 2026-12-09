@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from orderbol_core.domain.pricing import OptionSpec, PricedLine, Totals
 from orderbol_core.schema import LINE_QTY_MAX, NOTE_MAX_CHARS
+from orderbol_core.search.constraints import Filters
+from orderbol_core.search.service import Candidate, Hit, Reason, Resolution, SearchResult
 from orderbol_core.store.carts import CartView, Readback
 from orderbol_core.store.menu import MenuCategory, MenuItem, Restaurant
 from orderbol_core.store.orders import OrderView
@@ -164,6 +166,172 @@ class MenuOut(BaseModel):
                 )
                 for c in categories
             ],
+        )
+
+
+# ---------- menu search (P03) ----------
+
+# The seed's allergen vocabulary (a test keeps the two in step).
+Allergen = Literal[
+    "dairy", "egg", "fish", "gluten", "mustard", "nuts", "peanuts", "sesame", "shellfish", "soy"
+]
+CategorySlug = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=60)]
+
+
+class FiltersIn(_In):
+    """Hard filters, applied in SQL before ranking. The guest's words can add
+    more ("bina pyaaz-lehsun", "not too spicy", "nuts se allergy"); the stricter
+    of the two always applies."""
+
+    veg: bool | None = Field(None, description="true: veg only; false: non-veg only")
+    jain_only: bool = False
+    max_spice: Annotated[int, Field(ge=0, le=3)] | None = None
+    categories: Annotated[list[CategorySlug], Field(min_length=1, max_length=8)] | None = None
+    exclude_allergens: Annotated[list[Allergen], Field(max_length=10)] = Field(
+        default_factory=list,
+        description="Drop dishes whose menu entry lists any of these. Not a safety claim (I5).",
+    )
+
+    def to_filters(self) -> Filters:
+        return Filters(
+            veg=self.veg,
+            jain_only=self.jain_only,
+            max_spice=self.max_spice,
+            categories=tuple(self.categories) if self.categories is not None else None,
+            exclude_allergens=tuple(sorted(set(self.exclude_allergens))),
+        )
+
+
+class FiltersOut(BaseModel):
+    veg: bool | None
+    jain_only: bool
+    max_spice: int | None
+    categories: list[str] | None
+    exclude_allergens: list[str]
+    available_only: bool
+    contradictory: bool = Field(description="The constraints exclude every dish (veg and non-veg)")
+
+    @classmethod
+    def of(cls, f: Filters) -> FiltersOut:
+        return cls(
+            veg=f.veg,
+            jain_only=f.jain_only,
+            max_spice=f.max_spice,
+            categories=list(f.categories) if f.categories is not None else None,
+            exclude_allergens=list(f.exclude_allergens),
+            available_only=f.available_only,
+            contradictory=f.contradictory,
+        )
+
+
+class SearchIn(_In):
+    query: Annotated[str, Field(min_length=1, max_length=300)]
+    filters: FiltersIn = Field(default_factory=FiltersIn)
+    limit: Annotated[int, Field(ge=1, le=20)] = 5
+    mode: Literal["hybrid", "lexical", "vector"] = "hybrid"
+
+
+class ReasonOut(BaseModel):
+    kind: Literal["name", "alias", "tag", "text", "semantic", "filter"] = Field(
+        description="name/alias/tag: trigram match on that menu term; text: menu words "
+        "shared with the query; semantic: embedding similarity; filter: no dish words, "
+        "listed because it passes the filters"
+    )
+    matched: str | None
+    score: float
+
+    @classmethod
+    def of(cls, r: Reason) -> ReasonOut:
+        return cls(kind=r.kind, matched=r.matched, score=r.score)
+
+
+class ConstraintOut(BaseModel):
+    kind: str
+    value: str
+    phrase: str = Field(description="The guest's words that set it (folded Roman form)")
+
+
+class SearchHitOut(BaseModel):
+    item_id: UUID
+    slug: str
+    name_en: str
+    name_hi: str
+    category: str
+    price_paise: int
+    is_veg: bool
+    is_jain: bool
+    spice_level: int
+    allergens_listed: list[str]
+    available: bool
+    score: float
+    reasons: list[ReasonOut]
+
+    @classmethod
+    def of(cls, h: Hit | Candidate, score: float) -> SearchHitOut:
+        r = h.item
+        return cls(
+            item_id=r.id,
+            slug=r.slug,
+            name_en=r.name_en,
+            name_hi=r.name_hi,
+            category=r.category,
+            price_paise=r.price_paise,
+            is_veg=r.is_veg,
+            is_jain=r.is_jain,
+            spice_level=r.spice_level,
+            allergens_listed=list(r.allergens_listed),
+            available=r.available,
+            score=score,
+            reasons=[ReasonOut.of(x) for x in h.reasons],
+        )
+
+
+class SearchOut(BaseModel):
+    mode: Literal["hybrid", "lexical", "vector"]
+    filters: FiltersOut = Field(description="Filters applied: the caller's plus the guest's words")
+    constraints: list[ConstraintOut] = Field(description="Constraints read from the query")
+    notices: list[str] = Field(description="Say these to the guest (e.g. the allergen caveat)")
+    notes: list[str]
+    hits: list[SearchHitOut]
+
+    @classmethod
+    def of(cls, r: SearchResult) -> SearchOut:
+        return cls(
+            mode=r.mode.value,
+            filters=FiltersOut.of(r.filters),
+            constraints=[
+                ConstraintOut(kind=c.kind, value=c.value, phrase=c.phrase) for c in r.constraints
+            ],
+            notices=list(r.notices),
+            notes=list(r.notes),
+            hits=[SearchHitOut.of(h, h.score) for h in r.hits],
+        )
+
+
+class ResolveIn(_In):
+    text: Annotated[str, Field(min_length=1, max_length=200)]
+    limit: Annotated[int, Field(ge=1, le=5)] = 3
+
+
+class ResolveOut(BaseModel):
+    status: Literal["matched", "ambiguous", "no_match"] = Field(
+        description="matched: one dish, confidently; ambiguous: ask the guest which "
+        "candidate; no_match: candidates are suggestions only"
+    )
+    mode: Literal["hybrid", "lexical"]
+    candidates: list[SearchHitOut] = Field(
+        description="Best first; score is the confidence (0-1). Sold-out dishes are "
+        "included with available=false so the guest can be told."
+    )
+    notes: list[str]
+
+    @classmethod
+    def of(cls, r: Resolution) -> ResolveOut:
+        return cls(
+            status=r.status.value,
+            mode=r.mode.value,
+            candidates=[SearchHitOut.of(c, c.confidence) for c in r.candidates],
+            notes=list(r.notes),
         )
 
 

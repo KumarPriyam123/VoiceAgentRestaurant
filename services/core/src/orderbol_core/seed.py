@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from orderbol_core import schema as s
 from orderbol_core.db import create_engine
+from orderbol_core.store.search import refresh_search_index
 
 SEED_NAMESPACE = uuid.UUID("0b6c1f4e-63a5-4f8e-9d0a-5c2f7e3b8a41")
 DEFAULT_SEED_FILE = Path(__file__).resolve().parents[2] / "seed" / "chulha.yaml"
@@ -154,7 +155,18 @@ class ItemSeed(Names):
 
 class CategorySeed(Names):
     slug: Slug
+    # Words guests use for the whole category ("starter", "meetha"); menu search tags.
+    tags: list[Label] = Field(default_factory=list, max_length=12)
     items: list[ItemSeed] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _tags(self) -> CategorySeed:
+        for tag in self.tags:
+            if tag != tag.strip().lower():
+                raise ValueError(f"{self.slug}: tag {tag!r} must be trimmed lower case")
+        if len(set(self.tags)) != len(self.tags):
+            raise ValueError(f"{self.slug}: duplicate tags")
+        return self
 
 
 class MenuSeed(_Model):
@@ -245,6 +257,7 @@ def build_rows(menu: MenuSeed) -> SeedRows:
                 "name_en": category.name_en,
                 "name_hi": category.name_hi,
                 "sort_order": cat_order,
+                "tags": list(category.tags),
             }
         )
         for item in category.items:
@@ -403,6 +416,9 @@ async def apply_seed(conn: AsyncConnection, rows: SeedRows) -> SeedSummary:
         .values(available=False, updated_at=func.now())
         .returning(s.menu_items.c.id)
     )
+    # Search terms and full-text words follow the menu text (embeddings are
+    # refreshed separately, because they need the model: see search.refresh).
+    await refresh_search_index(conn, rid)
     return SeedSummary(
         restaurant_id=rid,
         tables=len(rows.tables),

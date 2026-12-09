@@ -37,7 +37,11 @@ async def reset_runtime_data(dsn: str, rows: SeedRows) -> None:
         async with engine.begin() as conn:
             names = ", ".join(f"{SCHEMA}.{name}" for name in RUNTIME_TABLES)
             await conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
-            await conn.execute(update(menu_items).values(available=True))
+            await conn.execute(
+                update(menu_items).values(
+                    available=True, embedding=None, embedding_model=None, embedding_doc_hash=None
+                )
+            )
             await apply_seed(conn, rows)
     finally:
         await engine.dispose()

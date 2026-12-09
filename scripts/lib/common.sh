@@ -74,14 +74,16 @@ load_env() {
   done < .env
 }
 
-# Apply core's migrations, then load the menu seed, into the database at $1.
-# Both are idempotent, so dev.sh runs them on every start.
+# Apply core's migrations, load the menu seed and embed changed dishes, into the
+# database at $1. All are idempotent, so dev.sh runs them on every start.
 migrate_and_seed() {
   local dsn="$1"
   info "migrating core database"
   DATABASE_URL="$dsn" uv run --frozen --no-sync alembic -c services/core/alembic.ini upgrade head
   info "loading menu seed"
   DATABASE_URL="$dsn" uv run --frozen --no-sync python -m orderbol_core.seed
+  info "refreshing menu search embeddings"
+  DATABASE_URL="$dsn" PYTHONUTF8=1 uv run --frozen --no-sync python -m orderbol_core.search.cli refresh
 }
 
 # Install the evals extras (faster-whisper, sounddevice) on top of the workspace.

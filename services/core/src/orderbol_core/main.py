@@ -4,31 +4,63 @@ No ``from __future__ import annotations`` here: FastAPI must evaluate route
 annotations that reference closure-scoped dependencies such as ``auth``.
 """
 
+import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI
 
 from orderbol_core.api.routes import CoreDeps, install_routes
 from orderbol_core.db import create_engine, ping
 from orderbol_core.domain.confirmation import Clock
-from orderbol_core.settings import Settings
+from orderbol_core.search.embedder import E5OnnxEmbedder, Embedder, OpenAIEmbedder
+from orderbol_core.settings import SearchSettings, Settings
 from pycommon.app import create_base_app
 from pycommon.auth import InternalAuth
 
 SERVICE = "core"
+log = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None, *, clock: Clock = time.time) -> FastAPI:
-    """Build the app. ``clock`` drives confirmation-token expiry (tests inject one)."""
+def build_embedder(settings: SearchSettings) -> Embedder | None:
+    """The configured embedder, or None (lexical search only) with a warning."""
+    if settings.embedding_provider == "none":
+        return None
+    if settings.embedding_provider == "openai":
+        if settings.openai_api_key is None:
+            log.warning("EMBEDDING_PROVIDER=openai but OPENAI_API_KEY is empty: vector search off")
+            return None
+        return OpenAIEmbedder(settings.openai_api_key.get_secret_value())
+    local = E5OnnxEmbedder(settings.embedding_model_dir)
+    if not local.available():
+        log.warning("embedding model not downloaded (scripts/search.sh models): vector search off")
+        return None
+    return local
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    clock: Clock = time.time,
+    embedder: Embedder | Literal["settings"] | None = "settings",
+) -> FastAPI:
+    """Build the app. ``clock`` drives confirmation-token expiry and ``embedder``
+    replaces the configured one (tests inject both)."""
     settings = settings or Settings()  # values come from the environment
     engine = create_engine(settings.database_url)
     auth = InternalAuth(settings.caller_tokens())
+    if embedder == "settings":
+        embedder = build_embedder(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if embedder is not None:
+            try:  # load the model now, not on a guest's first search
+                await embedder.embed_query("namaste")
+            except Exception:
+                log.exception("embedder warm-up failed; searches will retry it")
         yield
         await engine.dispose()
 
@@ -57,6 +89,7 @@ def create_app(settings: Settings | None = None, *, clock: Clock = time.time) ->
             signer=settings.confirmation_signer(clock),
             auth=auth,
             restaurant_slug=settings.restaurant_slug,
+            embedder=embedder,
         ),
     )
     return app

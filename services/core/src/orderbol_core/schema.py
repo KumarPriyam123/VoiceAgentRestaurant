@@ -10,11 +10,13 @@ rules so a bug in Python cannot store an impossible order.
 
 from __future__ import annotations
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
     Column,
+    Computed,
     Date,
     ForeignKey,
     Identity,
@@ -28,7 +30,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP, TSVECTOR, UUID
 
 SCHEMA = "app"
 
@@ -50,6 +52,10 @@ PIPELINES = ("A", "B", "C")
 TURN_ROLES = ("guest", "assistant", "system")
 NOTE_MAX_CHARS = 140
 LINE_QTY_MAX = 20
+# Menu search (P03). The vector column's size is the embedding size every
+# configured model must produce (the OpenAI model is asked for this many).
+EMBEDDING_DIM = 384
+SEARCH_TERM_KINDS = ("name", "alias", "tag")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -105,6 +111,8 @@ menu_categories = Table(
     Column("name_en", Text, nullable=False),
     Column("name_hi", Text, nullable=False),
     Column("sort_order", Integer, nullable=False),
+    # Words guests use for the category ("starter", "meetha"); search tags (P03).
+    Column("tags", ARRAY(Text), nullable=False, server_default=text("'{}'")),
     UniqueConstraint("restaurant_id", "slug"),
 )
 
@@ -126,6 +134,21 @@ menu_items = Table(
     Column("allergens_listed", ARRAY(Text), nullable=False, server_default=text("'{}'")),
     Column("available", Boolean, nullable=False, server_default=text("true")),
     Column("sort_order", Integer, nullable=False),
+    # Menu search (P03), maintained by core from the columns above:
+    # folded Roman words of names, aliases, description and tags, for full text;
+    Column("search_text", Text, nullable=False, server_default=text("''")),
+    Column(
+        "search_tsv",
+        TSVECTOR,
+        Computed("to_tsvector('simple'::regconfig, search_text)", persisted=True),
+    ),
+    # hash of the text an embedding is made from (current menu data) ...
+    Column("doc_hash", Text, nullable=True),
+    # ... and the embedding, its model, and the hash of the text it was made from.
+    # A row is used for vector search only while embedding_doc_hash = doc_hash.
+    Column("embedding", VECTOR(EMBEDDING_DIM), nullable=True),
+    Column("embedding_model", Text, nullable=True),
+    Column("embedding_doc_hash", Text, nullable=True),
     _created(),
     _updated(),
     UniqueConstraint("restaurant_id", "slug"),
@@ -134,6 +157,35 @@ menu_items = Table(
     CheckConstraint("NOT is_jain OR is_veg", name="jain_implies_veg"),
 )
 Index("ix_menu_items_category_id", menu_items.c.category_id)
+Index("ix_menu_items_search_tsv", menu_items.c.search_tsv, postgresql_using="gin")
+Index(
+    "ix_menu_items_embedding",
+    menu_items.c.embedding,
+    postgresql_using="hnsw",
+    postgresql_with={"m": 16, "ef_construction": 64},
+    postgresql_ops={"embedding": "vector_cosine_ops"},
+)
+
+# One row per searchable name, alias or tag of an item, in folded Roman form
+# (``orderbol_core.search.hinglish``), for trigram matching. Rebuilt by core
+# whenever the menu is seeded.
+menu_search_terms = Table(
+    "menu_search_terms",
+    metadata,
+    Column("id", BigInteger, Identity(always=True), primary_key=True),
+    Column(
+        "item_id",
+        UUID(as_uuid=True),
+        ForeignKey("menu_items.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("kind", Text, nullable=False),
+    Column("term", Text, nullable=False),
+    Column("folded", Text, nullable=False),
+    UniqueConstraint("item_id", "kind", "folded"),
+    CheckConstraint(_in("kind", SEARCH_TERM_KINDS), name="kind"),
+    CheckConstraint("folded <> ''", name="folded_not_empty"),
+)
 
 option_groups = Table(
     "option_groups",

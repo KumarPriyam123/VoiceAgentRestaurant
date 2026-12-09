@@ -11,6 +11,8 @@ from pathlib import Path
 from pydantic import SecretStr, field_validator
 
 from orderbol_evals.asr.paths import DEFAULT_DATA_DIR, REPO_ROOT
+
+DEFAULT_MODELS_DIR = REPO_ROOT / "data" / "models"
 from pycommon.settings import BaseServiceSettings
 
 
@@ -30,6 +32,11 @@ class Settings(BaseServiceSettings):
     groq_api_key: SecretStr | None = None
     # Audio, consent records and model weights; relative paths are from the repo root
     asr_data_dir: Path = DEFAULT_DATA_DIR
+    # The menu search suite runs in its own database next to this one: same
+    # server, name + "_eval" (dropped and recreated on every run; local only).
+    database_url: str | None = None
+    # Menu search embedding weights (shared with core); relative to the repo root
+    embedding_model_dir: Path = DEFAULT_MODELS_DIR
 
     @field_validator(
         "openai_api_key",
@@ -48,7 +55,12 @@ class Settings(BaseServiceSettings):
     def _empty_is_false(cls, value: object) -> object:
         return False if value == "" else value
 
-    @field_validator("asr_data_dir", mode="after")
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _empty_url_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("asr_data_dir", "embedding_model_dir", mode="after")
     @classmethod
     def _from_repo_root(cls, value: Path) -> Path:
         return value if value.is_absolute() else REPO_ROOT / value

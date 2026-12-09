@@ -179,7 +179,7 @@ def _subset_summary(
     }
 
 
-def _git_commit() -> dict[str, object]:
+def git_commit() -> dict[str, object]:
     git = shutil.which("git")
     if git is None:
         return {"commit": None, "dirty": None}
@@ -237,7 +237,7 @@ def summarize(
     return {
         "suite": "asr",
         "created_at": created_at.isoformat(timespec="seconds"),
-        "git": _git_commit(),
+        "git": git_commit(),
         "machine": {
             "os": platform.system(),
             "processor": platform.processor(),

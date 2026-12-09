@@ -10,6 +10,15 @@ dependencies = [
   "asyncpg==0.32.0",
   "alembic==1.20.1",
   "pyyaml==6.0.4",
+  # Menu search (P03): pgvector types for SQLAlchemy, and the local embedding
+  # model (ONNX Runtime + Hugging Face tokenizer; weights fetched by a pinned
+  # revision with huggingface-hub, never at request time).
+  "pgvector==0.5.1",
+  "numpy==2.5.5",
+  "onnxruntime==1.32.0",
+  "tokenizers==0.23.3",
+  "huggingface-hub==2.6.0",
+  "httpx2==2.18.0",
 ]
 
 [build-system]

@@ -9,8 +9,9 @@ def test_unbuilt_suite_fails_loudly(suite: str, capsys: pytest.CaptureFixture[st
     assert "not implemented yet" in capsys.readouterr().err
 
 
-def test_asr_suite_is_built() -> None:
-    assert PLANNED_SUITES["asr"] is None
+@pytest.mark.parametrize("suite", ["asr", "menu_search"])
+def test_built_suites(suite: str) -> None:
+    assert PLANNED_SUITES[suite] is None
 
 
 def test_unknown_suite_is_rejected() -> None:

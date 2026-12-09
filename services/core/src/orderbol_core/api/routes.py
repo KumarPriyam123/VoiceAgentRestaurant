@@ -30,12 +30,18 @@ from orderbol_core.api.models import (
     OrderOut,
     PlaceOrderIn,
     ReadbackOut,
+    ResolveIn,
+    ResolveOut,
+    SearchIn,
+    SearchOut,
     SetNoteIn,
     TransitionIn,
     UpdateLineIn,
 )
 from orderbol_core.domain.confirmation import ConfirmationSigner
 from orderbol_core.errors import EngineError
+from orderbol_core.search import service as search
+from orderbol_core.search.embedder import Embedder
 from orderbol_core.store import carts, menu, orders
 from pycommon.auth import InternalAuth
 
@@ -60,6 +66,7 @@ class CoreDeps:
     signer: ConfirmationSigner
     auth: InternalAuth
     restaurant_slug: str
+    embedder: Embedder | None = None
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -105,6 +112,40 @@ def menu_router(deps: CoreDeps) -> APIRouter:
             restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
             item = await menu.get_menu_item(conn, restaurant.id, item_id)
         return MenuItemOut.of(item)
+
+    @router.post("/menu/search", dependencies=read)
+    async def search_menu(body: SearchIn) -> SearchOut:
+        """Find dishes for a guest's request, hard filters first.
+
+        Filters (explicit, plus any the guest's words imply) are applied in SQL
+        before ranking, and sold-out dishes are never returned. Each hit says why
+        it matched.
+        """
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            result = await search.search(
+                conn,
+                restaurant.id,
+                body.query,
+                filters=body.filters.to_filters(),
+                limit=body.limit,
+                mode=search.Mode(body.mode),
+                embedder=deps.embedder,
+            )
+        return SearchOut.of(result)
+
+    @router.post("/menu/resolve", dependencies=read)
+    async def resolve_dish(body: ResolveIn) -> ResolveOut:
+        """Map a transcript fragment ("butar chikan") to the dish it names.
+
+        ``ambiguous`` means: ask the guest which candidate they meant.
+        """
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            resolution = await search.resolve(
+                conn, restaurant.id, body.text, limit=body.limit, embedder=deps.embedder
+            )
+        return ResolveOut.of(resolution)
 
     @router.patch(
         "/menu/items/{item_id}/availability",

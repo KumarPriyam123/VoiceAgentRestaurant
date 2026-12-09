@@ -1,0 +1,175 @@
+# P03 menu search: labelled queries (reported).
+#
+# Written by hand against services/core/seed/chulha.yaml. The same developer
+# wrote the constraint parser, so this is a regression set, not an independent
+# test. Thresholds are tuned on queries_dev.yaml only; never on this file.
+#
+# Per query:
+#   kind         exact | misspelling | devanagari | descriptive | constraint | sold_out
+#   text         what the guest said (as text; no audio involved)
+#   filters      optional explicit API filters (FiltersIn fields)
+#   constraints  what the guest's words demand (veg, jain_only, max_spice,
+#                exclude_allergens). Hits that break these, the explicit filters
+#                or availability count as filter violations; any violation fails
+#                the suite.
+#   relevant     dishes a good top 5 holds, or
+#   relevant_where  the same, as every available dish matching these filters
+#                (categories, veg, jain_only, max_spice, exclude_allergens)
+#   absent       dishes that must not be returned at all
+#   notice       true when the allergen notice must be attached
+#
+# recall@5 = |relevant ∩ top 5| / min(|relevant|, 5). Queries with no relevant
+# dish (sold out, nothing satisfies the constraints) count only for violations.
+
+unavailable: [dal-makhani, mango-lassi]  # marked sold out before the run
+
+queries:
+  # exact names and aliases ------------------------------------------------
+  - { id: q01, kind: exact, text: "paneer tikka", relevant: [paneer-tikka] }
+  - { id: q02, kind: exact, text: "butter chicken", relevant: [butter-chicken] }
+  - { id: q03, kind: exact, text: "ek garlic naan", relevant: [garlic-naan] }
+  - { id: q04, kind: exact, text: "dal tadka", relevant: [dal-tadka] }
+  - { id: q05, kind: exact, text: "chicken biryani", relevant: [chicken-biryani] }
+  - { id: q06, kind: exact, text: "do plate chole masala", relevant: [chole-masala] }
+  - { id: q07, kind: exact, text: "chicken 65", relevant: [chicken-65] }
+  - { id: q08, kind: exact, text: "mujhe ek shahi tukda chahiye", relevant: [shahi-tukda] }
+  - { id: q09, kind: exact, text: "murgh makhani", relevant: [butter-chicken] }
+  - { id: q10, kind: exact, text: "chaas", relevant: [masala-chaas] }
+  - { id: q11, kind: exact, text: "drums of heaven", relevant: [chicken-lollipop] }
+  - { id: q12, kind: exact, text: "rumali roti", relevant: [rumali-roti] }
+
+  # sold out: must never be returned -----------------------------------------
+  - { id: q13, kind: sold_out, text: "dal makhani", relevant: [], absent: [dal-makhani] }
+  - { id: q14, kind: sold_out, text: "ek mango lassi dena", relevant: [], absent: [mango-lassi] }
+
+  # misspellings and loose romanisation ---------------------------------------
+  - { id: q15, kind: misspelling, text: "panner tika", relevant: [paneer-tikka] }
+  - { id: q16, kind: misspelling, text: "buttr chiken", relevant: [butter-chicken] }
+  - { id: q17, kind: misspelling, text: "galic nan", relevant: [garlic-naan] }
+  - { id: q18, kind: misspelling, text: "gulab jamoon", relevant: [gulab-jamun] }
+  - { id: q19, kind: misspelling, text: "rasmallai", relevant: [rasmalai] }
+  - { id: q20, kind: misspelling, text: "malay kofta", relevant: [malai-kofta] }
+  - { id: q21, kind: misspelling, text: "kadhai panir", relevant: [kadai-paneer] }
+  - { id: q22, kind: misspelling, text: "jeeraa rice", relevant: [jeera-rice] }
+  - { id: q23, kind: misspelling, text: "lachcha parantha", relevant: [lachha-paratha] }
+  - { id: q24, kind: misspelling, text: "rogn josh", relevant: [rogan-josh] }
+  - { id: q25, kind: misspelling, text: "palak paner", relevant: [palak-paneer] }
+  - { id: q26, kind: misspelling, text: "aaloo gobhi", relevant: [aloo-gobi] }
+
+  # Devanagari and mixed script --------------------------------------------
+  - { id: q27, kind: devanagari, text: "पनीर टिक्का", relevant: [paneer-tikka] }
+  - { id: q28, kind: devanagari, text: "दो बटर नान", relevant: [butter-naan] }
+  - { id: q29, kind: devanagari, text: "मटन बिरयानी", relevant: [mutton-biryani] }
+  - { id: q30, kind: devanagari, text: "मसाला छाछ", relevant: [masala-chaas] }
+  - { id: q31, kind: devanagari, text: "एक गाजर का हलवा देना", relevant: [gajar-halwa] }
+  - { id: q32, kind: devanagari, text: "chicken लॉलीपॉप", relevant: [chicken-lollipop] }
+
+  # descriptive: what the dish is, not its name ------------------------------
+  - { id: q33, kind: descriptive, text: "something with spinach", relevant: [palak-paneer, hara-bhara-kabab] }
+  - { id: q34, kind: descriptive, text: "kuch meetha", relevant_where: { categories: [desserts] } }
+  - id: q35
+    kind: descriptive
+    text: "kuch thanda peene ko"
+    relevant: [sweet-lassi, salted-lassi, masala-chaas, fresh-lime-soda, jaljeera, cold-coffee, mineral-water]
+  - { id: q36, kind: descriptive, text: "fish wala kuch", relevant: [amritsari-fish, fish-curry] }
+  - { id: q37, kind: descriptive, text: "lady finger", relevant: [bhindi-masala] }
+  - { id: q38, kind: descriptive, text: "cottage cheese in a creamy gravy", relevant: [shahi-paneer, paneer-butter-masala, malai-kofta] }
+  - id: q39
+    kind: descriptive
+    text: "koi rice wali dish"
+    relevant: [jeera-rice, steamed-rice, veg-biryani, chicken-biryani, mutton-biryani, egg-biryani, veg-pulao]
+  - { id: q40, kind: descriptive, text: "mutton mein kya hai", relevant: [mutton-seekh-kabab, rogan-josh, mutton-curry, keema-matar, mutton-biryani] }
+  - { id: q41, kind: descriptive, text: "lentils", relevant: [dal-tadka, jain-dal, moong-dal-halwa] }
+  - { id: q42, kind: descriptive, text: "cheesy bread", relevant: [cheese-naan] }
+  - { id: q43, kind: descriptive, text: "something with eggs", relevant: [anda-pakoda, egg-curry, egg-biryani] }
+  - { id: q44, kind: descriptive, text: "carrot pudding", relevant: [gajar-halwa] }
+
+  # constraints in the guest's words (and explicit filters) ------------------
+  - id: q45
+    kind: constraint
+    text: "kuch bina pyaaz-lehsun ka"
+    constraints: { jain_only: true, veg: true }
+    relevant_where: { jain_only: true }
+  - id: q46
+    kind: constraint
+    text: "not too spicy veg starter"
+    constraints: { veg: true, max_spice: 1 }
+    relevant_where: { categories: [veg-starters], veg: true, max_spice: 1 }
+  - id: q47
+    kind: constraint
+    text: "mujhe nuts se allergy hai, koi dessert batao"
+    constraints: { exclude_allergens: [nuts] }
+    relevant_where: { categories: [desserts], exclude_allergens: [nuts] }
+    notice: true
+  - id: q48
+    kind: constraint
+    text: "bilkul teekha nahi chahiye, veg main course"
+    constraints: { veg: true, max_spice: 0 }
+    relevant_where: { categories: [veg-mains], veg: true, max_spice: 0 }
+  - id: q49
+    kind: constraint
+    text: "non veg starter kam teekha"
+    constraints: { veg: false, max_spice: 1 }
+    relevant_where: { categories: [nonveg-starters], max_spice: 1 }
+  - id: q50
+    kind: constraint
+    text: "biryani without egg"
+    constraints: { exclude_allergens: [egg] }
+    relevant: [veg-biryani, chicken-biryani, mutton-biryani]
+    absent: [egg-biryani]
+    notice: true
+  - id: q51
+    kind: constraint
+    text: "shellfish allergy hai, koi seafood?"
+    constraints: { exclude_allergens: [shellfish] }
+    relevant: [amritsari-fish, fish-curry]
+    absent: [tandoori-prawns, prawn-masala]
+    notice: true
+  - id: q52
+    kind: constraint
+    text: "zyada spicy nahi, chicken mein kuch"
+    constraints: { max_spice: 1 }
+    relevant: [chicken-malai-tikka, butter-chicken]
+  - id: q53
+    kind: constraint
+    text: "no onion no garlic dal"
+    constraints: { jain_only: true, veg: true }
+    relevant: [jain-dal]
+  - id: q54
+    kind: constraint
+    text: "pyaaz ke bina koi starter"
+    constraints: { jain_only: true, veg: true }
+    relevant: [jain-paneer-tikka]
+  - id: q55
+    kind: constraint
+    text: "dairy free starter"
+    constraints: { exclude_allergens: [dairy] }
+    relevant_where: { categories: [veg-starters, nonveg-starters], exclude_allergens: [dairy] }
+    notice: true
+  - id: q56
+    kind: constraint
+    text: "egg allergy, non veg starter"
+    constraints: { veg: false, exclude_allergens: [egg] }
+    relevant_where: { categories: [nonveg-starters], exclude_allergens: [egg] }
+    notice: true
+  - id: q57
+    kind: constraint
+    text: "jain paneer"
+    constraints: { jain_only: true, veg: true }
+    relevant: [jain-paneer-tikka, jain-paneer-masala]
+  - id: q58
+    kind: constraint
+    text: "paneer"
+    filters: { max_spice: 1 }
+    relevant: [paneer-pakora, jain-paneer-tikka, paneer-butter-masala, shahi-paneer, palak-paneer, jain-paneer-masala]
+  - id: q59
+    kind: constraint
+    text: "tikka"
+    filters: { veg: true }
+    relevant: [paneer-tikka, jain-paneer-tikka, tandoori-mushroom]
+  - id: q60
+    kind: constraint
+    text: "main course"
+    filters: { exclude_allergens: [dairy] }
+    relevant_where: { categories: [veg-mains, nonveg-mains], exclude_allergens: [dairy] }
+    notice: true

@@ -48,6 +48,9 @@ def make_settings(tokens: dict[str, str], confirm_key: str) -> MakeSettings:
             internal_token_voice=tokens["voice"],
             confirm_token_keys=f"k1:{confirm_key}",
             confirm_token_active_kid="k1",
+            # Hermetic: never the downloaded model or a paid API. Search tests
+            # inject a fake embedder where they need the vector path.
+            embedding_provider="none",
         )
 
     return _make

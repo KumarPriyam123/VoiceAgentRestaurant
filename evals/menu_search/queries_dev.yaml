@@ -1,0 +1,48 @@
+# P03 menu search: dev queries. Used to tune ranking constants and resolve
+# thresholds; never reported. Same format as queries.yaml, no overlap with it.
+
+unavailable: [dal-makhani, mango-lassi]
+
+queries:
+  - { id: d01, kind: exact, text: "kadai chicken", relevant: [kadai-chicken] }
+  - { id: d02, kind: exact, text: "ek masala chai", relevant: [masala-chai] }
+  - { id: d03, kind: exact, text: "pbm", relevant: [paneer-butter-masala] }
+  - { id: d04, kind: exact, text: "teen tandoori roti", relevant: [tandoori-roti] }
+  - { id: d05, kind: misspelling, text: "chiken tika masala", relevant: [chicken-tikka-masala] }
+  - { id: d06, kind: misspelling, text: "amritsri fish", relevant: [amritsari-fish] }
+  - { id: d07, kind: misspelling, text: "hara bara kabab", relevant: [hara-bhara-kabab] }
+  - { id: d08, kind: misspelling, text: "gajar halva", relevant: [gajar-halwa] }
+  - { id: d09, kind: devanagari, text: "कड़ाही पनीर", relevant: [kadai-paneer] }
+  - { id: d10, kind: devanagari, text: "जीरा राइस", relevant: [jeera-rice] }
+  - { id: d11, kind: descriptive, text: "potato wala starter", relevant: [aloo-tikki, hara-bhara-kabab] }
+  - { id: d12, kind: descriptive, text: "frozen dessert", relevant: [malai-kulfi] }
+  - { id: d13, kind: descriptive, text: "prawns", relevant: [tandoori-prawns, prawn-masala] }
+  - { id: d14, kind: descriptive, text: "kuch garam peene ko", relevant: [masala-chai] }
+  - id: d15
+    kind: constraint
+    text: "lehsun pyaaz nahi khate, kuch main course"
+    constraints: { jain_only: true, veg: true }
+    relevant: [jain-paneer-masala, jain-dal]
+  - id: d16
+    kind: constraint
+    text: "mild veg curry"
+    constraints: { veg: true, max_spice: 1 }
+    relevant_where: { categories: [veg-mains], max_spice: 1 }
+  - id: d17
+    kind: constraint
+    text: "gluten allergy, koi starter"
+    constraints: { exclude_allergens: [gluten] }
+    relevant_where: { categories: [veg-starters, nonveg-starters], exclude_allergens: [gluten] }
+    notice: true
+  - id: d18
+    kind: constraint
+    text: "kaju se allergy hai, paneer dish"
+    constraints: { exclude_allergens: [nuts] }
+    relevant: [paneer-tikka, paneer-pakora, kadai-paneer, palak-paneer, chilli-paneer]
+    notice: true
+  - id: d19
+    kind: constraint
+    text: "biryani"
+    filters: { veg: false }
+    relevant: [chicken-biryani, mutton-biryani, egg-biryani]
+  - { id: d20, kind: sold_out, text: "mango lassi", relevant: [], absent: [mango-lassi] }

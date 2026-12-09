@@ -38,6 +38,7 @@ categories:
   - slug: veg-starters
     name_en: Veg Starters
     name_hi: वेज स्टार्टर्स
+    tags: [starter, snack, appetizer]
     items:
       - slug: paneer-tikka
         name_en: Paneer Tikka
@@ -136,6 +137,7 @@ categories:
   - slug: nonveg-starters
     name_en: Non-Veg Starters
     name_hi: नॉन-वेज स्टार्टर्स
+    tags: [starter, snack, appetizer]
     items:
       - slug: chicken-tikka
         name_en: Chicken Tikka
@@ -225,6 +227,7 @@ categories:
   - slug: veg-mains
     name_en: Veg Main Course
     name_hi: वेज मेन कोर्स
+    tags: [main course, sabzi, curry, gravy]
     items:
       - slug: paneer-butter-masala
         name_en: Paneer Butter Masala
@@ -356,6 +359,7 @@ categories:
   - slug: nonveg-mains
     name_en: Non-Veg Main Course
     name_hi: नॉन-वेज मेन कोर्स
+    tags: [main course, curry, gravy]
     items:
       - slug: butter-chicken
         name_en: Butter Chicken
@@ -473,6 +477,7 @@ categories:
   - slug: dal-rice-biryani
     name_en: Dal, Rice & Biryani
     name_hi: दाल, चावल और बिरयानी
+    tags: [dal, rice, chawal, biryani]
     items:
       - slug: dal-makhani
         name_en: Dal Makhani
@@ -583,6 +588,7 @@ categories:
   - slug: breads
     name_en: Breads
     name_hi: रोटियाँ
+    tags: [bread, roti, tandoor]
     items:
       - slug: tandoori-roti
         name_en: Tandoori Roti
@@ -684,6 +690,7 @@ categories:
   - slug: drinks
     name_en: Drinks
     name_hi: पेय
+    tags: [drink, beverage, thanda]
     items:
       - slug: sweet-lassi
         name_en: Sweet Lassi
@@ -784,6 +791,7 @@ categories:
   - slug: desserts
     name_en: Desserts
     name_hi: मिठाइयाँ
+    tags: [dessert, sweet, meetha, mithai]
     items:
       - slug: gulab-jamun
         name_en: Gulab Jamun

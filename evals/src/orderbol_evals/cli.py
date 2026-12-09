@@ -12,11 +12,12 @@ import argparse
 import sys
 
 from orderbol_evals.asr import cli as asr_cli
+from orderbol_evals.menu_search import cli as menu_search_cli
 
 # suite name -> phase that implements it; None once built
 PLANNED_SUITES: dict[str, str | None] = {
     "asr": None,
-    "menu_search": "P03",
+    "menu_search": None,
     "agent": "P05",
     "voice": "P07",
     "all": "P12",
@@ -31,8 +32,10 @@ def build_parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="run an eval suite")
     run.add_argument("suite", choices=sorted(PLANNED_SUITES))
     asr_cli.add_run_arguments(run)
+    menu_search_cli.add_run_arguments(run)
     sub.add_parser("report", help="regenerate README tables from the latest results")
     asr_cli.add_parsers(sub)
+    menu_search_cli.add_parsers(sub)
     return parser
 
 
@@ -45,9 +48,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"eval suite '{args.suite}' is not implemented yet (built in {phase})\n"
             )
             return EXIT_NOT_IMPLEMENTED
+        if args.suite == "menu_search":
+            return menu_search_cli.dispatch(args)
         return asr_cli.dispatch(args)
     if args.command == "asr":
         return asr_cli.dispatch(args)
+    if args.command == "menu-search":
+        return menu_search_cli.dispatch(args)
     sys.stderr.write("report generation is not implemented yet (built in P12)\n")
     return EXIT_NOT_IMPLEMENTED
 
