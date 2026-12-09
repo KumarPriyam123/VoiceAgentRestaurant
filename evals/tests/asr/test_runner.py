@@ -13,7 +13,15 @@ from orderbol_evals.asr.engines.fake import FakeEngine
 from orderbol_evals.asr.manifest import Row
 from orderbol_evals.asr.paths import ASR_DIR
 from orderbol_evals.asr.report import markdown
-from orderbol_evals.asr.runner import evaluate, stamp_for, summarize, write_outputs
+from orderbol_evals.asr.runner import (
+    Checkpoint,
+    evaluate,
+    run_key,
+    stamp_for,
+    summarize,
+    write_outputs,
+)
+from orderbol_evals.asr.speakers import plan_deletion
 
 NOW = dt.datetime(2026, 12, 7, 10, 30, tzinfo=dt.UTC)
 
@@ -237,3 +245,89 @@ def test_cost_applies_the_minimum_billed_duration(rows: list[Row], tmp_path: Pat
     # both real clips are shorter than 10 s, so each bills as 10 s
     assert all(r.duration_ms < 10_000 for r in rows)
     assert real["estimated_cost_inr"] == round(2 * 10 / 60 * inr, 2)
+
+
+# ---------- interrupted runs ----------
+
+
+def test_an_interrupted_run_resumes_where_it_stopped(rows: list[Row], tmp_path: Path) -> None:
+    by_utt = {r.utt_id: r for r in rows}
+    checkpoint = Checkpoint.for_run(tmp_path / "raw", "k")
+    calls: list[str] = []
+
+    def power_cut_on_third(clip: Clip) -> None:
+        calls.append(clip.utt_id)
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+
+    first = FakeEngine("e", lambda c: by_utt[c.utt_id].ref_roman, on_call=power_cut_on_third)
+    with pytest.raises(KeyboardInterrupt):
+        evaluate([first], rows, tmp_path, vocab(), clock=Clock(0.25), on_result=checkpoint.append)
+    done = checkpoint.load()
+    assert set(done) == {("e", rows[0].utt_id), ("e", rows[1].utt_id)}
+
+    again: list[str] = []
+    second = FakeEngine(
+        "e", lambda c: by_utt[c.utt_id].ref_roman, on_call=lambda c: again.append(c.utt_id)
+    )
+    resumed = evaluate(
+        [second], rows, tmp_path, vocab(), clock=Clock(0.25), done=done, on_result=checkpoint.append
+    )
+    assert again == [rows[2].utt_id]  # only the clip that never finished is transcribed
+    assert second.warmed
+    assert second.closed
+    uninterrupted = evaluate(
+        [FakeEngine("e", lambda c: by_utt[c.utt_id].ref_roman)],
+        rows,
+        tmp_path,
+        vocab(),
+        clock=Clock(0.25),
+    )
+    assert resumed == uninterrupted
+    assert len(checkpoint.load()) == 3
+
+
+def test_a_finished_engine_is_not_loaded_again(rows: list[Row], tmp_path: Path) -> None:
+    checkpoint = Checkpoint(tmp_path / "cp.jsonl")
+    evaluate([FakeEngine("e", {})], rows, tmp_path, vocab(), on_result=checkpoint.append)
+    engine = FakeEngine("e", {})
+    evaluate([engine], rows, tmp_path, vocab(), done=checkpoint.load())
+    assert not engine.warmed
+    assert engine.closed
+
+
+def test_a_line_cut_short_by_a_crash_is_dropped(rows: list[Row], tmp_path: Path) -> None:
+    checkpoint = Checkpoint(tmp_path / "cp.jsonl")
+    evaluate([FakeEngine("e", {})], rows[:1], tmp_path, vocab(), on_result=checkpoint.append)
+    checkpoint.path.write_bytes(checkpoint.path.read_bytes() + b'{"engine": "e", "utt_')
+    assert set(checkpoint.load()) == {("e", rows[0].utt_id)}
+    # the torn tail is gone, so the next append starts on a line of its own
+    evaluate([FakeEngine("e", {})], rows[1:2], tmp_path, vocab(), on_result=checkpoint.append)
+    assert set(checkpoint.load()) == {("e", rows[0].utt_id), ("e", rows[1].utt_id)}
+
+
+def test_results_carry_over_only_within_the_same_run(rows: list[Row]) -> None:
+    class Configured(FakeEngine):
+        def __init__(self, beam: int, load_seconds: float) -> None:
+            super().__init__("e", {})
+            self.beam, self.load_seconds = beam, load_seconds
+
+        def describe(self) -> dict[str, object]:
+            return {"beam_size": self.beam, "load_seconds": self.load_seconds}
+
+    files = {"manifest": ASR_DIR / "manifest.csv"}
+    key = run_key([Configured(5, 1.0)], rows, files, 85.0)
+    assert run_key([Configured(5, 9.0)], rows, files, 85.0) == key  # load time is not a setting
+    assert run_key([Configured(1, 1.0)], rows, files, 85.0) != key
+    assert run_key([Configured(5, 1.0)], rows[:2], files, 85.0) != key
+    assert run_key([Configured(5, 1.0)], rows, files, 90.0) != key
+    assert run_key([Configured(5, 1.0)], rows, {"prices": ASR_DIR / "prices.yaml"}, 85.0) != key
+
+
+def test_speaker_deletion_covers_checkpoint_files(rows: list[Row], tmp_path: Path) -> None:
+    raw = tmp_path / "raw"
+    checkpoint = Checkpoint.for_run(raw, "k")
+    evaluate([FakeEngine("e", {})], rows, tmp_path, vocab(), on_result=checkpoint.append)
+    plan = plan_deletion("S01", tmp_path, list(rows), raw, tmp_path / "TEST_SPEAKERS.txt")
+    assert plan.raw_files == [checkpoint.path]
+    assert plan.raw_result_lines == 1

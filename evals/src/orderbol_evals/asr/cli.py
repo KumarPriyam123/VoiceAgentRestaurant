@@ -18,7 +18,14 @@ from orderbol_evals.asr.engines.local import download, is_downloaded, model_dir
 from orderbol_evals.asr.manifest import SOURCES, read_manifest
 from orderbol_evals.asr.prompts import generate_prompts, prompts_csv, read_prompts
 from orderbol_evals.asr.report import markdown
-from orderbol_evals.asr.runner import evaluate, stamp_for, summarize, write_outputs
+from orderbol_evals.asr.runner import (
+    Checkpoint,
+    evaluate,
+    run_key,
+    stamp_for,
+    summarize,
+    write_outputs,
+)
 from orderbol_evals.asr.speakers import load_consent_text
 from orderbol_evals.asr.vocab import Vocabulary
 from orderbol_evals.settings import Settings
@@ -309,10 +316,31 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
     except EngineError as exc:
         _err(str(exc))
         return EXIT_FAILED
+    dataset_files = {
+        "manifest": p.manifest,
+        "prompts": p.prompts,
+        "templates": p.asr_dir / "templates.yaml",
+        "lexicon": p.asr_dir / "lexicon.yaml",
+        "spoken_forms": p.asr_dir / "spoken_forms.yaml",
+        "engines": p.asr_dir / "engines.yaml",
+        "prices": p.asr_dir / "prices.yaml",
+    }
+    checkpoint = Checkpoint.for_run(
+        p.raw_dir, run_key(engines, rows, dataset_files, args.threshold)
+    )
+    if args.fresh:
+        checkpoint.discard()
+    done = checkpoint.load()
+    if done:
+        _out(
+            f"resuming: {len(done)} of {len(rows) * len(engines)} clip results kept from an "
+            f"interrupted attempt ({checkpoint.path}); --fresh starts over"
+        )
     minutes = sum(r.duration_ms for r in rows) / 60_000
     paid = []
     for c in configs:
-        cost = prices.prices[c.price].cost_inr([r.duration_ms for r in rows], prices.fx.usd_inr)
+        todo = [r.duration_ms for r in rows if (c.id, r.utt_id) not in done]
+        cost = prices.prices[c.price].cost_inr(todo, prices.fx.usd_inr)
         if cost:
             paid.append(f"{c.id} ≈ ₹{cost:.2f}")
     _out(f"{len(rows)} clips, {minutes:.1f} min of audio, {len(configs)} engine(s).")
@@ -326,9 +354,19 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
             return EXIT_FAILED
     started = dt.datetime.now(dt.UTC)
     try:
-        results = evaluate(engines, rows, p.data_dir, vocab, args.threshold, progress=_out)
+        results = evaluate(
+            engines,
+            rows,
+            p.data_dir,
+            vocab,
+            args.threshold,
+            progress=_out,
+            done=done,
+            on_result=checkpoint.append,
+        )
     except EngineError as exc:
         _err(f"stopped: {exc}")
+        _err(f"finished clips are kept in {checkpoint.path}; the same command resumes")
         return EXIT_FAILED
     summary = summarize(
         results,
@@ -336,17 +374,10 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
         engines,
         {c.id: c.price for c in configs},
         prices,
-        {
-            "manifest": p.manifest,
-            "prompts": p.prompts,
-            "templates": p.asr_dir / "templates.yaml",
-            "lexicon": p.asr_dir / "lexicon.yaml",
-            "spoken_forms": p.asr_dir / "spoken_forms.yaml",
-            "engines": p.asr_dir / "engines.yaml",
-            "prices": p.asr_dir / "prices.yaml",
-        },
+        dataset_files,
         args.threshold,
         started,
+        resumed_clips=len(done),
     )
     stamp = stamp_for(started)
     md = markdown(summary)
@@ -354,6 +385,7 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
         summary, results, p.results_dir / "asr", p.raw_dir, stamp, md
     )
     _out(md)
+    checkpoint.discard()
     _out(f"wrote {json_path}, {md_path} and {raw_path} (raw, gitignored)")
     return EXIT_OK
 
@@ -393,6 +425,11 @@ def add_run_arguments(run: argparse.ArgumentParser) -> None:
     run.add_argument("--limit", type=int, help="first N clips per source (smoke runs)")
     run.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
     run.add_argument("--yes", action="store_true", help="skip the paid-API confirmation")
+    run.add_argument(
+        "--fresh",
+        action="store_true",
+        help="discard results kept from an interrupted attempt of the same run",
+    )
 
 
 def dispatch(
