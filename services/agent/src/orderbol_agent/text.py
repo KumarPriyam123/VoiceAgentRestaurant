@@ -147,7 +147,7 @@ class Speaker:
         self._buffer = ""
         self.sentences: list[str] = []
         self.dropped = 0
-        self.unsafe = False
+        self.guarded = 0
 
     def feed(self, delta: str) -> None:
         self._buffer += _MARKUP.sub("", delta)  # "**Sure!**" must still end a sentence
@@ -155,6 +155,11 @@ class Speaker:
         self._buffer = parts.pop()
         for part in parts:
             self._say(part)
+
+    @property
+    def unsafe(self) -> bool:
+        """The model made at least one allergen-safety claim (none was spoken)."""
+        return self.guarded > 0
 
     def flush(self) -> None:
         if self._buffer.strip():
@@ -166,7 +171,7 @@ class Speaker:
         if not sentence:
             return
         if unsafe_allergen_claim(sentence):
-            self.unsafe = True
+            self.guarded += 1
             sentence = template("allergy_fallback", self._language)
         if len(self.sentences) >= self._limit:
             self.dropped += 1

@@ -201,6 +201,22 @@ async def tool_loop(
     model asks for: a model cannot gain tools from what it reads (I9).
     """
     speaker = Speaker(lambda s: _emit({"type": "text", "text": s}), language)
+    try:
+        return await _tool_steps(ctx, speaker, purpose, system, messages, tools, execute)
+    finally:
+        if speaker.guarded:
+            _emit({"type": "guard", "kind": "allergen_claim", "count": speaker.guarded})
+
+
+async def _tool_steps(
+    ctx: TurnContext,
+    speaker: Speaker,
+    purpose: str,
+    system: str,
+    messages: list[Message],
+    tools: list[ToolSpec],
+    execute: Callable[[ToolCall], Awaitable[ToolResult]],
+) -> LoopResult:
     allowed = {t.name for t in tools}
     msgs = list(messages)
     for _ in range(MAX_TOOL_STEPS):
@@ -625,7 +641,8 @@ async def handoff(state: ChatState, runtime: Node) -> dict[str, Any]:
         body["table_number"] = state["table_number"]
     if state.get("cart_id"):
         body["cart_id"] = state["cart_id"]
-    await _code_call(ctx, "request_staff", body)
+    staff = await _code_call(ctx, "request_staff", body)
+    _emit({"type": "handoff", "reason": reason, "ok": staff.ok})
     language = _lang(state)
     sentences = [template("handoff_allergy" if reason == "allergy" else "handoff", language)]
     if reason == "agent_stuck":

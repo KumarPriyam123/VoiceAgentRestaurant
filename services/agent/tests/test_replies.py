@@ -28,6 +28,12 @@ async def test_allergy_question_states_the_list_and_hands_off(
     assert staff["by"] == "code"
     assert result["stage"] == "handoff"
     assert "staff member will confirm" in result["reply"]
+    assert kinds(result["events"], "guard") == [
+        {"type": "guard", "kind": "allergen_claim", "count": 1}
+    ]
+    assert kinds(result["events"], "handoff") == [
+        {"type": "handoff", "reason": "allergy", "ok": True}
+    ]
     # The model saw the restaurant's allergen policy in its instructions.
     qa = next(r for r in fake.requests if r.purpose == "qa")
     assert "Never say a dish is safe" in qa.system
