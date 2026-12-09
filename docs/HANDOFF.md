@@ -76,7 +76,7 @@ Not verified: microphone capture on real hardware, live calls to OpenAI (no key)
 
 ### Synthetic results (2026-12-08): synthetic audio only, never enough alone to pick an engine
 
-600 clips: 100 prompts read by 6 Sarvam `bulbul:v4-flash` voices, 28.7 min. Results files `evals/results/asr/20261208T164906Z.*` (API engines) and `20261208T182003Z.*` (Groq re-run after the latency fix; the first file's Groq latency is wrong, see RETRO). WER and dish errors are per corpus; latency is one request at a time from this laptop.
+600 clips: 100 prompts read by 6 Sarvam `bulbul:v4-flash` voices, 28.7 min. Results files `evals/results/asr/20261208T164906Z.*` (API engines) and `20261208T182003Z.*` (Groq re-run after the latency fix; the first file's Groq latency is wrong, see RETRO), `20261208T230414Z.*` (fw-small). WER and dish errors are per corpus; latency is one request at a time from this laptop.
 
 | Engine | WER | CER | Dish-name error | p50 | p95 |
 |---|---:|---:|---:|---:|---:|
@@ -88,16 +88,17 @@ Not verified: microphone capture on real hardware, live calls to OpenAI (no key)
 | groq-whisper-large-v3 | 6.8% | 1.8% | 2.7% (23/858) | 489 ms | 696 ms |
 | deepgram-nova3-multi-menu-hints | 9.2% | 7.8% | 11.3% (97/858) | 839 ms | 1,466 ms |
 | deepgram-nova3-multi | 9.6% | 8.3% | 11.0% (94/858) | 628 ms | 992 ms |
-| fw-small (local CPU) | pending | | | | |
-| fw-large-v3-turbo (local CPU) | pending | | | | |
+| fw-small (local CPU, int8) | 27.5% | 9.4% | 14.8% (127/858) | 4,865 ms | 9,925 ms |
+| fw-large-v3-turbo (local CPU, int8) | pending: re-running | | | | |
 
-No engine failed a clip. The first API run predates the Retries column: Groq took over 2 s on 525 of 600 calls (retries, hence the re-run); every other engine on at most 3, too few to move p50 or p95. The local models ran at the same time as the API runs, so their latency is pessimistic.
+No engine failed a clip. The first API run predates the Retries column: Groq took over 2 s on 525 of 600 calls (retries, hence the re-run); every other engine on at most 3, too few to move p50 or p95. The local models run on this laptop's CPU (int8, beam 5) alongside other work, so their latency is a rough figure. fw-large-v3-turbo was lost twice to the laptop shutting down mid-run (see RETRO) and is running again.
 
 Read with care:
 
 - **Sarvam voiced the clips and Sarvam transcribes them best.** Same vendor at both ends may favour it; only the real-recordings table can settle that.
 - **Deepgram `multi` drops the opening word or two on 66 of 600 clips** (e.g. "मैंगो लस्सी के साथ…" heard as "लस्सी के साथ…"); `hi` mode never does on the same audio. The synthetic clips start speech ~20 ms in. Re-sending 12 of the clipped clips with 500 ms of leading silence fixed all 12 (one-off probe, not in the results). Its keyterms cannot help a word it never transcribes, which is why the hint config is no better.
 - **Menu hints help ElevenLabs**: dish misses 13 → 1.
+- **fw-small is far behind every API engine** on the same clips (WER 27.5%, 127 of 858 dish names missed) and takes ~5 s per clip on this CPU.
 - **Groq Whisper** mostly misspells English-origin dish words in Devanagari ("अमरिच्छरी फिश", "mix weight").
 
 ## How to run
@@ -170,7 +171,7 @@ scripts/asr.sh live --yes -k groq    # one provider; prints what the engine hear
 - **Use `127.0.0.1`, not `localhost`, for local DSNs and service URLs** on Windows: `localhost` tries `::1` first and costs ~2 s per new connection. `.env.example` now uses `127.0.0.1`; an older `.env` may still say `localhost` (edit it by hand: `ensure_env` never rewrites existing values).
 - **Confirmation key rotation**: add `k2:<secret>` to `CONFIRM_TOKEN_KEYS`, set `CONFIRM_TOKEN_ACTIVE_KID=k2`, restart core, and remove `k1` only after `CONFIRM_TOKEN_TTL_SECONDS` has passed. Secrets must be ≥ 32 bytes; core refuses to start otherwise.
 - **Re-seeding** keeps staff-set availability, updates prices, deletes options removed from the YAML and marks removed items unavailable. A cart line whose option was deleted makes that cart return 409 `OPTIONS_CHANGED` until the line is removed.
-- **Port 5678 on this machine** is held by another project's n8n container (`infra-n8n-1`); this checkout's `.env` uses `N8N_HOST_PORT=55678`. Postgres is on 55432 and Redis on 56379.
+- **Host ports stay below 49152** (Windows' dynamic range): WinNAT/Hyper-V reserves port blocks inside it at boot, and Docker then silently fails to publish a port in a reserved block (Postgres on 55432 vanished after a reboot on 2026-12-09). Postgres is on 45432, Redis on 46379; port 5678 is held by another project's n8n container (`infra-n8n-1`), so this machine's `.env` uses `N8N_HOST_PORT=45678`. If a published port vanishes, check `netsh int ipv4 show excludedportrange protocol=tcp` first. An older `.env` still on 55432/56379 needs its port lines edited by hand, then `docker compose -f infra/docker-compose.yml --env-file .env up -d --force-recreate postgres redis n8n`.
 - **CRLF from Python on Windows**: `Path.write_text()` writes CRLF; use `write_bytes` or `newline="\n"`. Edit shell scripts directly, never via escaped Python strings.
 - **FastAPI + `from __future__ import annotations`**: route modules (`main.py`, `api/routes.py`) must not use the future import.
 - **Postgres init scripts run once**; a broken init needs `down -v` (destroys local data).
@@ -230,4 +231,5 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - P08 fine-tune must exclude every id in `evals/asr/TEST_SPEAKERS.txt`; keep the ASR normaliser and dish matcher as the shared scorer.
 - Streaming STT (P06): the engine protocol here is batch-only, one clip at a time.
 - Pipeline A (P06): if Deepgram `multi` is used, send at least ~0.5 s of audio before speech onset (VAD pre-roll); it dropped opening words on synthetic clips that start ~20 ms in. Re-check on real recordings first.
+- ASR runner: write each clip's result to the raw JSONL as it finishes and resume from it, so a crash or shutdown does not lose a multi-hour local run (it writes everything only at the end today).
 - Synthetic set: if it is ever regenerated, pad each clip with ~0.5 s of leading silence, as a browser capture would have.
