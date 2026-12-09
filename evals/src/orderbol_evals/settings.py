@@ -11,9 +11,9 @@ from pathlib import Path
 from pydantic import SecretStr, field_validator
 
 from orderbol_evals.asr.paths import DEFAULT_DATA_DIR, REPO_ROOT
+from pycommon.settings import BaseServiceSettings
 
 DEFAULT_MODELS_DIR = REPO_ROOT / "data" / "models"
-from pycommon.settings import BaseServiceSettings
 
 
 class Settings(BaseServiceSettings):

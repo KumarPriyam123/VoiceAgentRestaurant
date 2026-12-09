@@ -10,15 +10,15 @@ from orderbol_evals.menu_search.metrics import OUTCOMES
 
 
 def _pct(value: float | None) -> str:
-    return "–" if value is None else f"{value * 100:.1f}%"
+    return "-" if value is None else f"{value * 100:.1f}%"
 
 
 def _num(value: float | None, digits: int = 3) -> str:
-    return "–" if value is None else f"{value:.{digits}f}"
+    return "-" if value is None else f"{value:.{digits}f}"
 
 
 def _ms(value: float | None) -> str:
-    return "–" if value is None else f"{value:.1f} ms"
+    return "-" if value is None else f"{value:.1f} ms"
 
 
 def markdown(summary: Mapping[str, Any]) -> str:
@@ -56,7 +56,7 @@ def markdown(summary: Mapping[str, Any]) -> str:
         for k in kinds:
             sub = c["by_kind"].get(k)
             if sub is None:
-                cells.append("–")
+                cells.append("-")
             elif sub["recall_at_5"] is None:
                 cells.append(f"n={sub['queries']}, filters only")
             else:
@@ -71,7 +71,9 @@ def markdown(summary: Mapping[str, Any]) -> str:
         "A wrong match is a confident answer naming another dish; ambiguous and no-match "
         "make the agent ask.",
         "",
-        "| Configuration | Top-1 | Usable | " + " | ".join(o.replace("_", " ") for o in OUTCOMES) + " |",
+        "| Configuration | Top-1 | Usable | "
+        + " | ".join(o.replace("_", " ") for o in OUTCOMES)
+        + " |",
         "|---|---:|---:|" + "---:|" * len(OUTCOMES),
     ]
     for c in summary["resolve"]:

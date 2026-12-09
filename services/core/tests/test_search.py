@@ -132,7 +132,7 @@ async def test_random_filters_hold_for_every_ranking_path(
     engine: AsyncEngine, rid: UUID, embedder: HashEmbedder
 ) -> None:
     """Many filter combinations x queries x modes; any broken filter fails."""
-    rng = random.Random(3)  # deterministic
+    rng = random.Random(3)  # noqa: S311  # deterministic test data, not security
     allergens = sorted(ALLERGENS)
     async with engine.connect() as conn:
         categories = [r.slug for r in await conn.execute(select(menu_categories.c.slug))]
@@ -151,7 +151,12 @@ async def test_random_filters_hold_for_every_ranking_path(
             for text in queries:
                 for mode in Mode:
                     result = await search(
-                        conn, rid, text or "kuch bhi", filters=f, limit=20, mode=mode,
+                        conn,
+                        rid,
+                        text or "kuch bhi",
+                        filters=f,
+                        limit=20,
+                        mode=mode,
                         embedder=embedder,
                     )
                     for hit in result.hits:
@@ -210,7 +215,9 @@ async def test_exact_name_is_never_outranked_by_vectors(
     async with engine.connect() as conn:
         kheer: Vector = list(
             (
-                await conn.execute(select(menu_items.c.embedding).where(menu_items.c.slug == "kheer"))
+                await conn.execute(
+                    select(menu_items.c.embedding).where(menu_items.c.slug == "kheer")
+                )
             ).scalar_one()
         )
         adversary = AdversarialEmbedder(kheer)
@@ -222,7 +229,9 @@ async def test_exact_name_is_never_outranked_by_vectors(
         ]:
             result = await search(conn, rid, text, mode=Mode.HYBRID, embedder=adversary)
             assert result.hits[0].item.slug == slug, text
-            assert any(r.kind in {"name", "alias"} and r.score == 1.0 for r in result.hits[0].reasons)
+            assert any(
+                r.kind in {"name", "alias"} and r.score == 1.0 for r in result.hits[0].reasons
+            )
 
 
 @pytest.mark.parametrize(
@@ -364,7 +373,9 @@ async def test_search_api_shape(api: Api) -> None:
     assert body["notices"] == [ALLERGEN_NOTICE]
     assert [h["slug"] for h in body["hits"]] == ["gulab-jamun"]
     hit = body["hits"][0]
-    assert {"item_id", "slug", "name_en", "name_hi", "price_paise", "available", "reasons"} <= set(hit)
+    assert {"item_id", "slug", "name_en", "name_hi", "price_paise", "available", "reasons"} <= set(
+        hit
+    )
     assert type(hit["price_paise"]) is int
 
 
@@ -384,7 +395,10 @@ async def test_search_api_rejects_bad_input(api: Api, body: dict[str, Any]) -> N
 
 
 async def test_search_and_resolve_need_a_known_caller(api: Api) -> None:
-    for path, body in (("/menu/search", {"query": "paneer"}), ("/menu/resolve", {"text": "paneer"})):
+    for path, body in (
+        ("/menu/search", {"query": "paneer"}),
+        ("/menu/resolve", {"text": "paneer"}),
+    ):
         assert (await api.client.post(path, json=body)).status_code == 401
         for caller in ("gateway", "mcp", "agent", "voice"):
             assert (await api.post(path, body, caller=caller)).status_code == 200

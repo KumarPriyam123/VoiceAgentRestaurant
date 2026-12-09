@@ -200,9 +200,7 @@ async def evaluate(
             await apply_seed(conn, build_rows(menu_seed))
             rid: UUID = (
                 await conn.execute(
-                    select(restaurants.c.id).where(
-                        restaurants.c.slug == menu_seed.restaurant.slug
-                    )
+                    select(restaurants.c.id).where(restaurants.c.slug == menu_seed.restaurant.slug)
                 )
             ).scalar_one()
             if queries.unavailable:
@@ -218,9 +216,7 @@ async def evaluate(
         for key, embedder in embedders.items():
             async with engine.begin() as conn:
                 refreshed = await refresh_embeddings(conn, rid, embedder)
-            texts = sorted(
-                {q.text for q in queries.queries} | {r.text for r in resolve_set.items}
-            )
+            texts = sorted({q.text for q in queries.queries} | {r.text for r in resolve_set.items})
             vectors: dict[str, Vector] = {}
             timings: list[float] = []
             for text in texts:
@@ -268,16 +264,19 @@ async def evaluate(
                     )
                 )
 
-        resolve_configs = [("lexical", None), *((f"hybrid:{k}", k) for k in embedders)]
-        for name, key in resolve_configs:
-            emb = cached[key] if key is not None else None
+        resolve_configs: list[tuple[str, str | None]] = [
+            ("lexical", None),
+            *((f"hybrid:{k}", k) for k in embedders),
+        ]
+        for res_name, res_key in resolve_configs:
+            emb = cached[res_key] if res_key is not None else None
             for r in resolve_set.items:
                 async with engine.connect() as conn:
                     res = await resolve(conn, rid, r.text, limit=RESOLVE_LIMIT, embedder=emb)
                 slugs = [c.item.slug for c in res.candidates]
                 outcome.resolve_rows.append(
                     ResolveRow(
-                        config=name,
+                        config=res_name,
                         item_id=r.id,
                         text=r.text,
                         expected=r.expected,
@@ -379,7 +378,9 @@ def raw_lines(outcome: Outcome) -> list[dict[str, Any]]:
     ]
 
 
-def dataset_info(files: Mapping[str, Path], queries: QuerySet, resolve_set: ResolveSet) -> dict[str, Any]:
+def dataset_info(
+    files: Mapping[str, Path], queries: QuerySet, resolve_set: ResolveSet
+) -> dict[str, Any]:
     from orderbol_evals.menu_search.dataset import sha256_file
 
     return {

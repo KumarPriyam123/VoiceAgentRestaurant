@@ -256,9 +256,9 @@ async def resolve(
     notes: list[str] = []
     query_vector: Vector | None = None
     if q:
-        query_vector, why = await _query_vector(embedder, fragment)
+        query_vector, off = await _query_vector(embedder, fragment)
         if query_vector is None:
-            notes.append(why)
+            notes.append(off)
     mode = Mode.HYBRID if query_vector is not None else Mode.LEXICAL
     best = best_terms(
         await store.trigram_candidates(conn, restaurant_id, q, anything, kinds=("name", "alias")),

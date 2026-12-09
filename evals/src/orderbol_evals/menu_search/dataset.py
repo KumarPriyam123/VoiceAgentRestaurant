@@ -173,16 +173,18 @@ def check_queries(qs: QuerySet, menu_seed: MenuSeed) -> list[str]:
     categories = {c.slug for c in menu_seed.categories}
     problems = [f"unavailable: unknown dish {s}" for s in qs.unavailable if s not in menu]
     for q in qs.queries:
+        unknown: list[str] = []
         specs = [s for s in (q.filters, q.constraints, q.relevant_where) if s is not None]
         for spec in specs:
             for c in spec.categories or []:
                 if c not in categories:
-                    problems.append(f"{q.id}: unknown category {c}")
+                    unknown.append(f"{q.id}: unknown category {c}")
         for slug in [*(q.relevant or []), *q.absent]:
             if slug not in menu:
-                problems.append(f"{q.id}: unknown dish {slug}")
-        if problems:
-            continue
+                unknown.append(f"{q.id}: unknown dish {slug}")
+        problems += unknown
+        if unknown:
+            continue  # the checks below need every slug to exist
         hard = q.hard_filters()
         relevant = relevant_set(q, menu)
         for slug in relevant:

@@ -102,8 +102,14 @@ def check_all(menu: MenuSeed) -> list[str]:
     problems: list[str] = []
     for dataset in ("test", "dev"):
         files = dataset_files(dataset)
-        problems += [f"{files['queries'].name}: {p}" for p in check_queries(load_queries(files["queries"]), menu)]
-        problems += [f"{files['resolve'].name}: {p}" for p in check_resolve(load_resolve(files["resolve"]), menu)]
+        problems += [
+            f"{files['queries'].name}: {p}"
+            for p in check_queries(load_queries(files["queries"]), menu)
+        ]
+        problems += [
+            f"{files['resolve'].name}: {p}"
+            for p in check_resolve(load_resolve(files["resolve"]), menu)
+        ]
     test_q = load_queries(dataset_files("test")["queries"])
     dev_q = load_queries(dataset_files("dev")["queries"])
     overlap = {q.text for q in test_q.queries} & {q.text for q in dev_q.queries}
@@ -172,7 +178,9 @@ def build_embedders(
     for key in dict.fromkeys(keys):
         if key == "e5":
             if not e5_is_downloaded(models_root):
-                _err(f"{E5_REPO}@{E5_REVISION[:12]} is not downloaded: run scripts/search.sh models")
+                _err(
+                    f"{E5_REPO}@{E5_REVISION[:12]} is not downloaded: run scripts/search.sh models"
+                )
                 return None
             embedders["e5"] = E5OnnxEmbedder(models_root)
         elif key == "openai":
@@ -237,7 +245,9 @@ def cmd_run(args: argparse.Namespace, settings: Settings, ask: Ask) -> int:
     )
     (out_dir / f"{stamp}.md").write_bytes(md.encode())
     (raw_dir / f"{stamp}.jsonl").write_bytes(
-        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in runner.raw_lines(outcome)).encode()
+        "".join(
+            json.dumps(r, ensure_ascii=False) + "\n" for r in runner.raw_lines(outcome)
+        ).encode()
     )
     _out(md)
     _out(f"wrote {out_dir / stamp}.json, .md and {raw_dir / stamp}.jsonl")

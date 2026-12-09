@@ -46,7 +46,12 @@ class Fragment:
 def _hyp_span(alignment: Sequence[Any], start: int, end: int) -> list[int]:
     picked: list[int] = []
     for chunk in alignment:
-        rs, re_, hs, he = chunk.ref_start_idx, chunk.ref_end_idx, chunk.hyp_start_idx, chunk.hyp_end_idx
+        rs, re_, hs, he = (
+            chunk.ref_start_idx,
+            chunk.ref_end_idx,
+            chunk.hyp_start_idx,
+            chunk.hyp_end_idx,
+        )
         if chunk.type == "insert":
             if start < rs < end:
                 picked.extend(range(hs, he))

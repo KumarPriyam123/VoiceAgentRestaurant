@@ -21,7 +21,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from orderbol_core.db import create_engine
 from orderbol_core.schema import restaurants
-from orderbol_core.search.embedder import E5_REPO, E5_REVISION, download_e5, e5_dir, e5_is_downloaded
+from orderbol_core.search.embedder import (
+    E5_REPO,
+    E5_REVISION,
+    download_e5,
+    e5_dir,
+    e5_is_downloaded,
+)
 
 # Size of the two files at the pinned revision (Hugging Face API, 2026-12-09).
 E5_DOWNLOAD_MB = 487
