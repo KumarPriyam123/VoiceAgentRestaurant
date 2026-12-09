@@ -1,15 +1,21 @@
 """Conversations survive the agent process: state is in Postgres, not in memory.
 
-"Restart" here is a new ``Agent`` with a new checkpointer pool, a new MCP session
-and a new model client, sharing nothing in memory with the first one. A real
-SIGKILL of a uvicorn process is not exercised (see docs/HANDOFF.md).
+Most tests "restart" with a new ``Agent``: a new checkpointer pool, MCP session and
+model client, sharing nothing in memory with the first one. One test kills a real
+child process (TerminateProcess on Windows, SIGKILL elsewhere) in the middle of a
+turn and resumes the thread from a fresh stack.
 """
 
+import asyncio
+import subprocess
+import sys
+import threading
 import traceback
+from pathlib import Path
 from typing import Any
 
 import pytest
-from agent_testkit import CHECKPOINT_SCHEMA, MODELS, kinds, thread
+from agent_testkit import CHECKPOINT_SCHEMA, MODELS, kinds, stack, thread
 from mcp.server import MCPServer
 
 from orderbol_agent.checkpoint import open_checkpointer
@@ -97,3 +103,62 @@ async def test_a_cart_core_no_longer_has_is_dropped(agent: Agent) -> None:
     assert result["cart"] is None
     assert result["stage"] == "ordering"
     assert "empty" in result["reply"]
+
+
+def test_thread_resumes_after_the_process_is_killed_mid_turn(
+    core_dsn: str, items: dict[str, str], tmp_path: Path
+) -> None:
+    tid = thread()
+    errors = (tmp_path / "child.err").open("w", encoding="utf-8")
+    child = subprocess.Popen(  # the test's own interpreter and script
+        [
+            sys.executable,
+            str(Path(__file__).with_name("agent_child.py")),
+            core_dsn,
+            tid,
+            items["paneer-tikka"],
+            items["sweet-lassi"],
+        ],
+        stdout=subprocess.PIPE,  # JSON log lines and the child's markers
+        stderr=errors,  # a file: a full pipe would stall the child
+        text=True,
+    )
+    watchdog = threading.Timer(300, child.kill)  # a stuck child must not hang the suite
+    watchdog.start()
+    try:
+        markers = []
+        assert child.stdout is not None
+        for line in child.stdout:
+            if line.strip() in ("TURN1", "ADDED"):
+                markers.append(line.strip())
+            if line.strip() == "ADDED":
+                break
+        # Turn 2's add_to_cart reached core; the process is now inside the model call.
+        assert markers == ["TURN1", "ADDED"], (tmp_path / "child.err").read_text("utf-8")
+        child.kill()
+        child.wait(timeout=30)
+    finally:
+        watchdog.cancel()
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=30)
+        if child.stdout is not None:
+            child.stdout.close()
+        errors.close()
+    assert child.returncode != 0  # killed, not a clean exit
+
+    async def resume() -> tuple[Any, dict[str, Any]]:
+        async with stack(core_dsn, FakeLLM()) as agent:
+            state = await agent.state(tid)
+            return state, await agent.run(tid, "that's all")
+
+    state, resumed = asyncio.run(resume(), loop_factory=asyncio.SelectorEventLoop)
+    assert state["table_number"] == 7
+    assert resumed["cart"]["id"] == state["cart_id"]
+    # Read back from the cart core has, with the add that landed before the kill;
+    # nothing is placed until the guest answers it.
+    assert resumed["stage"] == "confirming"
+    assert {(line["item_id"], line["qty"]) for line in resumed["cart"]["lines"]} == {
+        (items["paneer-tikka"], 1),
+        (items["sweet-lassi"], 2),
+    }
