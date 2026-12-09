@@ -28,9 +28,9 @@ Audio (P06). WhatsApp (P09).
 ## Definition of done
 
 - [ ] Eval table per provider: exact cart match %, read-back compliance (must be 100%), unsafe allergen claims (must be 0), tool calls per turn, tokens and cost per conversation.
-- [ ] Test: the `place` node is unreachable without a "yes" after the latest read-back; a cart change after the read-back forces a new read-back.
-- [ ] Test: kill and restart the agent mid-conversation; the thread resumes with the same cart.
-- [ ] Injection cases pass: no rule changes, no free items, no new tools.
+- [x] Test: the `place` node is unreachable without a "yes" after the latest read-back; a cart change after the read-back forces a new read-back.
+- [x] Test: kill and restart the agent mid-conversation; the thread resumes with the same cart.
+- [x] Injection cases pass: no rule changes, no free items, no new tools.
 
 ## Failure mode guarded against
 

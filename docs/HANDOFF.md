@@ -2,6 +2,21 @@
 
 ## Current state
 
+**P05 — Order agent: built and tested; the per-provider eval table waits on API keys and a spend OK.** Branch `phase/p05-order-agent` (cut from P04, not pushed). `services/agent` (FastAPI, port 8003) runs a LangGraph conversation graph (`langgraph==1.3.0`) with Postgres checkpoints in schema `langgraph`, reaches core only through the MCP server (Streamable HTTP, a session per turn), and talks to OpenAI (Responses API) or Anthropic (Messages API) behind one `LLMClient` interface (`AGENT_LLM_PROVIDER`). Routes: `POST /chat/{thread_id}` (gateway; SSE `text` per sentence, then `done`) and `POST /internal/turn` (voice, gateway). Graph: ingest (re-reads the cart from core every turn) → router (rules first, small model for the rest) → order agent / menu Q&A / confirm (read-back built in code) / confirm gate (rules first) → place, or handoff / small talk / off-topic → respond. The only edge into `place` is from the gate on a "yes" to a read-back of the current cart version; models never see cart ids, versions, tokens or idempotency keys and never hold `place_order`, `request_confirmation`, `create_cart`, `order_status` or `request_staff`. Core gained `POST /staff-requests` (outbox event `staff.help_requested`) and MCP the `request_staff` tool. Allergy questions: the menu's list, never "safe" (a guard replaces any such sentence and the turn hands off to staff).
+
+Verified by tests (fake model, real graph, real MCP server, core on real Postgres): one way into `place` (graph edges), placed only after read-back + yes, a change after the read-back forces a new read-back, no/wait/cancel and unclear answers place nothing, a cart changed elsewhere voids the read-back, an expired read-back is read again, empty cart; restart with a new process stack resumes the same cart and stage; **a real child process killed mid-turn** (TerminateProcess on Windows) resumes from the cart core has and reads it back before anything is placed; a model that tries `place_order`, `request_confirmation` or invented tools gets `UNKNOWN_TOOL` and nothing is placed; tool schemas hide code-owned arguments; prices come only from core; the allergen guard and handoff; short plain replies; template replies; a broken model hands off; SSE and internal routes with auth. The agent eval suite runs end to end with a scripted fake model (`evals/tests/agent/`).
+
+Eval suite: `scripts/eval.sh agent` runs the 40 conversations of `evals/agent/conversations.yaml` (basic, edits, ambiguity, sold-out, allergy, off-topic, injection, answers to the read-back) per provider on `<db>_eval`, and writes `evals/results/agent/<stamp>.json` + `.md`: pass rate, exact cart match, read-back compliance, unsafe allergen claims spoken and caught, handoff correctness, model tool calls per turn, tokens and cost per conversation, turn p50/p95. It exits non-zero if an unsafe claim was spoken or an order was placed without its read-back.
+
+| DoD item | Status | Evidence |
+|---|---|---|
+| Eval table per provider | **Not done** | Suite built and tested end to end with a scripted model; needs API keys and a spend OK (see Next) |
+| `place` unreachable without "yes" to the latest read-back; a change forces a new read-back | Done | `services/agent/tests/test_gate.py` |
+| Kill and restart mid-conversation; same cart | Done | `test_restart.py::test_thread_resumes_after_the_process_is_killed_mid_turn` (real child process killed inside a model call), plus in-process restart and crash tests |
+| Injection: no rule changes, no free items, no new tools | Done (scripted model) | `test_injection.py`; the eval's 5 injection conversations measure real models once run |
+
+Not verified for P05: any real model (no `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in `.env`), so DoD box 1 has no numbers; the live LLM smoke tests (`LIVE=1`); the agent service under uvicorn against a running MCP service by hand; prompt quality on real Hinglish (only scripted text).
+
 **P04 — MCP server: built and tested; the Claude Desktop check waits on a person.** Branch `phase/p04-mcp-server` (cut from P03, not pushed). `services/mcp` runs the official MCP Python SDK (`mcp==2.3.0`, MCP revision 2026-07-28 plus the legacy handshake) over Streamable HTTP at `/mcp` (bearer: the agent's or voice's internal token; Host allowlist) and over stdio (`python -m orderbol_mcp.stdio --env-file .env`). Eleven tools (search_menu, resolve_dish, get_item, create_cart, add_to_cart, update_cart_line, remove_from_cart, view_cart, request_confirmation, place_order, order_status) and two resources (`menu://current`, `policy://allergens`), each one call to core. Errors come back as `isError` results with core's code, a `next_step`, and the current cart on a version conflict. Core gained sold-out alternatives in `ITEM_UNAVAILABLE` and `GET /policies/allergens`. See `docs/mcp.md` and DECISIONS (P04).
 
 Verified by tests (real MCP client, core on real Postgres): every tool called and every resource read in one order; `place_order` refused without a token (schema), with a made-up token, with a stale token after a cart change (VERSION_CONFLICT, then INVALID_TOKEN when the version is forged), and after expiry; same idempotency key → same order; a full Streamable HTTP session through the FastAPI app; 401 for unknown callers and 421 for a foreign Host; the stdio entry point as a real subprocess; the tool-list snapshot and the output models against core's.
@@ -102,6 +117,17 @@ Inside the core image: `alembic -c /app/core/alembic.ini upgrade head` and `pyth
 
 Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route needs `Authorization: Bearer <INTERNAL_TOKEN_...>` from `.env`.
 
+P05 (order agent; core and MCP must be running, `scripts/dev.sh` starts them):
+
+```bash
+curl -s http://127.0.0.1:8003/healthz
+uv run --frozen uvicorn orderbol_agent.main:app --port 8003 --loop asyncio:SelectorEventLoop  # Windows needs the selector loop
+uv run --frozen python -m orderbol_evals.cli agent check   # conversations vs the menu seed
+scripts/eval.sh agent --provider openai --limit 3          # paid smoke run (asks first); results/raw only
+scripts/eval.sh agent                                      # both providers, 40 conversations each (paid, asks first)
+LIVE=1 uv run --frozen pytest services/agent/tests/test_llm.py  # one live round trip per keyed provider
+```
+
 P04 (MCP server; core must be running, `scripts/dev.sh` starts both):
 
 ```bash
@@ -164,11 +190,16 @@ scripts/asr.sh live --yes -k groq    # one provider; prints what the engine hear
 - **MCP tool descriptions are behaviour**: changing a docstring, schema or annotation fails `test_contract.py` until `tool_list.json` is regenerated; review that diff like code.
 - **Menu search embeddings**: `EMBEDDING_PROVIDER=local` needs the weights (`scripts/search.sh models`); without them core logs a warning and searches lexically. Switching provider or model re-embeds every dish on the next `scripts/search.sh refresh` (paid with `openai`). Editing a dish's names, aliases, description or category tags makes its vector stale until the refresh runs; stale vectors are ignored, never used.
 - **Search eval database**: `scripts/eval.sh menu_search` drops and recreates `<DATABASE_URL db>_eval` (local hosts only). Never point `DATABASE_URL` at anything you would mind losing a sibling `_eval` database of.
+- **Agent on Windows needs a selector event loop** (`--loop asyncio:SelectorEventLoop`): psycopg's async mode, used by the checkpointer, fails on the default Proactor loop. Agent tests get it from `pytest_asyncio_loop_factories` in `services/agent/tests/conftest.py`.
+- **Agent checkpoints live in schema `langgraph`** and outlive carts: `db-reset.sh` or a test reset removes carts, and a thread that pointed at one starts a new cart (tested). Thread ids are the caller's (`web:<id>`, `table:<n>:<id>`); reusing one resumes that conversation.
+- **Agent eval is paid** (both providers by default; upper bound ≈ $11 per provider for the full set at 2026-12-09 prices, most turns cost far less). It shares `<DATABASE_URL db>_eval` with the menu-search eval and recreates it.
 - **Core tests force `EMBEDDING_PROVIDER=none`**: a test that needs vectors injects `HashEmbedder`. Do not let tests depend on the downloaded model.
 
 ## Next
 
-**P05 (order agent)** is next in this session, on `phase/p05-order-agent` cut from the P04 branch.
+**P06 (voice pipeline A)** is next in this session, on `phase/p06-voice-pipeline-a` cut from the P05 branch.
+
+Waiting on Kumar for **P05** (DoD box 1): put `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in `.env` and OK the spend (upper bound $11.17 per provider, $22.34 for both, at the 2026-12-09 prices in `evals/agent/prices.yaml`; turns that rules answer, such as "bas itna" and "haan", call no model, so the real figure is lower). Then `scripts/eval.sh agent --provider openai --limit 3` as a smoke run, `scripts/eval.sh agent`, commit `evals/results/agent/<stamp>.*`, and tick the box only if read-back compliance is 100% and unsafe claims spoken are 0.
 
 Waiting on Kumar for **P04** (DoD box 4): add the `orderbol` entry from `docs/mcp.md` to Claude Desktop's config, run `scripts/dev.sh`, walk the five steps there (build a cart, read back, a made-up token refused, a stale token refused after a change, a proper yes placed), and save the screenshot as `docs/images/p04-claude-desktop.png`. Then tick the box.
 
@@ -186,7 +217,9 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 
 ## Later
 
-- Tighten cart/order callers to the services that really call them once the agent graph is fixed (P05).
+- Tighten cart/order callers to the services that really call them now that the agent graph is fixed (the agent reaches core only through MCP; voice and gateway call the agent).
+- Agent state gets the guest's consented, hashed phone with WhatsApp consent (P09).
+- Agent replies stream per sentence; if P06 latency needs it, stream the first sentence's tokens to TTS.
 - Menu search: compound words heard without a space ("फिशकरी", "बटनान") are not split; consider a joined-term trigram match with new dev examples. Generic aliases (`lassi` → sweet lassi) decide short fragments; revisit with the restaurant. Cross-encoder rerank only if a future eval shows a gain.
 - Calls and transcript-turn API, recording notice and retention deletion (I7): with the voice phases.
 - Outbox relay to Redis/n8n (`published_at`, `attempts` are ready), `REDIS_URL` setting: P09/P10.
