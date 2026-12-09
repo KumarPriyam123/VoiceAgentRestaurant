@@ -150,6 +150,11 @@ async def test_every_tool_and_resource_in_one_order(server: MCPServer) -> None:
         status = await calls.ok("order_status", {"order_id": order["id"]})
         assert (status["number"], status["status"]) == (order["number"], "placed")
 
+        staff = await calls.ok(
+            "request_staff", {"reason": "guest_asked", "channel": "dine_in", "table_number": 5}
+        )
+        assert staff["status"] == "open"
+
         listed = {t.name for t in (await client.list_tools()).tools}
         assert calls.called == listed
 

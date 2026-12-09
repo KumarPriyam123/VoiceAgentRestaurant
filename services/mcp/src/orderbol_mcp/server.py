@@ -397,6 +397,28 @@ def build_server(core: CoreClient) -> MCPServer:
         """
         return await run(models.Order, lambda: core.order(order_id))
 
+    @tool("Ask for a staff member", ADDITIVE)
+    async def request_staff(
+        reason: Annotated[
+            Literal["allergy", "guest_asked", "complaint", "large_order", "agent_stuck", "other"],
+            Field(description="Why a person is needed"),
+        ],
+        channel: Literal["dine_in", "takeaway"],
+        table_number: Annotated[int | None, Field(ge=1, le=999)] = None,
+        cart_id: UUID | None = None,
+    ) -> Annotated[CallToolResult, models.StaffRequest]:
+        """Ask a staff member to come and help this guest.
+
+        Use when the guest asks for a person, mentions a severe allergy, complains, or
+        when you cannot help. Then tell the guest someone will be with them shortly.
+        """
+        body: dict[str, Any] = {"reason": reason, "channel": channel}
+        if table_number is not None:
+            body["table_number"] = table_number
+        if cart_id is not None:
+            body["cart_id"] = str(cart_id)
+        return await run(models.StaffRequest, lambda: core.request_staff(body))
+
     # ---------- resources ----------
 
     @resource(MENU_URI, "menu", "Current menu", "application/json")

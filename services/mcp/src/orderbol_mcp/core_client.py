@@ -132,3 +132,8 @@ class CoreClient:
 
     async def order(self, order_id: UUID) -> Json:
         return await self._request("GET", f"/orders/{order_id}")
+
+    # ---------- staff ----------
+
+    async def request_staff(self, body: Json) -> Json:
+        return await self._request("POST", "/staff-requests", json=body)

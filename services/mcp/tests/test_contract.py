@@ -38,6 +38,7 @@ EXPECTED_TOOLS = [
     "request_confirmation",
     "place_order",
     "order_status",
+    "request_staff",
 ]
 
 
@@ -119,6 +120,7 @@ PAIRS: list[tuple[type[BaseModel], type[BaseModel]]] = [
     (models.Readback, core_models.ReadbackOut),
     (models.OrderLine, core_models.OrderLineOut),
     (models.Order, core_models.OrderOut),
+    (models.StaffRequest, core_models.StaffRequestOut),
 ]
 
 

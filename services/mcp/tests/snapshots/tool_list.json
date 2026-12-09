@@ -2744,6 +2744,94 @@
         "type": "object"
       },
       "title": "Order status"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Ask a staff member to come and help this guest.\n\nUse when the guest asks for a person, mentions a severe allergy, complains, or\nwhen you cannot help. Then tell the guest someone will be with them shortly.",
+      "inputSchema": {
+        "properties": {
+          "cart_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cart Id"
+          },
+          "channel": {
+            "enum": [
+              "dine_in",
+              "takeaway"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why a person is needed",
+            "enum": [
+              "allergy",
+              "guest_asked",
+              "complaint",
+              "large_order",
+              "agent_stuck",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "table_number": {
+            "anyOf": [
+              {
+                "maximum": 999,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Table Number"
+          }
+        },
+        "required": [
+          "reason",
+          "channel"
+        ],
+        "title": "request_staffArguments",
+        "type": "object"
+      },
+      "name": "request_staff",
+      "outputSchema": {
+        "properties": {
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "open",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status"
+        ],
+        "title": "StaffRequest",
+        "type": "object"
+      },
+      "title": "Ask for a staff member"
     }
   ]
 }

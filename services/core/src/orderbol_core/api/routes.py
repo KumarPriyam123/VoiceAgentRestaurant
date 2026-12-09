@@ -8,6 +8,7 @@ No ``from __future__ import annotations``: FastAPI reads these annotations at
 runtime.
 """
 
+import uuid
 from dataclasses import dataclass
 from typing import Annotated, Any
 from uuid import UUID
@@ -36,6 +37,8 @@ from orderbol_core.api.models import (
     SearchIn,
     SearchOut,
     SetNoteIn,
+    StaffRequestIn,
+    StaffRequestOut,
     TransitionIn,
     UpdateLineIn,
 )
@@ -45,6 +48,7 @@ from orderbol_core.errors import EngineError
 from orderbol_core.search import service as search
 from orderbol_core.search.embedder import Embedder
 from orderbol_core.store import carts, menu, orders
+from orderbol_core.store.outbox import emit
 from pycommon.auth import InternalAuth
 
 # Callers per route group. Guest-facing flows reach core through MCP tools, the
@@ -297,8 +301,44 @@ def order_router(deps: CoreDeps) -> APIRouter:
     return router
 
 
+def staff_request_router(deps: CoreDeps) -> APIRouter:
+    router = APIRouter(
+        tags=["staff"],
+        responses=ERRORS,
+        dependencies=[Depends(deps.auth.require(*GUEST_FLOW))],
+    )
+
+    @router.post("/staff-requests", status_code=status.HTTP_201_CREATED)
+    async def request_staff(body: StaffRequestIn) -> StaffRequestOut:
+        """Ask a person to help this guest (allergy, complaint, the agent is stuck).
+
+        Recorded as a ``staff.help_requested`` outbox event; the staff console reads it.
+        """
+        request_id = uuid.uuid4()
+        async with deps.engine.begin() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            await emit(
+                conn,
+                aggregate_type="staff_request",
+                aggregate_id=request_id,
+                event_type="staff.help_requested",
+                payload={
+                    "restaurant": restaurant.slug,
+                    "reason": body.reason,
+                    "channel": body.channel,
+                    "table_number": body.table_number,
+                    "cart_id": body.cart_id,
+                    "conversation_ref": body.conversation_ref,
+                },
+            )
+        return StaffRequestOut(request_id=request_id, status="open")
+
+    return router
+
+
 def install_routes(app: FastAPI, deps: CoreDeps) -> None:
     install_error_handlers(app)
     app.include_router(menu_router(deps))
     app.include_router(cart_router(deps))
     app.include_router(order_router(deps))
+    app.include_router(staff_request_router(deps))

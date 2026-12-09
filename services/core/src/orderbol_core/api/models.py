@@ -572,3 +572,25 @@ class PolicyOut(BaseModel):
     key: Literal["allergens"]
     version: str = Field(description="Hash of the text; changes whenever the text does")
     text: str = Field(description="Markdown")
+
+
+# ---------- staff requests ----------
+
+HandoffReason = Literal[
+    "allergy", "guest_asked", "complaint", "large_order", "agent_stuck", "other"
+]
+
+
+class StaffRequestIn(_In):
+    reason: HandoffReason
+    channel: Literal["dine_in", "takeaway"]
+    table_number: Annotated[int, Field(ge=1, le=999)] | None = None
+    cart_id: UUID | None = None
+    conversation_ref: Annotated[str, Field(pattern=r"^[A-Za-z0-9._:-]{1,128}$")] | None = Field(
+        None, description="Opaque id of the chat or call, for staff to find the transcript"
+    )
+
+
+class StaffRequestOut(BaseModel):
+    request_id: UUID
+    status: Literal["open"]

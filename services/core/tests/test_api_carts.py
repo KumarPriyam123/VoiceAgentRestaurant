@@ -251,3 +251,25 @@ async def test_empty_note_clears_and_140_chars_fit(api: Api) -> None:
     assert full["note"] == "न" * 140
     cleared = (await api.put(f"/carts/{cart['id']}/note", {"note": ""})).json()
     assert cleared["note"] is None
+
+
+async def test_staff_request_is_recorded_as_an_outbox_event(api: Api, db: str) -> None:
+    cart = await api.new_cart("dine_in", table=5)
+    body = {
+        "reason": "allergy",
+        "channel": "dine_in",
+        "table_number": 5,
+        "cart_id": cart["id"],
+        "conversation_ref": "chat:abc-123",
+    }
+    resp = await api.post("/staff-requests", body, caller="agent")
+    assert resp.status_code == 201, resp.text
+    request_id = resp.json()["request_id"]
+    events = [e for e in await fetch_outbox(db) if e["event_type"] == "staff.help_requested"]
+    assert [str(e["aggregate_id"]) for e in events] == [request_id]
+    assert events[0]["payload"]["reason"] == "allergy"
+    assert events[0]["payload"]["table_number"] == 5
+    bad = await api.post("/staff-requests", {**body, "reason": "free food"}, caller="agent")
+    assert bad.status_code == 422
+    staff_only = await api.post("/staff-requests", body, caller="gateway")
+    assert staff_only.status_code == 403

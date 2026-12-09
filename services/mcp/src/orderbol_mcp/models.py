@@ -189,3 +189,8 @@ class Order(BaseModel):
     totals: Totals
     version: int
     created_at: datetime
+
+
+class StaffRequest(BaseModel):
+    request_id: str
+    status: Literal["open"]
