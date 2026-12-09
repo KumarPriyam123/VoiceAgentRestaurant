@@ -1,0 +1,110 @@
+"""Runs one guest turn through the compiled graph and yields its events.
+
+Events (dicts with a ``type``): ``text`` (a finished, guarded sentence),
+``tool``, ``llm`` (token usage), ``readback``, ``placed``, ``handoff``, and last
+``done`` with the turn's reply, stage, cart and order.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import weakref
+from collections.abc import AsyncIterator
+from typing import Any, Literal, cast
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph.state import CompiledStateGraph
+
+from orderbol_agent.graph import ChatState, TurnContext, build_graph
+from orderbol_agent.llm import LLMClient, Models
+from orderbol_agent.tools import McpConnector
+
+Channel = Literal["dine_in", "takeaway"]
+
+
+def cart_view(cart: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not cart:
+        return None
+    return {
+        "id": cart["id"],
+        "version": cart["version"],
+        "lines": [
+            {
+                "item_id": line["item_id"],
+                "name_en": line["name_en"],
+                "qty": line["qty"],
+                "options": [o["slug"] for o in line.get("options", [])],
+                "line_total_paise": line["line_total_paise"],
+            }
+            for line in cart.get("lines", [])
+        ],
+        "total_paise": cart["totals"]["total_paise"],
+    }
+
+
+class Agent:
+    def __init__(
+        self,
+        *,
+        checkpointer: BaseCheckpointSaver[Any],
+        llm: LLMClient,
+        models: Models,
+        mcp: McpConnector,
+        history_messages: int = 16,
+    ) -> None:
+        self.graph: CompiledStateGraph[Any, Any, Any, Any] = build_graph().compile(
+            checkpointer=checkpointer
+        )
+        self.llm = llm
+        self.models = models
+        self.mcp = mcp
+        self.history_messages = history_messages
+        self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
+
+    def _lock(self, thread_id: str) -> asyncio.Lock:
+        lock = self._locks.get(thread_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._locks[thread_id] = lock
+        return lock
+
+    async def state(self, thread_id: str) -> ChatState:
+        snapshot = await self.graph.aget_state({"configurable": {"thread_id": thread_id}})
+        return cast(ChatState, snapshot.values)
+
+    async def turn(
+        self,
+        thread_id: str,
+        text: str,
+        *,
+        channel: Channel = "takeaway",
+        table_number: int | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """One guest turn. Turns of one thread run one at a time (in this process)."""
+        lock = self._lock(thread_id)
+        async with lock, self.mcp.session() as tools:
+            config: Any = {"configurable": {"thread_id": thread_id}}
+            context = TurnContext(thread_id, tools, self.llm, self.models, self.history_messages)
+            payload = {
+                "pending": text,
+                "turn": {"channel": channel, "table_number": table_number},
+            }
+            async for part in self.graph.astream(
+                payload, config, context=context, stream_mode="custom", version="v2"
+            ):
+                yield cast(dict[str, Any], part["data"])
+            state = await self.state(thread_id)
+        yield {
+            "type": "done",
+            "reply": " ".join(state.get("reply") or []),
+            "language": state.get("language"),
+            "stage": state.get("stage") or "ordering",
+            "cart": cart_view(state.get("cart")),
+            "order": state.get("order"),
+        }
+
+    async def run(self, thread_id: str, text: str, **kwargs: Any) -> dict[str, Any]:
+        """A whole turn: the ``done`` event plus every other event in ``events``."""
+        events = [e async for e in self.turn(thread_id, text, **kwargs)]
+        done = events[-1]
+        return {**done, "events": events[:-1]}
