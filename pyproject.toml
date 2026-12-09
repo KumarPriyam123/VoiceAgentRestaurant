@@ -14,6 +14,7 @@ dev = [
   "mypy==2.4.1",
   "hypothesis==6.170.29",
   "types-pyyaml==6.0.12.20261206",
+  "websockets==17.4",
 ]
 
 [tool.uv]
@@ -44,7 +45,7 @@ addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importli
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # Uniquely named helper modules used by tests (never a second "conftest").
-pythonpath = ["services/core/tests", "services/agent/tests", "evals/tests/asr"]
+pythonpath = ["services/core/tests", "services/agent/tests", "services/voice/tests", "evals/tests/asr"]
 testpaths = [
   "tests",
   "packages/pycommon/tests",

@@ -1,0 +1,166 @@
+"""In-memory engines and service clients for tests, the load test and local UI work
+without API keys. Each behaves like its real counterpart at the interface."""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from collections import deque
+from collections.abc import AsyncIterator, Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from orderbol_voice.audio import tone
+from orderbol_voice.clients import ServiceError
+from orderbol_voice.engines import EngineError
+
+
+class FakeStt:
+    name = "fake-stt"
+
+    def __init__(self, transcripts: Iterable[str] = (), *, delay_s: float = 0.0) -> None:
+        self.transcripts = deque(transcripts)
+        self.delay_s = delay_s
+        self.audio_ms: list[float] = []
+
+    async def transcribe(self, pcm: bytes) -> str:
+        self.audio_ms.append(len(pcm) / 32)
+        if self.delay_s:
+            await asyncio.sleep(self.delay_s)
+        return self.transcripts.popleft() if self.transcripts else ""
+
+    async def aclose(self) -> None:
+        pass
+
+
+class FakeTts:
+    """A tone whose length grows with the sentence's word count."""
+
+    name = "fake-tts"
+
+    def __init__(
+        self, *, ms_per_word: float = 120.0, delay_s: float = 0.0, fail_on: str | None = None
+    ) -> None:
+        self.ms_per_word = ms_per_word
+        self.delay_s = delay_s
+        self.fail_on = fail_on
+        self.texts: list[str] = []
+
+    async def synthesize(self, text: str) -> bytes:
+        self.texts.append(text)
+        if self.delay_s:
+            await asyncio.sleep(self.delay_s)
+        if self.fail_on is not None and self.fail_on in text:
+            raise EngineError("fake tts: scripted failure")
+        return tone(max(1, len(text.split())) * self.ms_per_word, freq=330.0)
+
+    async def aclose(self) -> None:
+        pass
+
+
+def reply(*sentences: str, **extra: Any) -> list[dict[str, Any]]:
+    """One scripted agent turn: the sentences, then any extra events by type."""
+    events: list[dict[str, Any]] = [{"type": "text", "text": s} for s in sentences]
+    for kind, data in extra.items():
+        events.append({"type": kind, **data})
+    return events
+
+
+class FakeAgent:
+    def __init__(self, turns: Iterable[list[dict[str, Any]]] = (), *, delay_s: float = 0.0) -> None:
+        self.turns = deque(turns)
+        self.delay_s = delay_s
+        self.received: list[tuple[str, str]] = []
+        self.heard_calls: list[tuple[str, str]] = []
+
+    async def stream_turn(
+        self, thread_id: str, text: str, *, channel: str, table_number: int | None
+    ) -> AsyncIterator[dict[str, Any]]:
+        self.received.append((thread_id, text))
+        events = self.turns.popleft() if self.turns else reply("Ji, bataiye.")
+        sentences = []
+        for event in events:
+            if self.delay_s:
+                await asyncio.sleep(self.delay_s)
+            if event["type"] == "text":
+                sentences.append(event["text"])
+            yield event
+        yield {
+            "type": "done",
+            "reply": " ".join(sentences),
+            "language": "hinglish",
+            "stage": "ordering",
+            "cart": None,
+            "order": None,
+        }
+
+    async def heard(self, thread_id: str, text: str) -> dict[str, Any]:
+        self.heard_calls.append((thread_id, text))
+        return {"truncated": True, "readback_voided": False}
+
+    async def aclose(self) -> None:
+        pass
+
+
+@dataclass
+class FakeCall:
+    pipeline: str
+    channel: str
+    table_number: int | None
+    consent: bool = False
+    turns: list[tuple[str, str]] = field(default_factory=list)
+    marks: list[dict[str, Any]] = field(default_factory=list)
+    ended: dict[str, Any] | None = None
+
+
+class FakeCalls:
+    """Core's calls API in memory, with core's consent rule (I7)."""
+
+    def __init__(self, dishes: Iterable[str] = ("Butter Naan", "Masala Chai")) -> None:
+        self.calls: dict[str, FakeCall] = {}
+        self.dishes = list(dishes)
+
+    def _open(self, call_id: str, *, needs_consent: bool) -> FakeCall:
+        call = self.calls[call_id]
+        if call.ended is not None:
+            raise ServiceError("call: HTTP 409 CALL_ENDED")
+        if needs_consent and not call.consent:
+            raise ServiceError("call: HTTP 409 CONSENT_REQUIRED")
+        return call
+
+    async def create(self, *, pipeline: str, channel: str, table_number: int | None) -> str:
+        call_id = str(uuid.uuid4())
+        self.calls[call_id] = FakeCall(pipeline, channel, table_number)
+        return call_id
+
+    async def consent(self, call_id: str) -> None:
+        self._open(call_id, needs_consent=False).consent = True
+
+    async def turn(self, call_id: str, role: str, text: str) -> None:
+        self._open(call_id, needs_consent=True).turns.append((role, text))
+
+    async def marks(
+        self, call_id: str, turn: int, marks: Mapping[str, float], *, truncated: bool
+    ) -> None:
+        call = self._open(call_id, needs_consent=True)
+        call.marks.append({"turn": turn, "truncated": truncated, **marks})
+
+    async def end(
+        self,
+        call_id: str,
+        *,
+        outcome: str,
+        cart_id: str | None,
+        recording_path: str | None,
+    ) -> None:
+        call = self._open(call_id, needs_consent=recording_path is not None)
+        call.ended = {"outcome": outcome, "cart_id": cart_id, "recording_path": recording_path}
+
+    async def dish_names(self) -> list[str]:
+        return list(self.dishes)
+
+    async def retention(self) -> list[str]:
+        return []
+
+    async def aclose(self) -> None:
+        pass

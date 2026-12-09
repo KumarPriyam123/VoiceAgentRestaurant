@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Annotated, Literal
+
+from pydantic import Field, SecretStr, field_validator
+
 from pycommon.settings import BaseServiceSettings, InternalToken
 
 
@@ -12,3 +16,39 @@ class Settings(BaseServiceSettings):
     core_url: str = "http://localhost:8001"
     # This service's token for internal calls
     internal_token_voice: InternalToken
+
+    # Speech-to-text engine for pipeline A (P02 default: elevenlabs)
+    voice_stt: Literal["elevenlabs", "sarvam"] = "elevenlabs"
+    # Text-to-speech engine and voice
+    voice_tts: Literal["sarvam"] = "sarvam"
+    voice_tts_speaker: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,64}$")] = "shubh_enhi_ads"
+    sarvam_api_key: SecretStr | None = None
+    elevenlabs_api_key: SecretStr | None = None
+    # Guest audio goes to ElevenLabs only after training use is switched off there
+    elevenlabs_training_opt_out: bool = False
+
+    # Recordings (gitignored) and the VAD model, relative to the repo root
+    voice_recordings_dir: str = "data/recordings"
+    voice_model_dir: str = "data/models"
+    retention_days: Annotated[int, Field(ge=1, le=365)] = 30
+
+    # Endpointing: speech probability threshold, shortest speech, silence that ends a turn
+    vad_threshold: Annotated[float, Field(gt=0, lt=1)] = 0.5
+    vad_min_speech_ms: Annotated[int, Field(ge=64, le=2000)] = 200
+    vad_silence_ms: Annotated[int, Field(ge=200, le=3000)] = 700
+
+    # Limits per call and per process
+    call_max_seconds: Annotated[int, Field(ge=30, le=3600)] = 480
+    call_idle_seconds: Annotated[int, Field(ge=10, le=600)] = 60
+    voice_max_sessions: Annotated[int, Field(ge=1, le=500)] = 20
+    # Browser origins allowed to open a call (comma-separated)
+    voice_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    @field_validator("sarvam_api_key", "elevenlabs_api_key", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @property
+    def origins(self) -> frozenset[str]:
+        return frozenset(o.strip() for o in self.voice_allowed_origins.split(",") if o.strip())

@@ -1066,6 +1066,7 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "ruff" },
     { name = "types-pyyaml" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -1079,6 +1080,7 @@ dev = [
     { name = "pytest-asyncio", specifier = "==1.5.0" },
     { name = "ruff", specifier = "==0.17.6" },
     { name = "types-pyyaml", specifier = "==6.0.12.20261206" },
+    { name = "websockets", specifier = "==17.4" },
 ]
 
 [[package]]
@@ -1207,12 +1209,18 @@ name = "orderbol-voice"
 version = "0.1.0"
 source = { editable = "services/voice" }
 dependencies = [
+    { name = "httpx2" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
     { name = "pycommon" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx2", specifier = "==2.18.0" },
+    { name = "numpy", specifier = "==2.5.5" },
+    { name = "onnxruntime", specifier = "==1.32.0" },
     { name = "pycommon", editable = "packages/pycommon" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.55.0" },
 ]
