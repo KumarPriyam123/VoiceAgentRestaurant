@@ -563,3 +563,12 @@ class OrderOut(BaseModel):
 class TransitionIn(_In):
     to: Literal["placed", "accepted", "preparing", "ready", "completed", "cancelled"]
     expected_version: Version
+
+
+# ---------- policies ----------
+
+
+class PolicyOut(BaseModel):
+    key: Literal["allergens"]
+    version: str = Field(description="Hash of the text; changes whenever the text does")
+    text: str = Field(description="Markdown")

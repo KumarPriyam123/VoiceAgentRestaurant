@@ -139,6 +139,41 @@ async def test_unavailable_item_cannot_be_added(api: Api) -> None:
     assert resp.json()["error"]["details"]["items"][0]["name_hi"] == "खीर"
 
 
+async def test_unavailable_error_offers_menu_alternatives(api: Api) -> None:
+    menu = (await api.get("/menu")).json()
+    by_id = {i["id"]: (c["id"], i) for c in menu["categories"] for i in c["items"]}
+    dal = await api.item("dal-makhani")
+    category = by_id[dal["id"]][0]
+    await api.patch(f"/menu/items/{dal['id']}/availability", {"available": False}, caller="gateway")
+    cart = await api.new_cart()
+    resp = await api.add(cart["id"], "dal-makhani")
+    assert (resp.status_code, _error(resp)) == (409, "ITEM_UNAVAILABLE")
+    [entry] = resp.json()["error"]["details"]["items"]
+    alts = entry["alternatives"]
+    assert 1 <= len(alts) <= 3
+    for alt in alts:
+        cat, item = by_id[alt["item_id"]]
+        assert cat == category and item["available"] and alt["item_id"] != dal["id"]
+        assert item["is_veg"] or not dal["is_veg"]  # a veg dish is never swapped for non-veg
+        assert alt["price_paise"] == item["price_paise"]
+    gaps = [abs(a["price_paise"] - dal["price_paise"]) for a in alts]
+    assert gaps == sorted(gaps)
+
+    # A sold-out alternative is never offered.
+    first = alts[0]["item_id"]
+    await api.patch(f"/menu/items/{first}/availability", {"available": False}, caller="gateway")
+    again = (await api.add(cart["id"], "dal-makhani")).json()
+    assert first not in [a["item_id"] for a in again["error"]["details"]["items"][0]["alternatives"]]
+
+
+async def test_allergen_policy_is_served_with_a_version(api: Api) -> None:
+    resp = await api.get("/policies/allergens", caller="agent")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["key"] == "allergens" and len(body["version"]) == 12
+    assert "Never say a dish is safe" in body["text"]
+
+
 @pytest.mark.parametrize(
     "extra",
     [{"price_paise": 0}, {"unit_price_paise": 1}, {"total_paise": 0}],

@@ -9,6 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Row, func, select, update
+from sqlalchemy.sql import literal
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from orderbol_core.domain.pricing import GroupSpec, ItemSpec, OptionSpec
@@ -227,3 +228,59 @@ async def set_availability(
             payload={"item_id": item_id, "slug": row.slug, "available": available},
         )
     return item
+
+
+ALTERNATIVES_MAX = 3
+
+
+async def alternatives(
+    conn: AsyncConnection, item_ids: Iterable[UUID], limit: int = ALTERNATIVES_MAX
+) -> dict[UUID, list[dict[str, Any]]]:
+    """Dishes to offer instead of sold-out ones, per item id.
+
+    Available dishes from the same category, vegetarian when the sold-out dish
+    is, closest in price first (then by name, so the order is stable). Only the
+    menu's own data decides; nothing here guesses at taste.
+    """
+    out: dict[UUID, list[dict[str, Any]]] = {}
+    for item_id in dict.fromkeys(item_ids):
+        src = (
+            await conn.execute(select(menu_items).where(menu_items.c.id == item_id))
+        ).first()
+        if src is None:
+            out[item_id] = []
+            continue
+        query = (
+            select(
+                menu_items.c.id,
+                menu_items.c.name_en,
+                menu_items.c.name_hi,
+                menu_items.c.price_paise,
+                menu_items.c.is_veg,
+            )
+            .where(
+                menu_items.c.restaurant_id == src.restaurant_id,
+                menu_items.c.category_id == src.category_id,
+                menu_items.c.available.is_(True),
+                menu_items.c.id != src.id,
+            )
+            .order_by(
+                func.abs(menu_items.c.price_paise - literal(src.price_paise)),
+                menu_items.c.name_en,
+            )
+            .limit(limit)
+        )
+        if src.is_veg:
+            query = query.where(menu_items.c.is_veg.is_(True))
+        rows = await conn.execute(query)
+        out[item_id] = [
+            {
+                "item_id": str(r.id),
+                "name_en": r.name_en,
+                "name_hi": r.name_hi,
+                "price_paise": r.price_paise,
+                "is_veg": r.is_veg,
+            }
+            for r in rows
+        ]
+    return out

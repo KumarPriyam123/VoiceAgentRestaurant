@@ -29,7 +29,7 @@ from orderbol_core.domain.pricing import (
 )
 from orderbol_core.errors import ConflictError, InvalidError, NotFoundError
 from orderbol_core.schema import LINE_QTY_MAX, cart_lines, carts, tables
-from orderbol_core.store.menu import Restaurant, get_restaurant, load_item_specs
+from orderbol_core.store.menu import Restaurant, alternatives, get_restaurant, load_item_specs
 from orderbol_core.store.outbox import emit
 
 MAX_LINES = 25
@@ -58,9 +58,19 @@ class Readback:
     expires_at: int
 
 
-def unavailable_details(items: tuple[ItemSpec, ...]) -> dict[str, Any]:
+async def unavailable_details(conn: AsyncConnection, items: tuple[ItemSpec, ...]) -> dict[str, Any]:
+    """Which items are sold out, each with menu-data alternatives to offer instead."""
+    alts = await alternatives(conn, (i.id for i in items))
     return {
-        "items": [{"item_id": str(i.id), "name_en": i.name_en, "name_hi": i.name_hi} for i in items]
+        "items": [
+            {
+                "item_id": str(i.id),
+                "name_en": i.name_en,
+                "name_hi": i.name_hi,
+                "alternatives": alts.get(i.id, []),
+            }
+            for i in items
+        ]
     }
 
 
@@ -209,7 +219,7 @@ async def add_line(
         raise NotFoundError("ITEM_NOT_FOUND", "no such menu item", {"item_id": str(item_id)})
     if not spec.available:
         raise ConflictError(
-            "ITEM_UNAVAILABLE", "item is not available", unavailable_details((spec,))
+            "ITEM_UNAVAILABLE", "item is not available", await unavailable_details(conn, (spec,))
         )
     try:
         options = resolve_options(spec, option_ids)
@@ -355,7 +365,7 @@ async def request_confirmation(
         raise ConflictError(
             "ITEM_UNAVAILABLE",
             "some items are no longer available",
-            unavailable_details(cart.unavailable),
+            await unavailable_details(conn, cart.unavailable),
         )
     token, expires_at = signer.issue(cart.id, cart.version, cart.totals.total_paise)
     await _event(

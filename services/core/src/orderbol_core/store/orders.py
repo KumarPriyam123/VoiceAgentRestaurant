@@ -202,7 +202,7 @@ async def _place(
         raise ConflictError(
             "ITEM_UNAVAILABLE",
             "some items are no longer available",
-            unavailable_details(cart.unavailable),
+            await unavailable_details(conn, cart.unavailable),
         )
     if cart.totals.total_paise != claims.total_paise:
         raise ConflictError(

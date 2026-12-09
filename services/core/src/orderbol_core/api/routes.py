@@ -29,6 +29,7 @@ from orderbol_core.api.models import (
     MenuOut,
     OrderOut,
     PlaceOrderIn,
+    PolicyOut,
     ReadbackOut,
     ResolveIn,
     ResolveOut,
@@ -38,6 +39,7 @@ from orderbol_core.api.models import (
     TransitionIn,
     UpdateLineIn,
 )
+from orderbol_core.domain import policies
 from orderbol_core.domain.confirmation import ConfirmationSigner
 from orderbol_core.errors import EngineError
 from orderbol_core.search import service as search
@@ -146,6 +148,12 @@ def menu_router(deps: CoreDeps) -> APIRouter:
                 conn, restaurant.id, body.text, limit=body.limit, embedder=deps.embedder
             )
         return ResolveOut.of(resolution)
+
+    @router.get("/policies/allergens", dependencies=read)
+    async def allergen_policy() -> PolicyOut:
+        """What the assistant may and may not say about allergens (I5)."""
+        text = policies.ALLERGEN_POLICY
+        return PolicyOut(key="allergens", version=policies.version_of(text), text=text)
 
     @router.patch(
         "/menu/items/{item_id}/availability",
