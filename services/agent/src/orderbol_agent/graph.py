@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import logging
-import operator
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -70,8 +69,28 @@ def add_or_reset(old: list[str] | None, new: list[str] | None) -> list[str]:
     return [*(old or []), *new]
 
 
+HEARD = "heard"
+
+
+def merge_messages(
+    old: list[dict[str, str]] | None, new: list[dict[str, str]] | None
+) -> list[dict[str, str]]:
+    """Append messages; ``{"op": "heard", "content": ...}`` instead cuts the last
+    assistant message to what the guest actually heard (voice barge-in)."""
+    out = list(old or [])
+    for message in new or []:
+        if message.get("op") != HEARD:
+            out.append(message)
+            continue
+        for i in range(len(out) - 1, -1, -1):
+            if out[i].get("role") == "assistant":
+                out[i] = {"role": "assistant", "content": message["content"], "interrupted": "1"}
+                break
+    return out
+
+
 class ChatState(TypedDict, total=False):
-    messages: Annotated[list[dict[str, str]], operator.add]
+    messages: Annotated[list[dict[str, str]], merge_messages]
     pending: str
     turn: dict[str, Any]
     channel: str
@@ -571,8 +590,14 @@ async def confirm_gate(state: ChatState, runtime: Node) -> dict[str, Any]:
 def after_gate(state: ChatState) -> str:
     verdict = state.get("gate")
     if verdict == "yes":
+        # A "yes" places the order only if it answers a read-back of this cart
+        # version that the guest heard to the end; otherwise read it back again.
         readback = state.get("readback")
-        if readback and readback.get("cart_version") == state.get("cart_version"):
+        if (
+            readback
+            and readback.get("cart_version") == state.get("cart_version")
+            and readback.get("heard", True)
+        ):
             return "place"
         return "confirm"
     return {"change": "order_agent", "no": "respond"}.get(verdict or "", "router")

@@ -15,7 +15,7 @@ from typing import Any, Literal, cast
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
-from orderbol_agent.graph import ChatState, TurnContext, build_graph
+from orderbol_agent.graph import HEARD, ChatState, TurnContext, build_graph
 from orderbol_agent.llm import LLMClient, Models
 from orderbol_agent.tools import McpConnector
 
@@ -102,6 +102,32 @@ class Agent:
             "cart": cart_view(state.get("cart")),
             "order": state.get("order"),
         }
+
+    async def heard(self, thread_id: str, text: str) -> dict[str, Any]:
+        """The guest interrupted the last reply after hearing only ``text``.
+
+        Waits for the thread's turn to finish, then cuts the last assistant message
+        to the heard text. A read-back the guest did not hear to the end is marked
+        unheard: a "yes" to it gets the read-back again instead of an order (I3).
+        """
+        async with self._lock(thread_id):
+            state = await self.state(thread_id)
+            last = next(
+                (m for m in reversed(state.get("messages") or []) if m.get("role") == "assistant"),
+                None,
+            )
+            heard = text.strip()
+            if last is None or heard == (last.get("content") or "").strip():
+                return {"truncated": False, "readback_voided": False}
+            update: dict[str, Any] = {"messages": [{"op": HEARD, "content": heard}]}
+            readback = state.get("readback")
+            voided = False
+            if state.get("stage") == "confirming" and readback is not None:
+                update["readback"] = {**readback, "heard": False}
+                voided = True
+            config: Any = {"configurable": {"thread_id": thread_id}}
+            await self.graph.aupdate_state(config, update, as_node="respond")
+        return {"truncated": True, "readback_voided": voided}
 
     async def run(self, thread_id: str, text: str, **kwargs: Any) -> dict[str, Any]:
         """A whole turn: the ``done`` event plus every other event in ``events``."""

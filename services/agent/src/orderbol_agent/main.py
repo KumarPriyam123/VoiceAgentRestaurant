@@ -81,6 +81,19 @@ class TurnIn(ChatIn):
     thread_id: Annotated[str, Field(pattern=THREAD_ID)]
 
 
+class HeardIn(BaseModel):
+    text: Annotated[str, Field(max_length=4000)]
+
+
+class HeardOut(BaseModel):
+    truncated: bool
+    readback_voided: bool
+
+
+CHAT_EVENTS = frozenset({"text", "done"})
+VOICE_EVENTS = frozenset({"text", "readback", "placed", "handoff", "done"})
+
+
 class TurnOut(BaseModel):
     reply: str
     sentences: list[str]
@@ -148,14 +161,9 @@ def create_app(
             )
         return current
 
-    @app.post("/chat/{thread_id}", tags=["chat"], response_class=StreamingResponse)
-    async def chat(
-        body: ChatIn,
-        thread_id: Annotated[str, Path(pattern=THREAD_ID)],
-        _caller: Annotated[str, Depends(auth.require("gateway"))],
-    ) -> StreamingResponse:
-        """One guest turn as server-sent events. The turn runs to the end even if the
-        client goes away, so a confirmed order is never left half-placed."""
+    def stream_turn(thread_id: str, body: ChatIn, kinds: frozenset[str]) -> StreamingResponse:
+        """A turn as server-sent events. The turn runs to the end even if the client
+        goes away, so a confirmed order is never left half-placed."""
         runner = agent()
         queue: asyncio.Queue[dict[str, Any] | None] = (
             asyncio.Queue()
@@ -166,7 +174,7 @@ def create_app(
                 async for event in runner.turn(
                     thread_id, body.text, channel=body.channel, table_number=body.table_number
                 ):
-                    if event["type"] in ("text", "done"):
+                    if event["type"] in kinds:
                         await queue.put(event)
             except Exception:
                 log.exception("turn failed", extra={"thread_id": thread_id})
@@ -183,6 +191,32 @@ def create_app(
                 yield _sse(event)
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+    @app.post("/chat/{thread_id}", tags=["chat"], response_class=StreamingResponse)
+    async def chat(
+        body: ChatIn,
+        thread_id: Annotated[str, Path(pattern=THREAD_ID)],
+        _caller: Annotated[str, Depends(auth.require("gateway"))],
+    ) -> StreamingResponse:
+        """One guest turn as server-sent events: ``text`` per sentence, then ``done``."""
+        return stream_turn(thread_id, body, CHAT_EVENTS)
+
+    @app.post("/internal/turn/stream", tags=["chat"], response_class=StreamingResponse)
+    async def voice_turn(
+        body: TurnIn, _caller: Annotated[str, Depends(auth.require("voice"))]
+    ) -> StreamingResponse:
+        """A turn for the voice service: sentences as they are ready (for TTS), the
+        read-back, order and handoff events (for the cart panel), then ``done``."""
+        return stream_turn(body.thread_id, body, VOICE_EVENTS)
+
+    @app.post("/internal/threads/{thread_id}/heard", tags=["chat"])
+    async def heard(
+        body: HeardIn,
+        thread_id: Annotated[str, Path(pattern=THREAD_ID)],
+        _caller: Annotated[str, Depends(auth.require("voice"))],
+    ) -> HeardOut:
+        """Barge-in: cut the last reply in the thread's memory to what was played."""
+        return HeardOut.model_validate(await agent().heard(thread_id, body.text))
 
     @app.post("/internal/turn", tags=["chat"])
     async def turn(
