@@ -153,7 +153,9 @@ async def test_unavailable_error_offers_menu_alternatives(api: Api) -> None:
     assert 1 <= len(alts) <= 3
     for alt in alts:
         cat, item = by_id[alt["item_id"]]
-        assert cat == category and item["available"] and alt["item_id"] != dal["id"]
+        assert cat == category
+        assert item["available"]
+        assert alt["item_id"] != dal["id"]
         assert item["is_veg"] or not dal["is_veg"]  # a veg dish is never swapped for non-veg
         assert alt["price_paise"] == item["price_paise"]
     gaps = [abs(a["price_paise"] - dal["price_paise"]) for a in alts]
@@ -163,14 +165,16 @@ async def test_unavailable_error_offers_menu_alternatives(api: Api) -> None:
     first = alts[0]["item_id"]
     await api.patch(f"/menu/items/{first}/availability", {"available": False}, caller="gateway")
     again = (await api.add(cart["id"], "dal-makhani")).json()
-    assert first not in [a["item_id"] for a in again["error"]["details"]["items"][0]["alternatives"]]
+    offered = again["error"]["details"]["items"][0]["alternatives"]
+    assert first not in [a["item_id"] for a in offered]
 
 
 async def test_allergen_policy_is_served_with_a_version(api: Api) -> None:
     resp = await api.get("/policies/allergens", caller="agent")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["key"] == "allergens" and len(body["version"]) == 12
+    assert body["key"] == "allergens"
+    assert len(body["version"]) == 12
     assert "Never say a dish is safe" in body["text"]
 
 

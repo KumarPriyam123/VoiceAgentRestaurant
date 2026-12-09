@@ -9,8 +9,8 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Row, func, select, update
-from sqlalchemy.sql import literal
 from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql import literal
 
 from orderbol_core.domain.pricing import GroupSpec, ItemSpec, OptionSpec
 from orderbol_core.errors import NotFoundError
@@ -244,9 +244,7 @@ async def alternatives(
     """
     out: dict[UUID, list[dict[str, Any]]] = {}
     for item_id in dict.fromkeys(item_ids):
-        src = (
-            await conn.execute(select(menu_items).where(menu_items.c.id == item_id))
-        ).first()
+        src = (await conn.execute(select(menu_items).where(menu_items.c.id == item_id))).first()
         if src is None:
             out[item_id] = []
             continue
