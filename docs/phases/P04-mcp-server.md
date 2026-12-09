@@ -24,10 +24,10 @@ The agent graph (P05).
 
 ## Definition of done
 
-- [ ] An automated MCP client test calls every tool and reads every resource.
-- [ ] Snapshot test of the tool list (names, descriptions, schemas) so changes are deliberate.
-- [ ] `place_order` without a token, with a stale token, or after a cart change fails (tests).
-- [ ] Claude Desktop builds a cart and receives a read-back, and cannot place an order without a token from `request_confirmation` for the current version (checked by hand, screenshot in `docs/`).
+- [x] An automated MCP client test calls every tool and reads every resource.
+- [x] Snapshot test of the tool list (names, descriptions, schemas) so changes are deliberate.
+- [x] `place_order` without a token, with a stale token, or after a cart change fails (tests).
+- [ ] Claude Desktop builds a cart and receives a read-back, and cannot place an order without a token from `request_confirmation` for the current version (checked by hand, screenshot in `docs/`). *Waiting on a person: steps in `docs/mcp.md`, see HANDOFF.*
 
 ## Failure mode guarded against
 

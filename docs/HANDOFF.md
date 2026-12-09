@@ -2,6 +2,12 @@
 
 ## Current state
 
+**P04 — MCP server: built and tested; the Claude Desktop check waits on a person.** Branch `phase/p04-mcp-server` (cut from P03, not pushed). `services/mcp` runs the official MCP Python SDK (`mcp==2.3.0`, MCP revision 2026-07-28 plus the legacy handshake) over Streamable HTTP at `/mcp` (bearer: the agent's or voice's internal token; Host allowlist) and over stdio (`python -m orderbol_mcp.stdio --env-file .env`). Eleven tools (search_menu, resolve_dish, get_item, create_cart, add_to_cart, update_cart_line, remove_from_cart, view_cart, request_confirmation, place_order, order_status) and two resources (`menu://current`, `policy://allergens`), each one call to core. Errors come back as `isError` results with core's code, a `next_step`, and the current cart on a version conflict. Core gained sold-out alternatives in `ITEM_UNAVAILABLE` and `GET /policies/allergens`. See `docs/mcp.md` and DECISIONS (P04).
+
+Verified by tests (real MCP client, core on real Postgres): every tool called and every resource read in one order; `place_order` refused without a token (schema), with a made-up token, with a stale token after a cart change (VERSION_CONFLICT, then INVALID_TOKEN when the version is forged), and after expiry; same idempotency key → same order; a full Streamable HTTP session through the FastAPI app; 401 for unknown callers and 421 for a foreign Host; the stdio entry point as a real subprocess; the tool-list snapshot and the output models against core's.
+
+Not verified for P04: Claude Desktop by hand (DoD box 4, needs a person, see Next); MCP Inspector against this server; any host other than the SDK's own client.
+
 **P03 — Menu search: built, tested and measured; the OpenAI embedding comparison waits on a key.** Branch `phase/p03-menu-search` (cut from `phase/p02-asr-baseline`, not pushed). Core now has hybrid menu search (`POST /menu/search`) and transcript-fragment resolution (`POST /menu/resolve`): pg_trgm + full text + pgvector (multilingual-e5-small, local), fused with RRF (k = 60), hard filters in SQL before ranking (available, veg, Jain, spice, category, listed allergens), constraints read from the guest's words ("kuch bina pyaaz-lehsun ka", "not too spicy veg starter", "nuts se allergy"), a reason per hit, and an allergen notice whenever allergens are filtered. Migration `0002` adds the `vector`/`pg_trgm` extensions, search columns, `menu_search_terms` and the HNSW index; category `tags` added to the seed. See DECISIONS (P03).
 
 Results, `evals/results/menu_search/20261209T085205Z.*` (held-out sets; thresholds tuned on the dev sets only):
@@ -96,6 +102,16 @@ Inside the core image: `alembic -c /app/core/alembic.ini upgrade head` and `pyth
 
 Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route needs `Authorization: Bearer <INTERNAL_TOKEN_...>` from `.env`.
 
+P04 (MCP server; core must be running, `scripts/dev.sh` starts both):
+
+```bash
+curl -s http://127.0.0.1:8002/healthz                     # MCP service up (HTTP at /mcp, bearer)
+uv run --frozen python -m orderbol_mcp.stdio --env-file .env   # stdio, for Claude Desktop / Inspector
+UPDATE_SNAPSHOTS=1 uv run --frozen pytest services/mcp/tests/test_contract.py  # after a deliberate tool change
+```
+
+Claude Desktop and MCP Inspector setup: `docs/mcp.md`.
+
 P03 (menu search):
 
 ```bash
@@ -144,13 +160,17 @@ scripts/asr.sh live --yes -k groq    # one provider; prints what the engine hear
 - **faster-whisper never decodes files itself here**: its PyAV path breaks with PyAV 19 (`metadata_errors`); the engine passes a float32 array. Keep it that way, or pin PyAV, before changing the engine.
 - **Evals extras** (faster-whisper, sounddevice) are installed by the eval scripts with `--inexact`; a plain `uv sync --frozen` removes them again (harmless, the scripts reinstall).
 
+- **MCP Host allowlist**: `/mcp` answers only Host headers in `MCP_ALLOWED_HOSTS` (localhost by default); behind a compose or AWS hostname every request gets 421 until that name is added. The reason shows only in the MCP server's log.
+- **MCP tool descriptions are behaviour**: changing a docstring, schema or annotation fails `test_contract.py` until `tool_list.json` is regenerated; review that diff like code.
 - **Menu search embeddings**: `EMBEDDING_PROVIDER=local` needs the weights (`scripts/search.sh models`); without them core logs a warning and searches lexically. Switching provider or model re-embeds every dish on the next `scripts/search.sh refresh` (paid with `openai`). Editing a dish's names, aliases, description or category tags makes its vector stale until the refresh runs; stale vectors are ignored, never used.
 - **Search eval database**: `scripts/eval.sh menu_search` drops and recreates `<DATABASE_URL db>_eval` (local hosts only). Never point `DATABASE_URL` at anything you would mind losing a sibling `_eval` database of.
 - **Core tests force `EMBEDDING_PROVIDER=none`**: a test that needs vectors injects `HashEmbedder`. Do not let tests depend on the downloaded model.
 
 ## Next
 
-**P04 (MCP server)** is next in this session, on `phase/p04-mcp-server` cut from the P03 branch.
+**P05 (order agent)** is next in this session, on `phase/p05-order-agent` cut from the P04 branch.
+
+Waiting on Kumar for **P04** (DoD box 4): add the `orderbol` entry from `docs/mcp.md` to Claude Desktop's config, run `scripts/dev.sh`, walk the five steps there (build a cart, read back, a made-up token refused, a stale token refused after a change, a proper yes placed), and save the screenshot as `docs/images/p04-claude-desktop.png`. Then tick the box.
 
 Waiting on Kumar for **P03**: put `OPENAI_API_KEY` in `.env` and OK the embedding comparison (upper bound under $0.001: 77 dish texts plus ~100 queries), then `scripts/eval.sh menu_search --embedder e5 --embedder openai`, commit the results, and keep or switch `EMBEDDING_PROVIDER` by the vector/hybrid rows.
 
