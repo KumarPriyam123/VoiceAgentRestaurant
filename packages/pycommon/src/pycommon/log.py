@@ -13,7 +13,7 @@ import re
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TextIO
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 call_id_var: ContextVar[str | None] = ContextVar("call_id", default=None)
@@ -84,9 +84,13 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str, ensure_ascii=False)
 
 
-def configure_logging(service: str, level: str = "INFO") -> None:
-    """Send all logs (including uvicorn's) to stdout as JSON lines."""
-    handler = logging.StreamHandler(sys.stdout)
+def configure_logging(service: str, level: str = "INFO", stream: TextIO | None = None) -> None:
+    """Send all logs (including uvicorn's) to stdout as JSON lines.
+
+    ``stream`` overrides stdout, e.g. stderr for a stdio MCP server, whose stdout
+    is the protocol wire.
+    """
+    handler = logging.StreamHandler(stream or sys.stdout)
     handler.setFormatter(JsonFormatter(service))
     root = logging.getLogger()
     root.handlers[:] = [handler]
