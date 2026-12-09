@@ -144,6 +144,6 @@ def test_real_audio_never_reaches_elevenlabs_before_training_is_off(
     assert len(asked) == 1
 
 
-@pytest.mark.parametrize("suite", ["agent", "voice", "all"])
+@pytest.mark.parametrize("suite", ["voice", "all"])
 def test_other_suites_still_unbuilt(suite: str) -> None:
     assert main(["run", suite]) == EXIT_NOT_IMPLEMENTED

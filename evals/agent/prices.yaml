@@ -1,0 +1,21 @@
+# USD per 1M tokens (standard tier, no batch, no cache discount), checked 2026-12-09.
+# Cached input is billed here at the full input price, so costs are upper bounds.
+checked: "2026-12-09"
+models:
+  gpt-6.2-sol:
+    input: 2.00
+    output: 10.00
+    source: https://developers.openai.com/api/docs/pricing
+  gpt-6-luna:
+    input: 0.10
+    output: 0.50
+    source: https://developers.openai.com/api/docs/pricing
+  claude-sonnet-5-5:
+    input: 2.00
+    output: 10.00
+    source: https://platform.claude.com/docs/en/about-claude/pricing
+  claude-haiku-5-5:
+    # prompts up to 100,000 tokens (every prompt here)
+    input: 0.10
+    output: 0.50
+    source: https://platform.claude.com/docs/en/about-claude/pricing

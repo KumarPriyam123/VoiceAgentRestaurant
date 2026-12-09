@@ -6,6 +6,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "pycommon",
   "orderbol-core",
+  "orderbol-mcp",
+  "orderbol-agent",
   "httpx2==2.18.0",
   "jiwer==4.0.0",
   "rapidfuzz==3.14.7",
