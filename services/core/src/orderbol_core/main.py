@@ -90,6 +90,7 @@ def create_app(
             auth=auth,
             restaurant_slug=settings.restaurant_slug,
             embedder=embedder,
+            retention_days=settings.retention_days,
         ),
     )
     return app

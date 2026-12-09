@@ -8,6 +8,7 @@ No ``from __future__ import annotations``: FastAPI reads these annotations at
 runtime.
 """
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -22,6 +23,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from orderbol_core.api.models import (
     AddLineIn,
     AvailabilityIn,
+    CallCreated,
+    CallDetailOut,
+    CallEndIn,
+    CallIn,
+    CallLogOut,
+    CallMarksIn,
+    CallSummaryOut,
+    CallTurnIn,
+    CallTurnOut,
     CartOut,
     ConfirmationIn,
     CreateCartIn,
@@ -34,11 +44,13 @@ from orderbol_core.api.models import (
     ReadbackOut,
     ResolveIn,
     ResolveOut,
+    RetentionOut,
     SearchIn,
     SearchOut,
     SetNoteIn,
     StaffRequestIn,
     StaffRequestOut,
+    StageLatency,
     TransitionIn,
     UpdateLineIn,
 )
@@ -47,7 +59,7 @@ from orderbol_core.domain.confirmation import ConfirmationSigner
 from orderbol_core.errors import EngineError
 from orderbol_core.search import service as search
 from orderbol_core.search.embedder import Embedder
-from orderbol_core.store import carts, menu, orders
+from orderbol_core.store import calls, carts, menu, orders
 from orderbol_core.store.outbox import emit
 from pycommon.auth import InternalAuth
 
@@ -73,6 +85,7 @@ class CoreDeps:
     auth: InternalAuth
     restaurant_slug: str
     embedder: Embedder | None = None
+    retention_days: int = 30
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -336,9 +349,128 @@ def staff_request_router(deps: CoreDeps) -> APIRouter:
     return router
 
 
+VOICE = ("voice",)
+
+
+def _summary(row: calls.CallRow) -> CallSummaryOut:
+    return CallSummaryOut(
+        id=row.id,
+        pipeline=row.pipeline,
+        channel=row.channel,
+        table_number=row.table_number,
+        started_at=row.started_at,
+        ended_at=row.ended_at,
+        consent_played=row.consent_played,
+        outcome=row.outcome,
+        cart_id=row.cart_id,
+        recording_path=row.recording_path,
+        turns=row.turns,
+        latency_marks=row.latency_marks,
+    )
+
+
+def call_router(deps: CoreDeps) -> APIRouter:
+    """Calls (I7): the voice service records; staff read the call log."""
+    router = APIRouter(tags=["calls"], responses=ERRORS)
+    voice = [Depends(deps.auth.require(*VOICE))]
+
+    @router.post("/calls", status_code=status.HTTP_201_CREATED, dependencies=voice)
+    async def create_call(body: CallIn) -> CallCreated:
+        async with deps.engine.begin() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            call_id = await calls.create_call(
+                conn,
+                restaurant,
+                pipeline=body.pipeline,
+                channel=body.channel,
+                table_number=body.table_number,
+            )
+        return CallCreated(call_id=call_id)
+
+    @router.post("/calls/{call_id}/consent", status_code=204, dependencies=voice)
+    async def consent(call_id: UUID) -> Response:
+        """The recording notice has played to the end; storing may start."""
+        async with deps.engine.begin() as conn:
+            await calls.mark_consent(conn, call_id)
+        return Response(status_code=204)
+
+    @router.post("/calls/{call_id}/turns", status_code=201, dependencies=voice)
+    async def add_turn(call_id: UUID, body: CallTurnIn) -> CallTurnOut:
+        async with deps.engine.begin() as conn:
+            seq = await calls.add_turn(
+                conn,
+                call_id,
+                role=body.role,
+                text=body.text,
+                started_at=body.started_at,
+                ended_at=body.ended_at,
+            )
+        return CallTurnOut(seq=seq)
+
+    @router.post("/calls/{call_id}/marks", status_code=204, dependencies=voice)
+    async def add_marks(call_id: UUID, body: CallMarksIn) -> Response:
+        entry: dict[str, Any] = {"turn": body.turn, "truncated": body.truncated}
+        entry.update((str(name), ms) for name, ms in body.marks.items())
+        async with deps.engine.begin() as conn:
+            await calls.add_marks(conn, call_id, entry)
+        return Response(status_code=204)
+
+    @router.post("/calls/{call_id}/end", status_code=204, dependencies=voice)
+    async def end_call(call_id: UUID, body: CallEndIn) -> Response:
+        async with deps.engine.begin() as conn:
+            await calls.end_call(
+                conn,
+                call_id,
+                outcome=body.outcome,
+                cart_id=body.cart_id,
+                recording_path=body.recording_path,
+                cost_estimate_paise=body.cost_estimate_paise,
+            )
+        return Response(status_code=204)
+
+    @router.get("/calls", dependencies=[Depends(deps.auth.require("gateway", "voice"))])
+    async def call_log(
+        limit: Annotated[int, Query(ge=1, le=500)] = 50,
+        pipeline: Annotated[str | None, Query(pattern="^[ABC]$")] = None,
+    ) -> CallLogOut:
+        """Recent calls, newest first, with p50/p95 per stage over the calls listed."""
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            rows = await calls.list_calls(conn, restaurant, limit=limit, pipeline=pipeline)
+        return CallLogOut(
+            calls=[_summary(r) for r in rows],
+            latency_ms={
+                stage: StageLatency.model_validate(v)
+                for stage, v in calls.latency_summary(rows).items()
+            },
+        )
+
+    @router.get("/calls/{call_id}", dependencies=[Depends(deps.auth.require("gateway", "voice"))])
+    async def call_detail(call_id: UUID) -> CallDetailOut:
+        async with deps.engine.connect() as conn:
+            row, transcript = await calls.get_call(conn, call_id)
+        return CallDetailOut(**_summary(row).model_dump(), transcript=transcript)
+
+    @router.post("/calls/retention", dependencies=voice)
+    async def retention() -> RetentionOut:
+        """Delete calls (and transcripts) older than RETENTION_DAYS. Scheduled from n8n."""
+        older_than = dt.datetime.now(dt.UTC) - dt.timedelta(days=deps.retention_days)
+        async with deps.engine.begin() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            deleted = await calls.delete_expired(conn, restaurant, older_than=older_than)
+        return RetentionOut(
+            deleted_calls=len(deleted),
+            recording_paths=[path for _, path in deleted if path],
+            older_than=older_than,
+        )
+
+    return router
+
+
 def install_routes(app: FastAPI, deps: CoreDeps) -> None:
     install_error_handlers(app)
     app.include_router(menu_router(deps))
     app.include_router(cart_router(deps))
     app.include_router(order_router(deps))
     app.include_router(staff_request_router(deps))
+    app.include_router(call_router(deps))

@@ -48,6 +48,10 @@ class Settings(SearchSettings):
     confirm_token_active_kid: str
     confirm_token_ttl_seconds: Annotated[int, Field(ge=30, le=3600)] = 300
 
+    # Calls and transcripts older than this are deleted (I7, DPDP); the voice
+    # service deletes recording files on the same schedule.
+    retention_days: Annotated[int, Field(ge=1, le=365)] = 30
+
     @model_validator(mode="after")
     def _check_confirm_keys(self) -> Settings:
         # Fail at startup, not on the first read-back.

@@ -594,3 +594,89 @@ class StaffRequestIn(_In):
 class StaffRequestOut(BaseModel):
     request_id: UUID
     status: Literal["open"]
+
+
+# ---------- calls (P06) ----------
+
+CallOutcome = Literal["placed", "no_order", "handoff", "hangup", "error", "timeout"]
+MarkName = Literal[
+    "speech_end", "stt_final", "llm_first_text", "tts_first_audio", "first_audio_played"
+]
+TEXT_MAX = 4000
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CallIn(_Strict):
+    pipeline: Literal["A", "B", "C"]
+    channel: Literal["dine_in", "takeaway"]
+    table_number: int | None = Field(None, ge=1, le=999)
+
+
+class CallCreated(BaseModel):
+    call_id: UUID
+
+
+class CallTurnIn(_Strict):
+    role: Literal["guest", "assistant", "system"]
+    text: str = Field(max_length=TEXT_MAX)
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+
+
+class CallTurnOut(BaseModel):
+    seq: int
+
+
+class CallMarksIn(_Strict):
+    turn: int = Field(ge=1, le=10_000)
+    marks: dict[MarkName, Annotated[float, Field(ge=0, le=24 * 3600 * 1000)]]
+    truncated: bool = False
+
+
+class CallEndIn(_Strict):
+    outcome: CallOutcome
+    cart_id: UUID | None = None
+    # relative to the voice service's recordings folder; never an absolute path
+    recording_path: str | None = Field(
+        None, pattern=r"^[A-Za-z0-9._-]{1,64}(/[A-Za-z0-9._-]{1,64}){0,2}$"
+    )
+    cost_estimate_paise: int | None = Field(None, ge=0)
+
+
+class CallSummaryOut(BaseModel):
+    id: UUID
+    pipeline: str
+    channel: str
+    table_number: int | None
+    started_at: datetime
+    ended_at: datetime | None
+    consent_played: bool
+    outcome: str | None
+    cart_id: UUID | None
+    recording_path: str | None
+    turns: int
+    latency_marks: list[dict[str, Any]]
+
+
+class CallDetailOut(CallSummaryOut):
+    transcript: list[dict[str, Any]]
+
+
+class StageLatency(BaseModel):
+    n: int
+    p50: float | None
+    p95: float | None
+
+
+class CallLogOut(BaseModel):
+    calls: list[CallSummaryOut]
+    latency_ms: dict[str, StageLatency]
+
+
+class RetentionOut(BaseModel):
+    deleted_calls: int
+    recording_paths: list[str]
+    older_than: datetime

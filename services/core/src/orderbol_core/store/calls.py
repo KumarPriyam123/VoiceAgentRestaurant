@@ -1,0 +1,280 @@
+"""Calls, their transcripts and latency marks (I7: nothing is stored before the
+recording notice has played).
+
+Latency marks are one object per guest turn: milliseconds since the call started,
+taken by the voice service (and, for ``first_audio_played``, reported by the
+browser). Stage durations are measured from ``speech_end``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql.expression import cast
+
+from orderbol_core.errors import ConflictError, InvalidError, NotFoundError
+from orderbol_core.schema import calls, tables, transcript_turns
+from orderbol_core.store.menu import Restaurant
+
+# mark -> what the stage measures (all from the end of the guest's speech)
+STAGES = {
+    "stt_final": "stt_ms",
+    "llm_first_text": "llm_first_text_ms",
+    "tts_first_audio": "tts_first_audio_ms",
+    "first_audio_played": "first_audio_played_ms",
+}
+MARK_NAMES = ("speech_end", *STAGES)
+
+
+@dataclass(frozen=True)
+class CallRow:
+    id: UUID
+    pipeline: str
+    channel: str
+    table_number: int | None
+    started_at: dt.datetime
+    ended_at: dt.datetime | None
+    consent_played: bool
+    outcome: str | None
+    cart_id: UUID | None
+    recording_path: str | None
+    latency_marks: list[dict[str, Any]]
+    turns: int
+
+
+async def create_call(
+    conn: AsyncConnection,
+    restaurant: Restaurant,
+    *,
+    pipeline: str,
+    channel: str,
+    table_number: int | None,
+) -> UUID:
+    table_id = None
+    if table_number is not None:
+        table_id = (
+            await conn.execute(
+                select(tables.c.id).where(
+                    tables.c.restaurant_id == restaurant.id, tables.c.number == table_number
+                )
+            )
+        ).scalar_one_or_none()
+        if table_id is None:
+            raise InvalidError("UNKNOWN_TABLE", "no such table", {"table_number": table_number})
+    call_id: UUID = (
+        await conn.execute(
+            calls.insert()
+            .values(
+                id=uuid.uuid4(),
+                restaurant_id=restaurant.id,
+                pipeline=pipeline,
+                channel=channel,
+                table_id=table_id,
+            )
+            .returning(calls.c.id)
+        )
+    ).scalar_one()
+    return call_id
+
+
+async def _lock(conn: AsyncConnection, call_id: UUID) -> Any:
+    row = (await conn.execute(select(calls).where(calls.c.id == call_id).with_for_update())).first()
+    if row is None:
+        raise NotFoundError("CALL_NOT_FOUND", "no such call", {"call_id": str(call_id)})
+    return row
+
+
+def _open(row: Any) -> None:
+    if row.ended_at is not None:
+        raise ConflictError("CALL_ENDED", "the call has ended", {"call_id": str(row.id)})
+
+
+def _consented(row: Any) -> None:
+    if not row.consent_played:
+        raise ConflictError(
+            "CONSENT_REQUIRED",
+            "nothing is stored before the recording notice has played",
+            {"call_id": str(row.id)},
+        )
+
+
+async def mark_consent(conn: AsyncConnection, call_id: UUID) -> None:
+    row = await _lock(conn, call_id)
+    _open(row)
+    await conn.execute(update(calls).where(calls.c.id == call_id).values(consent_played=True))
+
+
+async def add_turn(
+    conn: AsyncConnection,
+    call_id: UUID,
+    *,
+    role: str,
+    text: str,
+    started_at: dt.datetime | None,
+    ended_at: dt.datetime | None,
+) -> int:
+    row = await _lock(conn, call_id)  # the row lock also orders concurrent turns
+    _open(row)
+    _consented(row)
+    last = (
+        await conn.execute(
+            select(func.max(transcript_turns.c.seq)).where(transcript_turns.c.call_id == call_id)
+        )
+    ).scalar_one()
+    seq = (last or 0) + 1
+    await conn.execute(
+        transcript_turns.insert().values(
+            call_id=call_id,
+            seq=seq,
+            role=role,
+            text=text,
+            started_at=started_at,
+            ended_at=ended_at,
+        )
+    )
+    return seq
+
+
+async def add_marks(conn: AsyncConnection, call_id: UUID, marks: Mapping[str, Any]) -> None:
+    row = await _lock(conn, call_id)
+    _consented(row)
+    await conn.execute(
+        update(calls)
+        .where(calls.c.id == call_id)
+        .values(latency_marks=calls.c.latency_marks.op("||")(cast([dict(marks)], JSONB)))
+    )
+
+
+async def end_call(
+    conn: AsyncConnection,
+    call_id: UUID,
+    *,
+    outcome: str,
+    cart_id: UUID | None,
+    recording_path: str | None,
+    cost_estimate_paise: int | None,
+) -> None:
+    row = await _lock(conn, call_id)
+    _open(row)
+    if recording_path is not None:
+        _consented(row)
+    await conn.execute(
+        update(calls)
+        .where(calls.c.id == call_id)
+        .values(
+            ended_at=func.now(),
+            outcome=outcome,
+            cart_id=cart_id,
+            recording_path=recording_path,
+            cost_estimate_paise=cost_estimate_paise,
+        )
+    )
+
+
+def _query() -> Any:
+    turns = (
+        select(func.count())
+        .where(transcript_turns.c.call_id == calls.c.id)
+        .scalar_subquery()
+        .label("turns")
+    )
+    return select(calls, tables.c.number.label("table_number"), turns).outerjoin(
+        tables, tables.c.id == calls.c.table_id
+    )
+
+
+def _row(r: Any) -> CallRow:
+    return CallRow(
+        id=r.id,
+        pipeline=r.pipeline,
+        channel=r.channel,
+        table_number=r.table_number,
+        started_at=r.started_at,
+        ended_at=r.ended_at,
+        consent_played=r.consent_played,
+        outcome=r.outcome,
+        cart_id=r.cart_id,
+        recording_path=r.recording_path,
+        latency_marks=list(r.latency_marks),
+        turns=r.turns,
+    )
+
+
+async def get_call(conn: AsyncConnection, call_id: UUID) -> tuple[CallRow, list[dict[str, Any]]]:
+    row = (await conn.execute(_query().where(calls.c.id == call_id))).first()
+    if row is None:
+        raise NotFoundError("CALL_NOT_FOUND", "no such call", {"call_id": str(call_id)})
+    turns = (
+        await conn.execute(
+            select(transcript_turns.c.seq, transcript_turns.c.role, transcript_turns.c.text)
+            .where(transcript_turns.c.call_id == call_id)
+            .order_by(transcript_turns.c.seq)
+        )
+    ).all()
+    return _row(row), [{"seq": t.seq, "role": t.role, "text": t.text} for t in turns]
+
+
+async def list_calls(
+    conn: AsyncConnection, restaurant: Restaurant, *, limit: int, pipeline: str | None = None
+) -> list[CallRow]:
+    query = _query().where(calls.c.restaurant_id == restaurant.id)
+    if pipeline is not None:
+        query = query.where(calls.c.pipeline == pipeline)
+    rows = (await conn.execute(query.order_by(calls.c.started_at.desc()).limit(limit))).all()
+    return [_row(r) for r in rows]
+
+
+def stage_durations(marks: Mapping[str, Any]) -> dict[str, float]:
+    """One turn's stage durations in ms; stages whose marks are missing are left out."""
+    end = marks.get("speech_end")
+    if not isinstance(end, int | float):
+        return {}
+    out: dict[str, float] = {}
+    for mark, stage in STAGES.items():
+        value = marks.get(mark)
+        if isinstance(value, int | float) and value >= end:
+            out[stage] = float(value - end)
+    return out
+
+
+def nearest_rank(values: Sequence[float], q: float) -> float | None:
+    """Nearest-rank percentile (the same definition as the ASR eval)."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[max(1, math.ceil(q * len(ordered))) - 1]
+
+
+def latency_summary(rows: Sequence[CallRow]) -> dict[str, dict[str, float | int | None]]:
+    per_stage: dict[str, list[float]] = {stage: [] for stage in STAGES.values()}
+    for row in rows:
+        for marks in row.latency_marks:
+            for stage, ms in stage_durations(marks).items():
+                per_stage[stage].append(ms)
+    return {
+        stage: {"n": len(v), "p50": nearest_rank(v, 0.5), "p95": nearest_rank(v, 0.95)}
+        for stage, v in per_stage.items()
+    }
+
+
+async def delete_expired(
+    conn: AsyncConnection, restaurant: Restaurant, *, older_than: dt.datetime
+) -> list[tuple[UUID, str | None]]:
+    """Delete calls (and, by cascade, their transcripts) that started before ``older_than``."""
+    rows = (
+        await conn.execute(
+            delete(calls)
+            .where(calls.c.restaurant_id == restaurant.id, calls.c.started_at < older_than)
+            .returning(calls.c.id, calls.c.recording_path)
+        )
+    ).all()
+    return [(r.id, r.recording_path) for r in rows]
