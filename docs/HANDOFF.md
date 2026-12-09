@@ -2,6 +2,20 @@
 
 ## Current state
 
+**P03 — Menu search: built, tested and measured; the OpenAI embedding comparison waits on a key.** Branch `phase/p03-menu-search` (cut from `phase/p02-asr-baseline`, not pushed). Core now has hybrid menu search (`POST /menu/search`) and transcript-fragment resolution (`POST /menu/resolve`): pg_trgm + full text + pgvector (multilingual-e5-small, local), fused with RRF (k = 60), hard filters in SQL before ranking (available, veg, Jain, spice, category, listed allergens), constraints read from the guest's words ("kuch bina pyaaz-lehsun ka", "not too spicy veg starter", "nuts se allergy"), a reason per hit, and an allergen notice whenever allergens are filtered. Migration `0002` adds the `vector`/`pg_trgm` extensions, search columns, `menu_search_terms` and the HNSW index; category `tags` added to the seed. See DECISIONS (P03).
+
+Results, `evals/results/menu_search/20261209T085205Z.*` (held-out sets; thresholds tuned on the dev sets only):
+
+| Configuration | recall@5 | MRR | Filter violations | Ranking p50 / p95 |
+|---|---:|---:|---:|---:|
+| lexical | 91.8% | 0.926 | 0 | 14.4 / 20.1 ms |
+| vector (e5-small) | 91.2% | 0.937 | 0 | 8.2 / 13.1 ms |
+| hybrid (e5-small) | 96.1% | 0.974 | 0 | 17.9 / 26.7 ms |
+
+Resolve on 40 noisy fragments (synthetic-audio hypotheses from P02): hybrid top-1 75.0%, usable (correct match, or ambiguous with the right dish offered) 80.0%, **2 confident wrong matches** (see RETRO), 2 no-match. Query embedding p50 11 ms on CPU. 60 queries written by the same developer as the constraint parser: a regression set, not an independent test.
+
+Not verified for P03: the OpenAI embedding row (no `OPENAI_API_KEY`); search over real (not synthetic) transcripts; the API under concurrent load (no concurrency claim is made).
+
 **P02 — Speech-recognition baseline: tooling built and tested; synthetic set measured, real recordings not made yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real-recordings table still needs speakers from Kumar (see Next). P01 is merged into `main` (`9449aea`). Remote: https://github.com/KumarPriyam123/VoiceAgentRestaurant (**public**); `main` and all phase branches pushed 2026-12-08. First CI run on `main` passed (lint, tests, 6 Docker builds: https://github.com/KumarPriyam123/VoiceAgentRestaurant/actions/runs/48038651141). CI runs on pushes to `main` and on pull requests only, so the P02 branch has not been through CI yet.
 
 P00 foundation and P01 order engine are unchanged (schema, seed of 77 dishes, pricing, confirmation tokens, cart/order engine with outbox, internal API; see `docs/DECISIONS.md`).
@@ -82,6 +96,18 @@ Inside the core image: `alembic -c /app/core/alembic.ini upgrade head` and `pyth
 
 Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route needs `Authorization: Bearer <INTERNAL_TOKEN_...>` from `.env`.
 
+P03 (menu search):
+
+```bash
+scripts/search.sh models             # download pinned multilingual-e5-small (~490 MB, asks first)
+scripts/search.sh refresh            # rebuild search terms, embed changed dishes (also run by dev.sh)
+scripts/search.sh query "kuch bina pyaaz-lehsun ka"   # what search and resolve return
+scripts/eval.sh menu_search          # reported sets; writes evals/results/menu_search/<stamp>.*
+scripts/eval.sh menu_search --dataset dev            # tuning sets; results/raw only, never reported
+scripts/eval.sh menu_search --embedder e5 --embedder openai   # adds OpenAI (paid; shows estimate, asks)
+LIVE=1 uv run pytest services/core/tests/test_search_live.py   # real e5 (and OpenAI if keyed)
+```
+
 P02 (speech recognition):
 
 ```bash
@@ -118,9 +144,17 @@ scripts/asr.sh live --yes -k groq    # one provider; prints what the engine hear
 - **faster-whisper never decodes files itself here**: its PyAV path breaks with PyAV 19 (`metadata_errors`); the engine passes a float32 array. Keep it that way, or pin PyAV, before changing the engine.
 - **Evals extras** (faster-whisper, sounddevice) are installed by the eval scripts with `--inexact`; a plain `uv sync --frozen` removes them again (harmless, the scripts reinstall).
 
+- **Menu search embeddings**: `EMBEDDING_PROVIDER=local` needs the weights (`scripts/search.sh models`); without them core logs a warning and searches lexically. Switching provider or model re-embeds every dish on the next `scripts/search.sh refresh` (paid with `openai`). Editing a dish's names, aliases, description or category tags makes its vector stale until the refresh runs; stale vectors are ignored, never used.
+- **Search eval database**: `scripts/eval.sh menu_search` drops and recreates `<DATABASE_URL db>_eval` (local hosts only). Never point `DATABASE_URL` at anything you would mind losing a sibling `_eval` database of.
+- **Core tests force `EMBEDDING_PROVIDER=none`**: a test that needs vectors injects `HashEmbedder`. Do not let tests depend on the downloaded model.
+
 ## Next
 
-Finish **P02**. Needed from Kumar, in this order:
+**P04 (MCP server)** is next in this session, on `phase/p04-mcp-server` cut from the P03 branch.
+
+Waiting on Kumar for **P03**: put `OPENAI_API_KEY` in `.env` and OK the embedding comparison (upper bound under $0.001: 77 dish texts plus ~100 queries), then `scripts/eval.sh menu_search --embedder e5 --embedder openai`, commit the results, and keep or switch `EMBEDDING_PROVIDER` by the vector/hybrid rows.
+
+Still open for **P02**. Needed from Kumar, in this order:
 
 1. **API keys**: Sarvam, Groq, ElevenLabs and Deepgram are in and verified live. ElevenLabs training opt-out done (2026-12-08; `ELEVENLABS_TRAINING_OPT_OUT=true`, and the eval gate no longer refuses real clips). Still missing: `OPENAI_API_KEY` (paid, optional; without it, leave the two OpenAI engines out with `--engine`). Put keys in `.env` yourself (the next script run adds the empty lines; nothing prints them).
 2. **OK for paid spend** (estimates at 2026-12-07 list prices, excl. GST, over ~10 min real + ~35 min synthetic): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes ≈ ₹45 (Sarvam's ₹100 signup credit may cover it); OpenAI 2 configs ≈ $0.41 (≈ ₹38). Total ≈ ₹125. The new providers add ≈ ₹126 at list price (ElevenLabs 2 configs ≈ ₹31, Deepgram 3 configs ≈ ₹74, Groq ≈ ₹21 with the 10 s minimum) but should cost nothing within ElevenLabs' free 4.5 h/month, Deepgram's $200 credit and Groq's free tier. Each command shows its own estimate before spending.
@@ -133,7 +167,7 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 ## Later
 
 - Tighten cart/order callers to the services that really call them once the agent graph is fixed (P05).
-- `menu_items.embedding` (pgvector) and fuzzy search: P03.
+- Menu search: compound words heard without a space ("फिशकरी", "बटनान") are not split; consider a joined-term trigram match with new dev examples. Generic aliases (`lassi` → sweet lassi) decide short fragments; revisit with the restaurant. Cross-encoder rerank only if a future eval shows a gain.
 - Calls and transcript-turn API, recording notice and retention deletion (I7): with the voice phases.
 - Outbox relay to Redis/n8n (`published_at`, `attempts` are ready), `REDIS_URL` setting: P09/P10.
 - Cart `abandoned` status is in the schema but nothing sets it yet (needs a scheduled job in n8n, not an in-process scheduler).

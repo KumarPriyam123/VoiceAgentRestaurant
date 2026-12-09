@@ -23,11 +23,11 @@ The agent (P05). Reranking with a cross-encoder is optional: add it only if the 
 
 ## Definition of done
 
-- [ ] Table: recall@5 and MRR for lexical-only, vector-only, hybrid (and rerank if added).
-- [ ] Filter violations = 0 across the whole eval (any violation fails the suite).
-- [ ] Resolve accuracy reported on the noisy strings.
-- [ ] Marking an item unavailable removes it from the very next search (test).
-- [ ] Embedding refresh only re-embeds changed items (test).
+- [x] Table: recall@5 and MRR for lexical-only, vector-only, hybrid (and rerank if added). (e5-small; the OpenAI embedding row waits on a key, see HANDOFF)
+- [x] Filter violations = 0 across the whole eval (any violation fails the suite).
+- [x] Resolve accuracy reported on the noisy strings.
+- [x] Marking an item unavailable removes it from the very next search (test).
+- [x] Embedding refresh only re-embeds changed items (test).
 
 ## Failure mode guarded against
 
