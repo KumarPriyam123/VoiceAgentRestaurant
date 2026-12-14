@@ -104,6 +104,7 @@ def evaluate(
                 error: str | None = None
                 if isinstance(engine, Paced):
                     engine.wait_turn()  # rate-limit waits are not latency
+                previous_call = engine.last_call if isinstance(engine, Retrying) else None
                 started = clock()
                 retries = 0
                 try:
@@ -115,6 +116,15 @@ def evaluate(
                         retries = engine.last_call.attempts - 1
                 except EngineError as exc:
                     hypothesis, latency, error = "", None, str(exc)
+                    retries = exc.retries
+                    # A successful HTTP call can still have an invalid body.
+                    # Exhausted requests leave the previous clip's stats in place.
+                    if (
+                        isinstance(engine, Retrying)
+                        and engine.last_call is not None
+                        and engine.last_call is not previous_call
+                    ):
+                        retries = engine.last_call.attempts - 1
                 hyp_tokens = norm.tokens(hypothesis)
                 outcome = dish_outcome(matcher, row.dish_ids, hyp_tokens)
                 results.append(

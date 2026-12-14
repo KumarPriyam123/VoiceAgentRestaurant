@@ -21,6 +21,10 @@ RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504})
 class EngineError(RuntimeError):
     """A transcription failed (after retries). The message never holds secrets."""
 
+    def __init__(self, message: str, *, retries: int = 0) -> None:
+        super().__init__(message)
+        self.retries = retries
+
 
 @dataclass(frozen=True)
 class Clip:
@@ -135,7 +139,9 @@ def post_with_retries(
     ``params`` is a list of pairs so a query key can repeat (``keyterm=a&keyterm=b``).
     """
     last = ""
+    attempts_made = 0
     for attempt in range(1, retry.attempts + 1):
+        attempts_made = attempt
         retry_after: str | None = None
         started = retry.clock()
         try:
@@ -160,7 +166,7 @@ def post_with_retries(
             retry_after = response.headers.get("retry-after")
         if attempt < retry.attempts:
             retry.sleep(_delay(retry, attempt, retry_after))
-    raise EngineError(f"{what} failed: {last}")
+    raise EngineError(f"{what} failed: {last}", retries=max(0, attempts_made - 1))
 
 
 def _delay(retry: RetryPolicy, attempt: int, retry_after: str | None) -> float:
