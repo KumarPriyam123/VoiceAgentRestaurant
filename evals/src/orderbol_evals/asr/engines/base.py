@@ -7,6 +7,7 @@ another request. Streaming integration is a later phase (P06).
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -172,9 +173,12 @@ def post_with_retries(
 def _delay(retry: RetryPolicy, attempt: int, retry_after: str | None) -> float:
     if retry_after:
         try:
-            return min(float(retry_after), retry.max_delay_s)
+            seconds = float(retry_after)
         except ValueError:
             pass
+        else:
+            if math.isfinite(seconds) and seconds >= 0:
+                return min(seconds, retry.max_delay_s)
     return float(min(retry.base_delay_s * 2.0 ** (attempt - 1), retry.max_delay_s))
 
 
