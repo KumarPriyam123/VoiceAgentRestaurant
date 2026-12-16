@@ -1,0 +1,32 @@
+# What a guest says for a menu entry, when the menu's Hindi name is a translation
+# of the English name rather than a transliteration (Steamed Rice / सादा चावल).
+# Prompts show `roman` and `deva`; both must normalise to the same words
+# (checked by evals/tests/asr/test_vocab.py). Every other entry is spoken as
+# its English name in Roman and its Hindi name in Devanagari.
+#
+# The Roman form here is always a name or alias the menu already lists, so the
+# expected dish is still found by alias matching.
+
+items:
+  steamed-rice: { roman: sada chawal, deva: सादा चावल }
+  plain-naan: { roman: sada naan, deva: सादा नान }
+  sweet-lassi: { roman: meethi lassi, deva: मीठी लस्सी }
+  salted-lassi: { roman: namkeen lassi, deva: नमकीन लस्सी }
+  tandoori-prawns: { roman: tandoori jhinga, deva: तंदूरी झींगा }
+  egg-curry: { roman: anda curry, deva: अंडा करी }
+  egg-biryani: { roman: anda biryani, deva: अंडा बिरयानी }
+  prawn-masala: { roman: jhinga masala, deva: झींगा मसाला }
+
+spice_levels:
+  mild: { roman: kam teekha, deva: कम तीखा }
+  medium: { roman: medium teekha, deva: मीडियम तीखा }
+  hot: { roman: zyada teekha, deva: ज़्यादा तीखा }
+
+addons:
+  butter_on_top: { roman: upar se butter, deva: ऊपर से बटर }
+
+choices:
+  fresh-lime-soda:
+    sweet: { roman: meetha, deva: मीठा }
+    salted: { roman: namkeen, deva: नमकीन }
+    mixed: { roman: mix, deva: मिक्स }

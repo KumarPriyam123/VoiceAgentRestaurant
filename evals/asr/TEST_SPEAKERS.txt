@@ -1,0 +1,4 @@
+# Pseudonymous ids of the people whose recordings form the ASR test set.
+# P08 (Whisper fine-tune) must exclude every id listed here from training data.
+# Maintained by scripts/record.sh (added on a speaker's first kept recording,
+# removed when the speaker's data is deleted). One id per line.

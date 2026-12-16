@@ -1,0 +1,54 @@
+# Spelling classes of the ASR normaliser (generated: orderbol-eval asr lexicon --write).
+# Each line: canonical <- other spellings. Review every change to this file.
+ad <- aid
+amritsari <- amritasri
+buter <- batar butur
+bhindi <- bhendi
+biryani <- biriani
+chas <- chach
+chai <- chay
+chise <- chese chij
+chiken <- chikan
+chili <- chily
+dum <- dam
+gobi <- gobhi
+gravy <- grevi
+half <- haf
+jamun <- jaman jamon
+kabab <- kebab
+kadai <- kadahi kadhai
+kansel <- kainsal
+kury <- kari
+kima <- khima
+kofi <- kofe
+kofta <- kofte koftha kopta
+lacha <- lachcha lakcha
+lime <- laim
+large <- larj
+mango <- maingo
+makhani <- makhana makhni
+masala <- masla
+mushrum <- mashrum
+muton <- matan
+medium <- midiam
+mineral <- minral
+misi <- misy
+number <- nambar
+pak <- paik
+pakoda <- pakora
+paratha <- parantha
+plate <- plet
+please <- plij
+pulao <- pulav
+rise <- rais
+raita <- rayta
+rasmalai <- rasamalai rasamlai rasmalayi
+rumali <- romali
+shahi <- sahi
+sikh <- shikh
+table <- tebal
+tadka <- tarka
+tanduri <- tandori
+tukda <- tukde tukra
+vater <- votar
+veg <- vej

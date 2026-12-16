@@ -1,0 +1,201 @@
+prompt_id,template_id,text_roman,text_deva,dish_ids
+p001,two-dishes,do paneer butter masala aur do mutton seekh kabab dena,दो पनीर बटर मसाला और दो मटन सीख कबाब देना,paneer-butter-masala;mutton-seekh-kabab
+p002,want,mujhe teen sada chawal chahiye,मुझे तीन सादा चावल चाहिए,steamed-rice
+p003,spice,"ek aloo gobi, kam teekha rakhna please","एक आलू गोभी, कम तीखा रखना प्लीज़",aloo-gobi
+p004,size,ek kadai paneer half aur ek veg biryani,एक कड़ाही पनीर हाफ़ और एक वेज बिरयानी,kadai-paneer;veg-biryani
+p005,available,kheer milega kya?,खीर मिलेगा क्या?,kheer
+p006,parcel,bhaiya do plate moong dal halwa pack kar dijiye,भैया दो प्लेट मूंग दाल हलवा पैक कर दीजिए,moong-dal-halwa
+p007,table,table number 7 pe do hara bhara kabab bhej do,टेबल नंबर 7 पे दो हरा भरा कबाब भेज दो,hara-bhara-kabab
+p008,add-on-order,mango lassi ke saath do chicken lollipop bhi add karo,मैंगो लस्सी के साथ दो चिकन लॉलीपॉप भी ऐड करो,mango-lassi;chicken-lollipop
+p009,swap,"kadai chicken cancel karo, uski jagah fish curry de do","कड़ाही चिकन कैंसल करो, उसकी जगह फ़िश करी दे दो",kadai-chicken;fish-curry
+p010,three-dishes,"chaar missi roti, chaar mineral water aur ek anda biryani","चार मिस्सी रोटी, चार मिनरल वॉटर और एक अंडा बिरयानी",missi-roti;mineral-water;egg-biryani
+p011,addon,ek dal makhani extra butter ke saath,एक दाल मखनी एक्स्ट्रा बटर के साथ,dal-makhani
+p012,one-more,ek veg seekh kabab aur add kar do,एक वेज सीख कबाब और ऐड कर दो,veg-seekh-kabab
+p013,choice,"ek fresh lime soda, mix wala","एक फ़्रेश लाइम सोडा, मिक्स वाला",fresh-lime-soda
+p014,spice-size,"chicken tikka masala full chahiye, zyada teekha","चिकन टिक्का मसाला फ़ुल चाहिए, ज़्यादा तीखा",chicken-tikka-masala
+p015,two-dishes,ek cheese naan aur ek pyaaz pakoda dena,एक चीज़ नान और एक प्याज़ पकोड़ा देना,cheese-naan;pyaaz-pakoda
+p016,want,mujhe do butter roti chahiye,मुझे दो बटर रोटी चाहिए,butter-roti
+p017,spice,"ek chicken 65, kam teekha rakhna please","एक चिकन 65, कम तीखा रखना प्लीज़",chicken-65
+p018,size,ek rogan josh half aur ek chicken tikka,एक रोगन जोश हाफ़ और एक चिकन टिक्का,rogan-josh;chicken-tikka
+p019,available,gajar ka halwa milega kya?,गाजर का हलवा मिलेगा क्या?,gajar-halwa
+p020,parcel,bhaiya chaar plate anda curry pack kar dijiye,भैया चार प्लेट अंडा करी पैक कर दीजिए,egg-curry
+p021,table,table number 3 pe ek jaljeera bhej do,टेबल नंबर 3 पे एक जलजीरा भेज दो,jaljeera
+p022,add-on-order,chilli paneer ke saath chaar butter naan bhi add karo,चिली पनीर के साथ चार बटर नान भी ऐड करो,chilli-paneer;butter-naan
+p023,swap,"rasmalai cancel karo, uski jagah gulab jamun de do","रसमलाई कैंसल करो, उसकी जगह गुलाब जामुन दे दो",rasmalai;gulab-jamun
+p024,three-dishes,"teen malai kulfi, chaar shahi paneer aur ek paneer tikka","तीन मलाई कुल्फ़ी, चार शाही पनीर और एक पनीर टिक्का",malai-kulfi;shahi-paneer;paneer-tikka
+p025,addon,ek sada naan upar se butter ke saath,एक सादा नान ऊपर से बटर के साथ,plain-naan
+p026,one-more,ek shahi tukda aur add kar do,एक शाही टुकड़ा और ऐड कर दो,shahi-tukda
+p027,choice,"ek fresh lime soda, meetha wala","एक फ़्रेश लाइम सोडा, मीठा वाला",fresh-lime-soda
+p028,spice-size,"palak paneer full chahiye, zyada teekha","पालक पनीर फ़ुल चाहिए, ज़्यादा तीखा",palak-paneer
+p029,two-dishes,do phirni aur teen masala chai dena,दो फिरनी और तीन मसाला चाय देना,phirni;masala-chai
+p030,want,mujhe do tandoori chicken chahiye,मुझे दो तंदूरी चिकन चाहिए,tandoori-chicken
+p031,spice,"teen chicken biryani, zyada teekha rakhna please","तीन चिकन बिरयानी, ज़्यादा तीखा रखना प्लीज़",chicken-biryani
+p032,size,ek chole masala full aur ek garlic naan,एक छोले मसाला फ़ुल और एक गार्लिक नान,chole-masala;garlic-naan
+p033,available,anda pakoda milega kya?,अंडा पकोड़ा मिलेगा क्या?,anda-pakoda
+p034,parcel,bhaiya chaar plate jain paneer tikka pack kar dijiye,भैया चार प्लेट जैन पनीर टिक्का पैक कर दीजिए,jain-paneer-tikka
+p035,table,table number 1 pe chaar tandoori mushroom bhej do,टेबल नंबर 1 पे चार तंदूरी मशरूम भेज दो,tandoori-mushroom
+p036,add-on-order,keema matar ke saath do veg pulao bhi add karo,कीमा मटर के साथ दो वेज पुलाव भी ऐड करो,keema-matar;veg-pulao
+p037,swap,"jain paneer masala cancel karo, uski jagah mutton biryani de do","जैन पनीर मसाला कैंसल करो, उसकी जगह मटन बिरयानी दे दो",jain-paneer-masala;mutton-biryani
+p038,three-dishes,"do tandoori roti, do amritsari fish aur ek paneer pakora","दो तंदूरी रोटी, दो अमृतसरी फ़िश और एक पनीर पकोड़ा",tandoori-roti;amritsari-fish;paneer-pakora
+p039,addon,ek aloo paratha upar se butter ke saath,एक आलू पराठा ऊपर से बटर के साथ,aloo-paratha
+p040,one-more,ek cold coffee aur add kar do,एक कोल्ड कॉफ़ी और ऐड कर दो,cold-coffee
+p041,choice,"ek fresh lime soda, meetha wala","एक फ़्रेश लाइम सोडा, मीठा वाला",fresh-lime-soda
+p042,spice-size,"mix veg full chahiye, kam teekha","मिक्स वेज फ़ुल चाहिए, कम तीखा",mix-veg
+p043,two-dishes,teen meethi lassi aur ek jhinga masala dena,तीन मीठी लस्सी और एक झींगा मसाला देना,sweet-lassi;prawn-masala
+p044,want,mujhe teen chicken curry chahiye,मुझे तीन चिकन करी चाहिए,chicken-curry
+p045,spice,"do butter chicken, zyada teekha rakhna please","दो बटर चिकन, ज़्यादा तीखा रखना प्लीज़",butter-chicken
+p046,size,ek mutton curry half aur ek dal tadka,एक मटन करी हाफ़ और एक दाल तड़का,mutton-curry;dal-tadka
+p047,available,namkeen lassi milega kya?,नमकीन लस्सी मिलेगा क्या?,salted-lassi
+p048,parcel,bhaiya teen plate aloo tikki pack kar dijiye,भैया तीन प्लेट आलू टिक्की पैक कर दीजिए,aloo-tikki
+p049,table,table number 11 pe ek tandoori jhinga bhej do,टेबल नंबर 11 पे एक तंदूरी झींगा भेज दो,tandoori-prawns
+p050,add-on-order,chicken malai tikka ke saath teen dum aloo bhi add karo,चिकन मलाई टिक्का के साथ तीन दम आलू भी ऐड करो,chicken-malai-tikka;dum-aloo
+p051,swap,"jeera rice cancel karo, uski jagah jain dal de do","जीरा राइस कैंसल करो, उसकी जगह जैन दाल दे दो",jeera-rice;jain-dal
+p052,three-dishes,"do lachha paratha, chaar rumali roti aur ek masala chaas","दो लच्छा पराठा, चार रूमाली रोटी और एक मसाला छाछ",lachha-paratha;rumali-roti;masala-chaas
+p053,addon,ek shahi paneer extra gravy ke saath,एक शाही पनीर एक्स्ट्रा ग्रेवी के साथ,shahi-paneer
+p054,one-more,ek dahi ke kabab aur add kar do,एक दही के कबाब और ऐड कर दो,dahi-ke-kabab
+p055,choice,"ek fresh lime soda, mix wala","एक फ़्रेश लाइम सोडा, मिक्स वाला",fresh-lime-soda
+p056,spice-size,"malai kofta half chahiye, zyada teekha","मलाई कोफ़्ता हाफ़ चाहिए, ज़्यादा तीखा",malai-kofta
+p057,two-dishes,chaar bhindi masala aur teen paneer pakora dena,चार भिंडी मसाला और तीन पनीर पकोड़ा देना,bhindi-masala;paneer-pakora
+p058,want,mujhe teen chicken curry chahiye,मुझे तीन चिकन करी चाहिए,chicken-curry
+p059,spice,"do bhindi masala, kam teekha rakhna please","दो भिंडी मसाला, कम तीखा रखना प्लीज़",bhindi-masala
+p060,size,ek fish curry half aur ek mutton biryani,एक फ़िश करी हाफ़ और एक मटन बिरयानी,fish-curry;mutton-biryani
+p061,available,butter roti milega kya?,बटर रोटी मिलेगा क्या?,butter-roti
+p062,parcel,bhaiya teen plate jhinga masala pack kar dijiye,भैया तीन प्लेट झींगा मसाला पैक कर दीजिए,prawn-masala
+p063,table,table number 12 pe teen chicken biryani bhej do,टेबल नंबर 12 पे तीन चिकन बिरयानी भेज दो,chicken-biryani
+p064,add-on-order,anda curry ke saath ek tandoori roti bhi add karo,अंडा करी के साथ एक तंदूरी रोटी भी ऐड करो,egg-curry;tandoori-roti
+p065,swap,"anda biryani cancel karo, uski jagah namkeen lassi de do","अंडा बिरयानी कैंसल करो, उसकी जगह नमकीन लस्सी दे दो",egg-biryani;salted-lassi
+p066,three-dishes,"ek malai kulfi, ek meethi lassi aur ek rasmalai","एक मलाई कुल्फ़ी, एक मीठी लस्सी और एक रसमलाई",malai-kulfi;sweet-lassi;rasmalai
+p067,addon,ek kadai paneer extra gravy ke saath,एक कड़ाही पनीर एक्स्ट्रा ग्रेवी के साथ,kadai-paneer
+p068,one-more,ek moong dal halwa aur add kar do,एक मूंग दाल हलवा और ऐड कर दो,moong-dal-halwa
+p069,choice,"ek fresh lime soda, mix wala","एक फ़्रेश लाइम सोडा, मिक्स वाला",fresh-lime-soda
+p070,spice-size,"palak paneer full chahiye, kam teekha","पालक पनीर फ़ुल चाहिए, कम तीखा",palak-paneer
+p071,two-dishes,chaar mango lassi aur ek chilli paneer dena,चार मैंगो लस्सी और एक चिली पनीर देना,mango-lassi;chilli-paneer
+p072,want,mujhe chaar mineral water chahiye,मुझे चार मिनरल वॉटर चाहिए,mineral-water
+p073,spice,"teen rogan josh, zyada teekha rakhna please","तीन रोगन जोश, ज़्यादा तीखा रखना प्लीज़",rogan-josh
+p074,size,ek dal tadka full aur ek chole masala,एक दाल तड़का फ़ुल और एक छोले मसाला,dal-tadka;chole-masala
+p075,available,jain paneer tikka milega kya?,जैन पनीर टिक्का मिलेगा क्या?,jain-paneer-tikka
+p076,parcel,bhaiya ek plate veg seekh kabab pack kar dijiye,भैया एक प्लेट वेज सीख कबाब पैक कर दीजिए,veg-seekh-kabab
+p077,table,table number 2 pe teen chicken tikka masala bhej do,टेबल नंबर 2 पे तीन चिकन टिक्का मसाला भेज दो,chicken-tikka-masala
+p078,add-on-order,mutton curry ke saath do keema matar bhi add karo,मटन करी के साथ दो कीमा मटर भी ऐड करो,mutton-curry;keema-matar
+p079,swap,"kheer cancel karo, uski jagah gulab jamun de do","खीर कैंसल करो, उसकी जगह गुलाब जामुन दे दो",kheer;gulab-jamun
+p080,three-dishes,"chaar chicken malai tikka, teen jain paneer masala aur ek pyaaz pakoda","चार चिकन मलाई टिक्का, तीन जैन पनीर मसाला और एक प्याज़ पकोड़ा",chicken-malai-tikka;jain-paneer-masala;pyaaz-pakoda
+p081,addon,ek lachha paratha upar se butter ke saath,एक लच्छा पराठा ऊपर से बटर के साथ,lachha-paratha
+p082,one-more,ek aloo paratha aur add kar do,एक आलू पराठा और ऐड कर दो,aloo-paratha
+p083,choice,"ek fresh lime soda, namkeen wala","एक फ़्रेश लाइम सोडा, नमकीन वाला",fresh-lime-soda
+p084,spice-size,"kadai chicken full chahiye, kam teekha","कड़ाही चिकन फ़ुल चाहिए, कम तीखा",kadai-chicken
+p085,two-dishes,ek tandoori mushroom aur do paneer tikka dena,एक तंदूरी मशरूम और दो पनीर टिक्का देना,tandoori-mushroom;paneer-tikka
+p086,want,mujhe ek mix veg chahiye,मुझे एक मिक्स वेज चाहिए,mix-veg
+p087,spice,"do dum aloo, medium teekha rakhna please","दो दम आलू, मीडियम तीखा रखना प्लीज़",dum-aloo
+p088,size,ek aloo gobi full aur ek aloo tikki,एक आलू गोभी फ़ुल और एक आलू टिक्की,aloo-gobi;aloo-tikki
+p089,available,jaljeera milega kya?,जलजीरा मिलेगा क्या?,jaljeera
+p090,parcel,bhaiya teen plate rumali roti pack kar dijiye,भैया तीन प्लेट रूमाली रोटी पैक कर दीजिए,rumali-roti
+p091,table,table number 12 pe teen butter naan bhej do,टेबल नंबर 12 पे तीन बटर नान भेज दो,butter-naan
+p092,add-on-order,anda pakoda ke saath chaar tandoori jhinga bhi add karo,अंडा पकोड़ा के साथ चार तंदूरी झींगा भी ऐड करो,anda-pakoda;tandoori-prawns
+p093,swap,"masala chai cancel karo, uski jagah amritsari fish de do","मसाला चाय कैंसल करो, उसकी जगह अमृतसरी फ़िश दे दो",masala-chai;amritsari-fish
+p094,three-dishes,"chaar malai kofta, teen dahi ke kabab aur ek garlic naan","चार मलाई कोफ़्ता, तीन दही के कबाब और एक गार्लिक नान",malai-kofta;dahi-ke-kabab;garlic-naan
+p095,addon,ek cheese naan extra cheese ke saath,एक चीज़ नान एक्स्ट्रा चीज़ के साथ,cheese-naan
+p096,one-more,ek sada chawal aur add kar do,एक सादा चावल और ऐड कर दो,steamed-rice
+p097,choice,"ek fresh lime soda, namkeen wala","एक फ़्रेश लाइम सोडा, नमकीन वाला",fresh-lime-soda
+p098,spice-size,"paneer butter masala half chahiye, medium teekha","पनीर बटर मसाला हाफ़ चाहिए, मीडियम तीखा",paneer-butter-masala
+p099,two-dishes,ek mutton seekh kabab aur ek jain dal dena,एक मटन सीख कबाब और एक जैन दाल देना,mutton-seekh-kabab;jain-dal
+p100,want,mujhe chaar butter chicken chahiye,मुझे चार बटर चिकन चाहिए,butter-chicken
+p101,spice,"teen chicken 65, kam teekha rakhna please","तीन चिकन 65, कम तीखा रखना प्लीज़",chicken-65
+p102,size,ek tandoori chicken full aur ek chicken tikka,एक तंदूरी चिकन फ़ुल और एक चिकन टिक्का,tandoori-chicken;chicken-tikka
+p103,available,cold coffee milega kya?,कोल्ड कॉफ़ी मिलेगा क्या?,cold-coffee
+p104,parcel,bhaiya do plate hara bhara kabab pack kar dijiye,भैया दो प्लेट हरा भरा कबाब पैक कर दीजिए,hara-bhara-kabab
+p105,table,table number 10 pe teen jeera rice bhej do,टेबल नंबर 10 पे तीन जीरा राइस भेज दो,jeera-rice
+p106,add-on-order,shahi tukda ke saath ek dal makhani bhi add karo,शाही टुकड़ा के साथ एक दाल मखनी भी ऐड करो,shahi-tukda;dal-makhani
+p107,swap,"sada naan cancel karo, uski jagah veg biryani de do","सादा नान कैंसल करो, उसकी जगह वेज बिरयानी दे दो",plain-naan;veg-biryani
+p108,three-dishes,"ek chicken lollipop, do veg pulao aur ek phirni","एक चिकन लॉलीपॉप, दो वेज पुलाव और एक फिरनी",chicken-lollipop;veg-pulao;phirni
+p109,addon,ek dal makhani extra butter ke saath,एक दाल मखनी एक्स्ट्रा बटर के साथ,dal-makhani
+p110,one-more,ek missi roti aur add kar do,एक मिस्सी रोटी और ऐड कर दो,missi-roti
+p111,choice,"ek fresh lime soda, mix wala","एक फ़्रेश लाइम सोडा, मिक्स वाला",fresh-lime-soda
+p112,spice-size,"chicken tikka masala half chahiye, zyada teekha","चिकन टिक्का मसाला हाफ़ चाहिए, ज़्यादा तीखा",chicken-tikka-masala
+p113,two-dishes,do gajar ka halwa aur ek masala chaas dena,दो गाजर का हलवा और एक मसाला छाछ देना,gajar-halwa;masala-chaas
+p114,want,mujhe chaar gulab jamun chahiye,मुझे चार गुलाब जामुन चाहिए,gulab-jamun
+p115,spice,"teen veg biryani, kam teekha rakhna please","तीन वेज बिरयानी, कम तीखा रखना प्लीज़",veg-biryani
+p116,size,ek bhindi masala half aur ek veg seekh kabab,एक भिंडी मसाला हाफ़ और एक वेज सीख कबाब,bhindi-masala;veg-seekh-kabab
+p117,available,sada naan milega kya?,सादा नान मिलेगा क्या?,plain-naan
+p118,parcel,bhaiya do plate dum aloo pack kar dijiye,भैया दो प्लेट दम आलू पैक कर दीजिए,dum-aloo
+p119,table,table number 8 pe ek shahi paneer bhej do,टेबल नंबर 8 पे एक शाही पनीर भेज दो,shahi-paneer
+p120,add-on-order,paneer butter masala ke saath do missi roti bhi add karo,पनीर बटर मसाला के साथ दो मिस्सी रोटी भी ऐड करो,paneer-butter-masala;missi-roti
+p121,swap,"meethi lassi cancel karo, uski jagah amritsari fish de do","मीठी लस्सी कैंसल करो, उसकी जगह अमृतसरी फ़िश दे दो",sweet-lassi;amritsari-fish
+p122,three-dishes,"teen masala chai, chaar sada chawal aur ek anda biryani","तीन मसाला चाय, चार सादा चावल और एक अंडा बिरयानी",masala-chai;steamed-rice;egg-biryani
+p123,addon,ek kadai paneer extra gravy ke saath,एक कड़ाही पनीर एक्स्ट्रा ग्रेवी के साथ,kadai-paneer
+p124,one-more,ek mango lassi aur add kar do,एक मैंगो लस्सी और ऐड कर दो,mango-lassi
+p125,choice,"ek fresh lime soda, mix wala","एक फ़्रेश लाइम सोडा, मिक्स वाला",fresh-lime-soda
+p126,spice-size,"jhinga masala full chahiye, kam teekha","झींगा मसाला फ़ुल चाहिए, कम तीखा",prawn-masala
+p127,two-dishes,teen chole masala aur chaar shahi tukda dena,तीन छोले मसाला और चार शाही टुकड़ा देना,chole-masala;shahi-tukda
+p128,want,mujhe teen cold coffee chahiye,मुझे तीन कोल्ड कॉफ़ी चाहिए,cold-coffee
+p129,spice,"teen dal tadka, medium teekha rakhna please","तीन दाल तड़का, मीडियम तीखा रखना प्लीज़",dal-tadka
+p130,size,ek fish curry half aur ek veg pulao,एक फ़िश करी हाफ़ और एक वेज पुलाव,fish-curry;veg-pulao
+p131,available,phirni milega kya?,फिरनी मिलेगा क्या?,phirni
+p132,parcel,bhaiya do plate masala chaas pack kar dijiye,भैया दो प्लेट मसाला छाछ पैक कर दीजिए,masala-chaas
+p133,table,table number 5 pe do malai kofta bhej do,टेबल नंबर 5 पे दो मलाई कोफ़्ता भेज दो,malai-kofta
+p134,add-on-order,kadai chicken ke saath do gajar ka halwa bhi add karo,कड़ाही चिकन के साथ दो गाजर का हलवा भी ऐड करो,kadai-chicken;gajar-halwa
+p135,swap,"dahi ke kabab cancel karo, uski jagah tandoori mushroom de do","दही के कबाब कैंसल करो, उसकी जगह तंदूरी मशरूम दे दो",dahi-ke-kabab;tandoori-mushroom
+p136,three-dishes,"do palak paneer, ek mutton curry aur ek butter chicken","दो पालक पनीर, एक मटन करी और एक बटर चिकन",palak-paneer;mutton-curry;butter-chicken
+p137,addon,ek mutton biryani raita ke saath,एक मटन बिरयानी रायता के साथ,mutton-biryani
+p138,one-more,ek chicken biryani aur add kar do,एक चिकन बिरयानी और ऐड कर दो,chicken-biryani
+p139,choice,"ek fresh lime soda, mix wala","एक फ़्रेश लाइम सोडा, मिक्स वाला",fresh-lime-soda
+p140,spice-size,"rogan josh half chahiye, medium teekha","रोगन जोश हाफ़ चाहिए, मीडियम तीखा",rogan-josh
+p141,two-dishes,do namkeen lassi aur chaar kheer dena,दो नमकीन लस्सी और चार खीर देना,salted-lassi;kheer
+p142,want,mujhe do cheese naan chahiye,मुझे दो चीज़ नान चाहिए,cheese-naan
+p143,spice,"do chilli paneer, zyada teekha rakhna please","दो चिली पनीर, ज़्यादा तीखा रखना प्लीज़",chilli-paneer
+p144,size,ek anda curry half aur ek keema matar,एक अंडा करी हाफ़ और एक कीमा मटर,egg-curry;keema-matar
+p145,available,jeera rice milega kya?,जीरा राइस मिलेगा क्या?,jeera-rice
+p146,parcel,bhaiya teen plate rasmalai pack kar dijiye,भैया तीन प्लेट रसमलाई पैक कर दीजिए,rasmalai
+p147,table,table number 5 pe chaar pyaaz pakoda bhej do,टेबल नंबर 5 पे चार प्याज़ पकोड़ा भेज दो,pyaaz-pakoda
+p148,add-on-order,jain paneer masala ke saath do butter roti bhi add karo,जैन पनीर मसाला के साथ दो बटर रोटी भी ऐड करो,jain-paneer-masala;butter-roti
+p149,swap,"jaljeera cancel karo, uski jagah malai kulfi de do","जलजीरा कैंसल करो, उसकी जगह मलाई कुल्फ़ी दे दो",jaljeera;malai-kulfi
+p150,three-dishes,"teen jain dal, ek aloo paratha aur ek tandoori jhinga","तीन जैन दाल, एक आलू पराठा और एक तंदूरी झींगा",jain-dal;aloo-paratha;tandoori-prawns
+p151,addon,ek lachha paratha upar se butter ke saath,एक लच्छा पराठा ऊपर से बटर के साथ,lachha-paratha
+p152,one-more,ek moong dal halwa aur add kar do,एक मूंग दाल हलवा और ऐड कर दो,moong-dal-halwa
+p153,choice,"ek fresh lime soda, meetha wala","एक फ़्रेश लाइम सोडा, मीठा वाला",fresh-lime-soda
+p154,spice-size,"chicken curry full chahiye, kam teekha","चिकन करी फ़ुल चाहिए, कम तीखा",chicken-curry
+p155,two-dishes,do paneer pakora aur chaar tandoori roti dena,दो पनीर पकोड़ा और चार तंदूरी रोटी देना,paneer-pakora;tandoori-roti
+p156,want,mujhe ek paneer tikka chahiye,मुझे एक पनीर टिक्का चाहिए,paneer-tikka
+p157,spice,"chaar aloo gobi, kam teekha rakhna please","चार आलू गोभी, कम तीखा रखना प्लीज़",aloo-gobi
+p158,size,ek mix veg full aur ek chicken tikka,एक मिक्स वेज फ़ुल और एक चिकन टिक्का,mix-veg;chicken-tikka
+p159,available,jain paneer tikka milega kya?,जैन पनीर टिक्का मिलेगा क्या?,jain-paneer-tikka
+p160,parcel,bhaiya ek plate mutton seekh kabab pack kar dijiye,भैया एक प्लेट मटन सीख कबाब पैक कर दीजिए,mutton-seekh-kabab
+p161,table,table number 4 pe ek rumali roti bhej do,टेबल नंबर 4 पे एक रूमाली रोटी भेज दो,rumali-roti
+p162,add-on-order,tandoori chicken ke saath do chicken malai tikka bhi add karo,तंदूरी चिकन के साथ दो चिकन मलाई टिक्का भी ऐड करो,tandoori-chicken;chicken-malai-tikka
+p163,swap,"garlic naan cancel karo, uski jagah chicken lollipop de do","गार्लिक नान कैंसल करो, उसकी जगह चिकन लॉलीपॉप दे दो",garlic-naan;chicken-lollipop
+p164,three-dishes,"ek aloo tikki, chaar hara bhara kabab aur ek mineral water","एक आलू टिक्की, चार हरा भरा कबाब और एक मिनरल वॉटर",aloo-tikki;hara-bhara-kabab;mineral-water
+p165,addon,ek chicken tikka masala extra gravy ke saath,एक चिकन टिक्का मसाला एक्स्ट्रा ग्रेवी के साथ,chicken-tikka-masala
+p166,one-more,ek butter naan aur add kar do,एक बटर नान और ऐड कर दो,butter-naan
+p167,choice,"ek fresh lime soda, meetha wala","एक फ़्रेश लाइम सोडा, मीठा वाला",fresh-lime-soda
+p168,spice-size,"jain paneer masala full chahiye, medium teekha","जैन पनीर मसाला फ़ुल चाहिए, मीडियम तीखा",jain-paneer-masala
+p169,two-dishes,teen chicken 65 aur chaar anda pakoda dena,तीन चिकन 65 और चार अंडा पकोड़ा देना,chicken-65;anda-pakoda
+p170,want,mujhe chaar dal makhani chahiye,मुझे चार दाल मखनी चाहिए,dal-makhani
+p171,spice,"do rogan josh, kam teekha rakhna please","दो रोगन जोश, कम तीखा रखना प्लीज़",rogan-josh
+p172,size,ek chole masala full aur ek chicken malai tikka,एक छोले मसाला फ़ुल और एक चिकन मलाई टिक्का,chole-masala;chicken-malai-tikka
+p173,available,anda pakoda milega kya?,अंडा पकोड़ा मिलेगा क्या?,anda-pakoda
+p174,parcel,bhaiya chaar plate butter naan pack kar dijiye,भैया चार प्लेट बटर नान पैक कर दीजिए,butter-naan
+p175,table,table number 4 pe do palak paneer bhej do,टेबल नंबर 4 पे दो पालक पनीर भेज दो,palak-paneer
+p176,add-on-order,kheer ke saath ek shahi tukda bhi add karo,खीर के साथ एक शाही टुकड़ा भी ऐड करो,kheer;shahi-tukda
+p177,swap,"rasmalai cancel karo, uski jagah masala chaas de do","रसमलाई कैंसल करो, उसकी जगह मसाला छाछ दे दो",rasmalai;masala-chaas
+p178,three-dishes,"teen masala chai, chaar dal tadka aur ek rumali roti","तीन मसाला चाय, चार दाल तड़का और एक रूमाली रोटी",masala-chai;dal-tadka;rumali-roti
+p179,addon,ek sada naan upar se butter ke saath,एक सादा नान ऊपर से बटर के साथ,plain-naan
+p180,one-more,ek missi roti aur add kar do,एक मिस्सी रोटी और ऐड कर दो,missi-roti
+p181,choice,"ek fresh lime soda, mix wala","एक फ़्रेश लाइम सोडा, मिक्स वाला",fresh-lime-soda
+p182,spice-size,"butter chicken half chahiye, zyada teekha","बटर चिकन हाफ़ चाहिए, ज़्यादा तीखा",butter-chicken
+p183,two-dishes,ek chicken lollipop aur do amritsari fish dena,एक चिकन लॉलीपॉप और दो अमृतसरी फ़िश देना,chicken-lollipop;amritsari-fish
+p184,want,mujhe teen keema matar chahiye,मुझे तीन कीमा मटर चाहिए,keema-matar
+p185,spice,"ek jhinga masala, medium teekha rakhna please","एक झींगा मसाला, मीडियम तीखा रखना प्लीज़",prawn-masala
+p186,size,ek mutton curry half aur ek lachha paratha,एक मटन करी हाफ़ और एक लच्छा पराठा,mutton-curry;lachha-paratha
+p187,available,chicken 65 milega kya?,चिकन 65 मिलेगा क्या?,chicken-65
+p188,parcel,bhaiya do plate meethi lassi pack kar dijiye,भैया दो प्लेट मीठी लस्सी पैक कर दीजिए,sweet-lassi
+p189,table,table number 7 pe chaar mango lassi bhej do,टेबल नंबर 7 पे चार मैंगो लस्सी भेज दो,mango-lassi
+p190,add-on-order,jaljeera ke saath do tandoori mushroom bhi add karo,जलजीरा के साथ दो तंदूरी मशरूम भी ऐड करो,jaljeera;tandoori-mushroom
+p191,swap,"veg seekh kabab cancel karo, uski jagah butter roti de do","वेज सीख कबाब कैंसल करो, उसकी जगह बटर रोटी दे दो",veg-seekh-kabab;butter-roti
+p192,three-dishes,"ek gajar ka halwa, do jain paneer tikka aur ek chicken tikka","एक गाजर का हलवा, दो जैन पनीर टिक्का और एक चिकन टिक्का",gajar-halwa;jain-paneer-tikka;chicken-tikka
+p193,addon,ek tandoori roti upar se butter ke saath,एक तंदूरी रोटी ऊपर से बटर के साथ,tandoori-roti
+p194,one-more,ek tandoori jhinga aur add kar do,एक तंदूरी झींगा और ऐड कर दो,tandoori-prawns
+p195,choice,"ek fresh lime soda, meetha wala","एक फ़्रेश लाइम सोडा, मीठा वाला",fresh-lime-soda
+p196,spice-size,"anda curry full chahiye, medium teekha","अंडा करी फ़ुल चाहिए, मीडियम तीखा",egg-curry
+p197,two-dishes,teen sada chawal aur do paneer pakora dena,तीन सादा चावल और दो पनीर पकोड़ा देना,steamed-rice;paneer-pakora
+p198,want,mujhe chaar malai kofta chahiye,मुझे चार मलाई कोफ़्ता चाहिए,malai-kofta
+p199,spice,"chaar mutton biryani, zyada teekha rakhna please","चार मटन बिरयानी, ज़्यादा तीखा रखना प्लीज़",mutton-biryani
+p200,size,ek jain dal full aur ek jeera rice,एक जैन दाल फ़ुल और एक जीरा राइस,jain-dal;jeera-rice

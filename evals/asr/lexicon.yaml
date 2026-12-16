@@ -1,0 +1,21 @@
+# Reviewed equivalences for the ASR normaliser (evals/src/orderbol_evals/asr/text.py).
+# Only spellings of the SAME word belong here; never synonyms or translations
+# (onion/pyaaz, egg/anda stay different words). Most equivalences are derived
+# from the menu and the prompt templates; this file holds the ones the rules miss.
+# Every resulting class is listed in evals/asr/lexicon_classes.txt (regenerate with
+# `orderbol-eval asr lexicon --write`) so a change shows up in review.
+#
+# Bump `version` and NORMALISER_VERSION in text.py when this file changes.
+
+version: 1
+
+# Devanagari spelling -> the English word it spells.
+devanagari:
+  लार्ज: large
+  चीज़: cheese
+  वेज: veg
+  प्लीज़: please
+
+# Roman spellings of one word.
+roman_variants:
+  - [chaas, chhaachh]   # छाछ, buttermilk; both spellings are on the menu

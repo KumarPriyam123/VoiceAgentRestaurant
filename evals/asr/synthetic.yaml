@@ -1,0 +1,24 @@
+# Synthetic (TTS) part of the ASR test set. Always reported separately from
+# real recordings (I11), and never used to pick an engine on its own.
+#
+# Caveat: the voices come from Sarvam, which also makes one of the engines under
+# test; a vendor's recogniser may do unusually well on its own synthesiser.
+# OpenAI's speech endpoint models are deprecated (shutdown 2027-01-06), so no
+# second vendor is used here yet.
+
+version: 1
+provider: sarvam
+model: "bulbul:v4-flash"
+language_code: hi-IN
+sample_rate: 16000
+# The first N prompts of prompts.csv, spoken by every voice below.
+prompts: 100
+voices:
+  - kavya_hi_conversational
+  - rahul_hi_conversational
+  - aparna_hi_customer
+  - amit_hi_conversational
+  - ishita_enhi_customer
+  - shubh_enhi_ads
+tts_price_inr_per_1k_chars: 2.0
+price_source: https://docs.sarvam.ai/api/getting-started/pricing
