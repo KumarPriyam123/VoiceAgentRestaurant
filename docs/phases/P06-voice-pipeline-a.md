@@ -24,9 +24,9 @@ Realtime / WebRTC (P07), fine-tuned model (P08), phone lines (P15).
 
 - [ ] A full Hinglish order by voice on localhost, from greeting to placed order, recorded on video.
 - [ ] p50 / p95 per stage for 10 scripted live test calls, stored and shown in the call log.
-- [ ] Automated barge-in test (inject speech during playback): playback stops and the assistant message is truncated to the played text.
-- [ ] Load test: 5 concurrent sessions with event-loop lag measured and under a threshold you set and record.
-- [ ] Recording notice plays before any audio is stored (test).
+- [x] Automated barge-in test (inject speech during playback): playback stops and the assistant message is truncated to the played text.
+- [x] Load test: 5 concurrent sessions with event-loop lag measured and under a threshold you set and record.
+- [x] Recording notice plays before any audio is stored (test).
 
 ## Failure mode guarded against
 

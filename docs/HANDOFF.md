@@ -2,6 +2,32 @@
 
 ## Current state
 
+**P06 — Voice pipeline A: built and tested with fake engines; the video, the 10 live calls, the STT pick and the TTS comparison wait on a person.** Branch `phase/p06-voice-pipeline-a` (cut from P05, not pushed).
+
+- **Core** stores calls (`POST /calls`, `/consent`, `/turns`, `/marks`, `/end`, `/retention`; voice only) and serves the call log (`GET /calls` with p50/p95 per stage, `GET /calls/{id}` with the transcript; gateway and voice). Turns, marks and a recording path are refused with `CONSENT_REQUIRED` until consent is stored.
+- **Agent** has `POST /internal/turn/stream` (SSE: sentences, read-back, order, handoff, done) and `POST /internal/threads/{id}/heard` (barge-in: cut the last reply to what was played; an unheard read-back is marked so a yes reads it back again).
+- **Voice** (`services/voice`, port 8004) serves `ws://…/ws/call?table=N`. Pipeline: Silero VAD (energy fallback until `scripts/voice.sh models`) → endpointing → batch STT (ElevenLabs Scribe v3 with dish keyterms, or Sarvam) → the agent's streamed sentences → Sarvam Bulbul TTS. Covers barge-in, recordings in `data/recordings/<call_id>/`, latency marks, call limits and bounded queues. Protocol: `docs/voice-protocol.md`.
+- **Web** has `/call?table=N`: the notice plays before the microphone opens. AudioWorklet capture (16 kHz PCM16, 20 ms) and playback (bounded buffer, progress reports), captions, cart panel, mute and end call.
+
+| DoD item | Status | Evidence |
+|---|---|---|
+| Full Hinglish order by voice on localhost, on video | **Not done** | Needs LLM keys (P05), a microphone and a person. |
+| p50/p95 per stage for 10 live calls, stored and shown in the call log | **Not done** | Marks are stored per turn and the call log computes p50/p95 (`services/core/tests/test_api_calls.py`, `services/voice/tests/test_session.py::test_a_turn_reports_every_latency_mark_and_the_order`). There are no live calls yet, and the only display is the API; the staff console is P10. |
+| Automated barge-in test: playback stops, assistant message cut to the played text | Done | Voice: `test_session.py::test_barge_in_stops_playback_and_cuts_the_reply_to_what_was_played` (real WebSocket; the guest talks over sentence 2, gets `stop_audio`, and the agent is told "Do butter naan add kiye. Aur kuch"). Agent memory: `services/agent/tests/test_heard.py` (real graph on Postgres; the cut message, plus an interrupted read-back read again before placing). |
+| Load test: 5 concurrent sessions, event-loop lag under a recorded threshold | Done | `services/voice/tests/test_load.py`. Threshold p99 < 50 ms and max < 100 ms (DECISIONS). Measured p99 13–28 ms and max 13–28 ms over 4 runs; idle alone reaches 28 ms on Windows. Run with EnergyVad because Silero is not downloaded. |
+| Recording notice plays before any audio is stored (test) | Done | `test_session.py::test_nothing_is_stored_before_the_recording_notice_has_played` (speech over the notice never reaches STT, core or disk), `::test_a_notice_stopped_early_ends_the_call_without_consent`, and core's `test_api_calls.py::test_nothing_is_stored_before_the_recording_notice_has_played`. |
+
+Failure modes guarded: the barge-in tests above; sync work on the loop (load-test lag; STT, TTS and the agent are async HTTP, and recording writes run in threads); unbounded buffers (`test_audio_beyond_the_frame_queue_drops_the_oldest`, the browser's `SegmentPlayer` bound in `apps/web/test/pcm.test.ts`).
+
+Verified in a browser (Chromium in the app's browser pane, against a fake-engine voice server): the worklets load, the notice plays through the playback worklet, and its `done` report reached the server, which started recording. The pane blocks microphones, so capture and speech were not tested. The page handled the refused microphone: it showed the error and ended the call.
+
+Not verified for P06:
+- any real STT or TTS call from the voice service (`scripts/voice.sh live` is written but not run: paid);
+- microphone capture, resampling quality and echo cancellation on real hardware;
+- barge-in by ear;
+- Silero VAD (not downloaded: needs your OK);
+- the voice service under `scripts/dev.sh` with the real agent.
+
 **P05 — Order agent: built and tested; the per-provider eval table waits on API keys and a spend OK.** Branch `phase/p05-order-agent` (cut from P04, not pushed). `services/agent` (FastAPI, port 8003) runs a LangGraph conversation graph (`langgraph==1.3.0`) with Postgres checkpoints in schema `langgraph`, reaches core only through the MCP server (Streamable HTTP, a session per turn), and talks to OpenAI (Responses API) or Anthropic (Messages API) behind one `LLMClient` interface (`AGENT_LLM_PROVIDER`). Routes: `POST /chat/{thread_id}` (gateway; SSE `text` per sentence, then `done`) and `POST /internal/turn` (voice, gateway). Graph: ingest (re-reads the cart from core every turn) → router (rules first, small model for the rest) → order agent / menu Q&A / confirm (read-back built in code) / confirm gate (rules first) → place, or handoff / small talk / off-topic → respond. The only edge into `place` is from the gate on a "yes" to a read-back of the current cart version; models never see cart ids, versions, tokens or idempotency keys and never hold `place_order`, `request_confirmation`, `create_cart`, `order_status` or `request_staff`. Core gained `POST /staff-requests` (outbox event `staff.help_requested`) and MCP the `request_staff` tool. Allergy questions: the menu's list, never "safe" (a guard replaces any such sentence and the turn hands off to staff).
 
 Verified by tests (fake model, real graph, real MCP server, core on real Postgres): one way into `place` (graph edges), placed only after read-back + yes, a change after the read-back forces a new read-back, no/wait/cancel and unclear answers place nothing, a cart changed elsewhere voids the read-back, an expired read-back is read again, empty cart; restart with a new process stack resumes the same cart and stage; **a real child process killed mid-turn** (TerminateProcess on Windows) resumes from the cart core has and reads it back before anything is placed; a model that tries `place_order`, `request_confirmation` or invented tools gets `UNKNOWN_TOOL` and nothing is placed; tool schemas hide code-owned arguments; prices come only from core; the allergen guard and handoff; short plain replies; template replies; a broken model hands off; SSE and internal routes with auth. The agent eval suite runs end to end with a scripted fake model (`evals/tests/agent/`).
@@ -118,6 +144,17 @@ Inside the core image: `alembic -c /app/core/alembic.ini upgrade head` and `pyth
 
 Try the API: core's Swagger UI at `http://127.0.0.1:8001/docs`; every route needs `Authorization: Bearer <INTERNAL_TOKEN_...>` from `.env`.
 
+P06 (voice; core, agent and voice running via `scripts/dev.sh`, plus `pnpm --filter @orderbol/web dev`):
+
+```bash
+scripts/voice.sh models          # Silero VAD v6.3, 2.2 MB from GitHub (asks first); restart voice after
+scripts/voice.sh live            # Sarvam TTS + each configured STT on one synthetic sentence (paid, asks)
+scripts/voice.sh retention       # delete calls and recordings older than RETENTION_DAYS
+# open http://localhost:3000/call?table=3 (or /call for takeaway); allow the microphone after the notice
+curl -s -H "Authorization: Bearer $INTERNAL_TOKEN_GATEWAY" "http://127.0.0.1:8001/calls?limit=20"   # call log + p50/p95
+uv run --frozen pytest services/voice/tests -s   # prints the load test's lag numbers
+```
+
 P05 (order agent; core and MCP must be running, `scripts/dev.sh` starts them):
 
 ```bash
@@ -194,11 +231,23 @@ scripts/asr.sh live --yes -k groq    # one provider; prints what the engine hear
 - **Agent on Windows needs a selector event loop** (`--loop asyncio:SelectorEventLoop`): psycopg's async mode, used by the checkpointer, fails on the default Proactor loop. Agent tests get it from `pytest_asyncio_loop_factories` in `services/agent/tests/conftest.py`.
 - **Agent checkpoints live in schema `langgraph`** and outlive carts: `db-reset.sh` or a test reset removes carts, and a thread that pointed at one starts a new cart (tested). Thread ids are the caller's (`web:<id>`, `table:<n>:<id>`); reusing one resumes that conversation.
 - **Agent eval is paid** (both providers by default; upper bound ≈ $11 per provider for the full set at 2026-12-09 prices, most turns cost far less). It shares `<DATABASE_URL db>_eval` with the menu-search eval and recreates it.
+- **Voice refuses calls (close 1013) until both engines are configured**: `SARVAM_API_KEY` for TTS, and for STT either `ELEVENLABS_API_KEY` with `ELEVENLABS_TRAINING_OPT_OUT=true` or `VOICE_STT=sarvam`. The reason is in the voice log ("voice not ready").
+- **`/ws/call` checks Origin**: a page served from another host or port than `VOICE_ALLOWED_ORIGINS` gets HTTP 403. Add the tunnel's origin when testing from a phone (which needs HTTPS for the microphone anyway).
+- **Recordings are personal data**: `data/recordings/` is gitignored; never copy calls out of it. Retention is manual (`scripts/voice.sh retention`) until n8n schedules it (P11).
+- **Barge-in depends on the browser's playback reports**: a client that never reports `done` makes every reply count as unheard, which is safe for read-backs but cuts the agent's memory. Any new client must implement `playback` exactly as `docs/voice-protocol.md` says.
 - **Core tests force `EMBEDDING_PROVIDER=none`**: a test that needs vectors injects `HashEmbedder`. Do not let tests depend on the downloaded model.
 
 ## Next
 
-**P06 (voice pipeline A)** is next in this session, on `phase/p06-voice-pipeline-a` cut from the P05 branch.
+**P07 (realtime voice, pipeline B)** is next in this session, on `phase/p07-<slug>` cut from the P06 branch.
+
+Waiting on Kumar for **P06**:
+
+1. **STT pick (phase ASK)**: keep ElevenLabs Scribe v3 with menu keyterms (synthetic winner) or switch to Sarvam Saaras v4 (`VOICE_STT=sarvam`; faster, p50 ~280 ms vs 740 ms, dish-name error 0.5 % vs 0.1 % on synthetic audio). Real recordings (P02) should decide it.
+2. **TTS comparison (phase build item 5)**: put `OPENAI_API_KEY` in `.env`, then listen to 20 sample replies from each engine and pick. The OpenAI TTS engine is not built yet; it comes with that key.
+3. **OK to download Silero VAD** (`scripts/voice.sh models`, 2.2 MB, MIT, from GitHub), then rerun `uv run --frozen pytest services/voice/tests/test_load.py -s` to record lag with the real VAD.
+4. **OK for `scripts/voice.sh live`** (a few paise: one Sarvam TTS sentence, one transcription per STT engine).
+5. **The video and 10 live calls** (DoD boxes 1–2): need the P05 LLM keys. Then `scripts/dev.sh`, open `/call?table=3`, place a full order on video, make 10 scripted calls, and read p50/p95 from `GET /calls`.
 
 Waiting on Kumar for **P05** (DoD box 1): put `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in `.env` and OK the spend (upper bound $11.17 per provider, $22.34 for both, at the 2026-12-09 prices in `evals/agent/prices.yaml`; turns that rules answer, such as "bas itna" and "haan", call no model, so the real figure is lower). Then `scripts/eval.sh agent --provider openai --limit 3` as a smoke run, `scripts/eval.sh agent`, commit `evals/results/agent/<stamp>.*`, and tick the box only if read-back compliance is 100% and unsafe claims spoken are 0.
 
@@ -222,7 +271,6 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - Agent state gets the guest's consented, hashed phone with WhatsApp consent (P09).
 - Agent replies stream per sentence; if P06 latency needs it, stream the first sentence's tokens to TTS.
 - Menu search: compound words heard without a space ("फिशकरी", "बटनान") are not split; consider a joined-term trigram match with new dev examples. Generic aliases (`lassi` → sweet lassi) decide short fragments; revisit with the restaurant. Cross-encoder rerank only if a future eval shows a gain.
-- Calls and transcript-turn API, recording notice and retention deletion (I7): with the voice phases.
 - Outbox relay to Redis/n8n (`published_at`, `attempts` are ready), `REDIS_URL` setting: P09/P10.
 - Cart `abandoned` status is in the schema but nothing sets it yet (needs a scheduled job in n8n, not an in-process scheduler).
 - `phone_hash` is accepted on carts but nothing computes it yet (gateway, P09); decide salt/pepper then.
@@ -233,3 +281,8 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - Pipeline A (P06): if Deepgram `multi` is used, send at least ~0.5 s of audio before speech onset (VAD pre-roll); it dropped opening words on synthetic clips that start ~20 ms in. Re-check on real recordings first.
 - ASR runner: write each clip's result to the raw JSONL as it finishes and resume from it, so a crash or shutdown does not lose a multi-hour local run (it writes everything only at the end today).
 - Synthetic set: if it is ever regenerated, pad each clip with ~0.5 s of leading silence, as a browser capture would have.
+- Voice: signed table tokens and rate limits for `/ws/call` through the gateway (P09/P10); guests are anonymous and only Origin-checked now.
+- Voice: when the guest starts speaking while the previous utterance is still in STT, both utterances go to the agent in turn; consider merging them.
+- Voice: synthesize sentence n+1 while sentence n plays (TTS pipelining), and stream the first sentence's tokens to TTS if `llm_first_text` dominates on live calls.
+- Voice: the call log is API-only; show calls, transcripts and per-stage p50/p95 in the staff console (P10). Schedule `scripts/voice.sh retention` in n8n (P11).
+- Voice: `played_ms` counts samples handed to the audio device, so it overstates what was heard by the output latency (tens of ms); subtract `AudioContext.outputLatency` if word-level cuts prove off by one.
