@@ -11,6 +11,11 @@ Output, named by a UTC timestamp:
 A failed transcription counts as an empty transcript (every word deleted, every
 dish missed) and is reported in the ``failures`` column; it never disappears.
 Provider retries are counted in the ``retries`` column and left out of latency.
+
+While a run is going, each clip's result is appended to
+``evals/results/raw/asr/checkpoints/<run key>.jsonl`` as soon as it is scored. If
+the run is interrupted (crash, reboot), the same command resumes from that file
+instead of starting over; the file is deleted once the results are written.
 """
 
 from __future__ import annotations
@@ -23,11 +28,16 @@ import platform
 import shutil
 import subprocess
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from orderbol_evals.asr.audio import AudioFormatError, require_dataset_format, sha256_bytes
+from orderbol_evals.asr.audio import (
+    AudioFormatError,
+    require_dataset_format,
+    sha256_bytes,
+    write_atomic,
+)
 from orderbol_evals.asr.config import Price, PricesFile
 from orderbol_evals.asr.dishes import (
     DEFAULT_THRESHOLD,
@@ -65,6 +75,87 @@ class UttResult:
     dishes_missed: tuple[str, ...]
 
 
+ResultKey = tuple[str, str]  # (engine id, utt_id)
+
+# describe() fields that differ between processes without changing the scores
+_VOLATILE_CONFIG = frozenset({"load_seconds"})
+
+
+def run_key(
+    engines: Sequence[SttEngine],
+    rows: Sequence[Row],
+    dataset_files: Mapping[str, Path],
+    threshold: float,
+) -> str:
+    """Identity of a scoring run: engines and their settings, the clips, the data
+    files and the scorer. Results are carried over between attempts only when
+    every one of these is unchanged."""
+    identity = {
+        "engines": [
+            {"id": e.id, **{k: v for k, v in e.describe().items() if k not in _VOLATILE_CONFIG}}
+            for e in engines
+        ],
+        "utterances": [r.utt_id for r in rows],
+        "files": {name: file_sha256(path) for name, path in sorted(dataset_files.items())},
+        "normaliser_version": NORMALISER_VERSION,
+        "dish_match": [threshold, SPLIT_THRESHOLD, SHORT_FORM, METHOD],
+    }
+    blob = json.dumps(identity, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+class Checkpoint:
+    """Clip results of one run, appended and flushed to disk as each clip is scored.
+
+    Lines have the raw JSONL shape and live under the gitignored raw directory, so
+    speaker deletion finds and cleans them like any other raw result file.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    @classmethod
+    def for_run(cls, raw_dir: Path, key: str) -> Checkpoint:
+        return cls(raw_dir / "checkpoints" / f"{key}.jsonl")
+
+    def load(self) -> dict[ResultKey, UttResult]:
+        """Results saved by earlier attempts. A line cut short by a crash is dropped
+        (and removed from the file, so later appends start on a fresh line)."""
+        if not self.path.is_file():
+            return {}
+        text = self.path.read_text(encoding="utf-8")
+        kept: dict[ResultKey, UttResult] = {}
+        lines: list[str] = []
+        for line in text.splitlines():
+            try:
+                d = json.loads(line)
+                result = UttResult(
+                    **{
+                        **d,
+                        "dishes_expected": tuple(d["dishes_expected"]),
+                        "dishes_found": tuple(d["dishes_found"]),
+                        "dishes_missed": tuple(d["dishes_missed"]),
+                    }
+                )
+            except (ValueError, TypeError, KeyError):
+                continue
+            kept[(result.engine, result.utt_id)] = result
+            lines.append(line)
+        if len(lines) != len(text.splitlines()) or (text and not text.endswith("\n")):
+            write_atomic(self.path, "".join(f"{line}\n" for line in lines).encode("utf-8"))
+        return kept
+
+    def append(self, result: UttResult) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("ab") as f:
+            f.write((json.dumps(asdict(result), ensure_ascii=False) + "\n").encode("utf-8"))
+            f.flush()
+            os.fsync(f.fileno())
+
+    def discard(self) -> None:
+        self.path.unlink(missing_ok=True)
+
+
 def verify_audio(rows: Sequence[Row], data_dir: Path) -> list[str]:
     """Problems with the clips the manifest names (missing, changed, wrong format)."""
     problems = []
@@ -92,14 +183,25 @@ def evaluate(
     threshold: float = DEFAULT_THRESHOLD,
     clock: Callable[[], float] = time.perf_counter,
     progress: Callable[[str], None] | None = None,
+    done: Mapping[ResultKey, UttResult] | None = None,
+    on_result: Callable[[UttResult], None] | None = None,
 ) -> list[UttResult]:
+    """Score every engine on every row. Results already in ``done`` (from an
+    interrupted attempt of the same run) are reused, not transcribed again;
+    ``on_result`` sees each new result as soon as it exists."""
     norm = vocab.normaliser
     matcher = DishMatcher(vocab.items, norm, threshold)
+    done = done or {}
     results: list[UttResult] = []
     for engine in engines:
         try:
-            engine.warm_up()
+            if any((engine.id, row.utt_id) not in done for row in rows):
+                engine.warm_up()
             for i, row in enumerate(rows, 1):
+                prior = done.get((engine.id, row.utt_id))
+                if prior is not None:
+                    results.append(prior)
+                    continue
                 clip = Clip(row.utt_id, data_dir / row.path, row.duration_ms)
                 error: str | None = None
                 if isinstance(engine, Paced):
@@ -117,25 +219,26 @@ def evaluate(
                     hypothesis, latency, error = "", None, str(exc)
                 hyp_tokens = norm.tokens(hypothesis)
                 outcome = dish_outcome(matcher, row.dish_ids, hyp_tokens)
-                results.append(
-                    UttResult(
-                        engine=engine.id,
-                        utt_id=row.utt_id,
-                        source=row.source,
-                        speaker_id=row.speaker_id,
-                        prompt_id=row.prompt_id,
-                        duration_ms=row.duration_ms,
-                        hypothesis=hypothesis,
-                        hypothesis_norm=" ".join(hyp_tokens),
-                        reference_norm=norm.text(row.ref_roman),
-                        latency_ms=latency,
-                        retries=retries,
-                        error=error,
-                        dishes_expected=outcome.expected,
-                        dishes_found=outcome.found,
-                        dishes_missed=outcome.missed,
-                    )
+                result = UttResult(
+                    engine=engine.id,
+                    utt_id=row.utt_id,
+                    source=row.source,
+                    speaker_id=row.speaker_id,
+                    prompt_id=row.prompt_id,
+                    duration_ms=row.duration_ms,
+                    hypothesis=hypothesis,
+                    hypothesis_norm=" ".join(hyp_tokens),
+                    reference_norm=norm.text(row.ref_roman),
+                    latency_ms=latency,
+                    retries=retries,
+                    error=error,
+                    dishes_expected=outcome.expected,
+                    dishes_found=outcome.found,
+                    dishes_missed=outcome.missed,
                 )
+                results.append(result)
+                if on_result:
+                    on_result(result)
                 if progress and (i % 25 == 0 or i == len(rows)):
                     progress(f"{engine.id}: {i}/{len(rows)}")
         finally:
@@ -209,6 +312,7 @@ def summarize(
     dataset_files: dict[str, Path],
     threshold: float,
     created_at: dt.datetime,
+    resumed_clips: int = 0,
 ) -> dict[str, object]:
     sources = [s for s in SOURCES if any(r.source == s for r in rows)]
     engines_out = []
@@ -260,6 +364,7 @@ def summarize(
                 for s in sources
             },
         },
+        "resumed_clips": resumed_clips,
         "normaliser_version": NORMALISER_VERSION,
         "dish_match": {
             "threshold": threshold,

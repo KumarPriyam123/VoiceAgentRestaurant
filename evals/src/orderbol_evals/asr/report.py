@@ -68,6 +68,12 @@ def markdown(summary: Mapping[str, Any]) -> str:
                 f"{_cost(engine['price'])} | {s['failures']} | {s.get('retries', 'n/a')} |"
             )
         lines.append("")
+    resumed = summary.get("resumed_clips") or 0
+    if resumed:
+        lines.append(
+            f"{resumed} clip result(s) carried over from an interrupted attempt of this run "
+            "(same engines, clips, data files and scorer)."
+        )
     git = summary.get("git") or {}
     if git.get("commit"):
         lines.append(

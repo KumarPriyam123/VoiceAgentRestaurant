@@ -117,7 +117,7 @@ Not verified: microphone capture on real hardware, live calls to OpenAI (no key)
 | fw-small (local CPU, int8) | 27.5% | 9.4% | 14.8% (127/858) | 4,865 ms | 9,925 ms |
 | fw-large-v3-turbo (local CPU, int8) | pending: re-running | | | | |
 
-No engine failed a clip. The first API run predates the Retries column: Groq took over 2 s on 525 of 600 calls (retries, hence the re-run); every other engine on at most 3, too few to move p50 or p95. The local models run on this laptop's CPU (int8, beam 5) alongside other work, so their latency is a rough figure. fw-large-v3-turbo was lost twice to the laptop shutting down mid-run (see RETRO) and is running again.
+No engine failed a clip. The first API run predates the Retries column: Groq took over 2 s on 525 of 600 calls (retries, hence the re-run); every other engine on at most 3, too few to move p50 or p95. The local models run on this laptop's CPU (int8, beam 5) alongside other work, so their latency is a rough figure. fw-large-v3-turbo was lost three times to restarts mid-run (see RETRO); the runner now resumes, and it is running again.
 
 Read with care:
 
@@ -203,6 +203,8 @@ scripts/asr.sh live                  # paid smoke tests for every key in .env, a
 scripts/asr.sh live --yes -k groq    # one provider; prints what the engine heard
 ```
 
+An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same command is run again: each clip's result is saved under `evals/results/raw/asr/checkpoints/` (gitignored) as soon as it is scored, and the file is deleted once the results are written. `--fresh` starts over.
+
 ## Hazards in play
 
 - **Use `127.0.0.1`, not `localhost`, for local DSNs and service URLs** on Windows: `localhost` tries `::1` first and costs ~2 s per new connection. `.env.example` now uses `127.0.0.1`; an older `.env` may still say `localhost` (edit it by hand: `ensure_env` never rewrites existing values).
@@ -279,7 +281,6 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - P08 fine-tune must exclude every id in `evals/asr/TEST_SPEAKERS.txt`; keep the ASR normaliser and dish matcher as the shared scorer.
 - Streaming STT (P06): the engine protocol here is batch-only, one clip at a time.
 - Pipeline A (P06): if Deepgram `multi` is used, send at least ~0.5 s of audio before speech onset (VAD pre-roll); it dropped opening words on synthetic clips that start ~20 ms in. Re-check on real recordings first.
-- ASR runner: write each clip's result to the raw JSONL as it finishes and resume from it, so a crash or shutdown does not lose a multi-hour local run (it writes everything only at the end today).
 - Synthetic set: if it is ever regenerated, pad each clip with ~0.5 s of leading silence, as a browser capture would have.
 - Voice: signed table tokens and rate limits for `/ws/call` through the gateway (P09/P10); guests are anonymous and only Origin-checked now.
 - Voice: when the guest starts speaking while the previous utterance is still in STT, both utterances go to the agent in turn; consider merging them.
