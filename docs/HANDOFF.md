@@ -2,7 +2,7 @@
 
 ## Current state
 
-**P02 — Speech-recognition baseline: tooling built and tested; synthetic set measured, real recordings not made yet.** Branch `phase/p02-asr-baseline`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real-recordings table still needs speakers from Kumar (see Next). P01 is merged into `main` (`9449aea`). Remote: https://github.com/KumarPriyam123/VoiceAgentRestaurant (**public**); `main` and all phase branches pushed 2026-12-08. First CI run on `main` passed (lint, tests, 6 Docker builds: https://github.com/KumarPriyam123/VoiceAgentRestaurant/actions/runs/48038651141). CI runs on pushes to `main` and on pull requests only, so the P02 branch has not been through CI yet.
+**P02 — Speech-recognition baseline: tooling built and tested; synthetic set measured on 10 engine configurations, real recordings not made yet.** The first part (`phase/p02-asr-baseline`) is merged into `main` through pull request #1; the rest (port fix, local Whisper results, resumable runs) is on `phase/p02-asr-finish`. Everything that can be checked without recordings or API keys is done and green. The faster-whisper weights are downloaded (2.0 GB in `data/asr/models`, pinned commits) and both models load and transcribe on this laptop. The real-recordings table still needs speakers from Kumar (see Next). P01 is merged into `main` (`9449aea`). Remote: https://github.com/KumarPriyam123/VoiceAgentRestaurant (**public**); `main` and all phase branches pushed 2026-12-08. First CI run on `main` passed (lint, tests, 6 Docker builds: https://github.com/KumarPriyam123/VoiceAgentRestaurant/actions/runs/48038651141). CI runs on pushes to `main` and on pull requests only, so the P02 branch has not been through CI yet.
 
 P00 foundation and P01 order engine are unchanged (schema, seed of 77 dishes, pricing, confirmation tokens, cart/order engine with outbox, internal API; see `docs/DECISIONS.md`).
 
@@ -22,7 +22,7 @@ Definition of done (phase file), honestly:
 | DoD item | Status | Evidence |
 |---|---|---|
 | 150+ real utterances from 5+ speakers; consent recorded for each | **Not done** | Needs speakers; the helper and consent flow are tested with a fake microphone only (`test_speakers_record.py`) |
-| Table with ≥ 4 engine configurations, real and synthetic separate | **Not done** | 12 configurations wired; report separation tested with fake engines (`test_runner.py`), but no real numbers exist |
+| Table with ≥ 4 engine configurations, real and synthetic separate | **Half done** | Synthetic table has 10 configurations (Synthetic results below); report separation tested with fake engines (`test_runner.py`); no real-recordings table yet, and the two OpenAI configs need a key |
 | Normaliser: same sentence in Devanagari and Roman scores 0 errors | Done | `test_normaliser.py::test_same_sentence_in_devanagari_and_roman_scores_zero_errors`, and all 200 prompts (`::test_every_prompt_scores_zero_errors_across_scripts`) |
 | Dish-name error rate unit-tested on hand-made cases (alias, misspelling, missing) | Done | `test_dishes.py` |
 | Test speakers listed in `evals/asr/TEST_SPEAKERS.txt` | File exists, empty | `record.sh` adds each speaker on their first kept clip |
@@ -41,7 +41,7 @@ Not verified: microphone capture on real hardware, live calls to OpenAI (no key)
 
 ### Synthetic results (2026-12-08): synthetic audio only, never enough alone to pick an engine
 
-600 clips: 100 prompts read by 6 Sarvam `bulbul:v4-flash` voices, 28.7 min. Results files `evals/results/asr/20261208T164906Z.*` (API engines) and `20261208T182003Z.*` (Groq re-run after the latency fix; the first file's Groq latency is wrong, see RETRO), `20261208T230414Z.*` (fw-small). WER and dish errors are per corpus; latency is one request at a time from this laptop.
+600 clips: 100 prompts read by 6 Sarvam `bulbul:v4-flash` voices, 28.7 min. Results files `evals/results/asr/20261208T164906Z.*` (API engines) and `20261208T182003Z.*` (Groq re-run after the latency fix; the first file's Groq latency is wrong, see RETRO), `20261208T230414Z.*` (fw-small), `20261209T222342Z.*` (fw-large-v3-turbo). WER and dish errors are per corpus; latency is one request at a time from this laptop.
 
 | Engine | WER | CER | Dish-name error | p50 | p95 |
 |---|---:|---:|---:|---:|---:|
@@ -52,11 +52,11 @@ Not verified: microphone capture on real hardware, live calls to OpenAI (no key)
 | deepgram-nova3-hi | 2.8% | 1.3% | 1.2% (10/858) | 553 ms | 761 ms |
 | groq-whisper-large-v3 | 6.8% | 1.8% | 2.7% (23/858) | 489 ms | 696 ms |
 | deepgram-nova3-multi-menu-hints | 9.2% | 7.8% | 11.3% (97/858) | 839 ms | 1,466 ms |
+| fw-large-v3-turbo (local CPU, int8) | 9.2% | 2.9% | 5.8% (50/858) | 15,223 ms | 26,490 ms |
 | deepgram-nova3-multi | 9.6% | 8.3% | 11.0% (94/858) | 628 ms | 992 ms |
 | fw-small (local CPU, int8) | 27.5% | 9.4% | 14.8% (127/858) | 4,865 ms | 9,925 ms |
-| fw-large-v3-turbo (local CPU, int8) | pending: re-running | | | | |
 
-No engine failed a clip. The first API run predates the Retries column: Groq took over 2 s on 525 of 600 calls (retries, hence the re-run); every other engine on at most 3, too few to move p50 or p95. The local models run on this laptop's CPU (int8, beam 5) alongside other work, so their latency is a rough figure. fw-large-v3-turbo was lost three times to restarts mid-run (see RETRO); the runner now resumes, and it is running again.
+No engine failed a clip. The first API run predates the Retries column: Groq took over 2 s on 525 of 600 calls (retries, hence the re-run); every other engine on at most 3, too few to move p50 or p95. The local models run on this laptop's CPU (int8, beam 5) alongside other work, so their latency is a rough figure. fw-large-v3-turbo was lost three times to restarts mid-run before the runner could resume (see RETRO); its row is one uninterrupted run on committed code.
 
 Read with care:
 
@@ -64,6 +64,7 @@ Read with care:
 - **Deepgram `multi` drops the opening word or two on 66 of 600 clips** (e.g. "मैंगो लस्सी के साथ…" heard as "लस्सी के साथ…"); `hi` mode never does on the same audio. The synthetic clips start speech ~20 ms in. Re-sending 12 of the clipped clips with 500 ms of leading silence fixed all 12 (one-off probe, not in the results). Its keyterms cannot help a word it never transcribes, which is why the hint config is no better.
 - **Menu hints help ElevenLabs**: dish misses 13 → 1.
 - **fw-small is far behind every API engine** on the same clips (WER 27.5%, 127 of 858 dish names missed) and takes ~5 s per clip on this CPU.
+- **fw-large-v3-turbo is far better than fw-small but behind Groq's hosted Whisper large-v3** (WER 9.2% vs 6.8%, 50 vs 23 of 858 dish names missed), and takes 15 s (p50) for clips that average 2.9 s, about 5x slower than real time on this laptop's CPU: not usable for a live call without a GPU.
 - **Groq Whisper** mostly misspells English-origin dish words in Devanagari ("अमरिच्छरी फिश", "mix weight").
 
 ## How to run
@@ -129,7 +130,7 @@ Finish **P02**. Needed from Kumar, in this order:
 2. **OK for paid spend** (estimates at 2026-12-07 list prices, excl. GST, over ~10 min real + ~35 min synthetic): synthetic set 20,892 characters ≈ ₹42; Sarvam STT 2 modes ≈ ₹45 (Sarvam's ₹100 signup credit may cover it); OpenAI 2 configs ≈ $0.41 (≈ ₹38). Total ≈ ₹125. The new providers add ≈ ₹126 at list price (ElevenLabs 2 configs ≈ ₹31, Deepgram 3 configs ≈ ₹74, Groq ≈ ₹21 with the 10 s minimum) but should cost nothing within ElevenLabs' free 4.5 h/month, Deepgram's $200 credit and Groq's free tier. Each command shows its own estimate before spending.
 3. **5+ consenting adult speakers**, ~30 prompts each (`scripts/record.sh --speaker S01` … `S05`), 150+ utterances in total. Read them CONSENT.md (v2) first; the helper records consent.
 
-Then: `scripts/asr.sh check`, `scripts/eval.sh asr` (plan for the local models' CPU time: on this laptop about 7 s per clip for fw-small and 23 s for fw-large-v3-turbo, measured on one 5 s clip, so ~750 clips take roughly 1.5 h and 5 h; start with `--source real`), commit the results JSON/markdown and the manifest, tick the DoD items that are then true, and **ASK** Kumar which engine becomes pipeline A's default after he sees the real-recordings table.
+Then: `scripts/asr.sh check`, `scripts/eval.sh asr` (plan for the local models' CPU time: on this laptop the 600 synthetic clips, 28.7 min of audio, took about 1 h with fw-small and 2 h 45 min with fw-large-v3-turbo; an interrupted run resumes; start with `--source real`), commit the results JSON/markdown and the manifest, tick the DoD items that are then true, and **ASK** Kumar which engine becomes pipeline A's default after he sees the real-recordings table.
 
 The repo is public: never commit recordings, consent records, `.env` or raw results (all gitignored); commit author emails are visible.
 
