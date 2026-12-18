@@ -10,6 +10,7 @@ dependencies = [
   "langgraph-checkpoint-postgres==3.2.1",
   "mcp==2.3.0",
   "openai==3.66.0",
+  "orderbol-ordering",
   "psycopg-pool==3.3.4",
   "psycopg[binary]==3.3.10",
   "pycommon",

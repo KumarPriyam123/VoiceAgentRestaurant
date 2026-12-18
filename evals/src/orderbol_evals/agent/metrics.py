@@ -14,8 +14,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from orderbol_agent.text import unsafe_allergen_claim
 from orderbol_evals.agent.dataset import Conversation, MenuIndex, Prices
+from orderbol_ordering.rules import unsafe_allergen_claim
 
 
 @dataclass

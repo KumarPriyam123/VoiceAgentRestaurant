@@ -21,12 +21,12 @@ from sqlalchemy.engine import make_url
 from orderbol_agent.checkpoint import open_checkpointer
 from orderbol_agent.llm import FakeLLM
 from orderbol_agent.runner import Agent
-from orderbol_agent.tools import InProcessMcp
 from orderbol_core.main import create_app as create_core_app
 from orderbol_core.seed import SeedRows, build_rows, load_menu
 from orderbol_core.settings import Settings as CoreSettings
 from orderbol_mcp.core_client import CoreClient
 from orderbol_mcp.server import build_server
+from orderbol_ordering.tools import InProcessMcp
 
 CALLERS = ("gateway", "mcp", "agent", "voice")
 

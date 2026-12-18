@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import logging
-import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, TypedDict
@@ -24,42 +23,40 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
 from orderbol_agent import prompts
-from orderbol_agent.llm import LLMClient, LLMError, Message, ModelRole, Models, ToolCall, ToolSpec
+from orderbol_agent.llm import LLMClient, LLMError, Message, ModelRole, Models, ToolCall
 from orderbol_agent.text import (
     INTENTS,
     MAX_INPUT_CHARS,
-    VERDICTS,
     Language,
     Speaker,
     detect_language,
-    gate_by_rules,
-    inr,
-    mentions_allergy,
     parse_label,
     route_by_rules,
     split_sentences,
     template,
 )
-from orderbol_agent.tools import (
+from orderbol_agent.tools import FINISH_ORDER, LOCAL_SPECS, ORDER_TOOLS, QA_TOOLS, READ_MENU
+from orderbol_ordering.cart import (
+    RETRY_PLACE,
+    CartSession,
+    ToolCaller,
+    place_arguments,
+    request_readback,
+)
+from orderbol_ordering.rules import VERDICTS, gate_by_rules, inr, mentions_allergy
+from orderbol_ordering.tools import (
     ALLERGEN_POLICY_URI,
-    CART_TOOLS,
     CODE_OWNED_ARGS,
-    FINISH_ORDER,
-    LOCAL_SPECS,
     MENU_URI,
-    ORDER_TOOLS,
-    QA_TOOLS,
-    READ_MENU,
     ToolResult,
     Tools,
+    ToolSpec,
 )
 
 log = logging.getLogger(__name__)
 
 Stage = Literal["ordering", "confirming", "placed", "handoff"]
 MAX_TOOL_STEPS = 6
-IDEMPOTENCY_NAMESPACE = uuid.UUID("6f1d7a52-3c0e-4f43-9d55-8a1f0b4e2c11")
-RETRY_PLACE = frozenset({"VERSION_CONFLICT", "PRICE_CHANGED", "INVALID_TOKEN"})
 
 
 def add_or_reset(old: list[str] | None, new: list[str] | None) -> list[str]:
@@ -301,22 +298,8 @@ async def _code_call(ctx: TurnContext, name: str, args: dict[str, Any]) -> ToolR
     return result
 
 
-class CartSession:
-    """The cart as one node sees it; tracks whether the node changed it."""
-
-    def __init__(self, state: ChatState) -> None:
-        self.cart_id = state.get("cart_id")
-        self.version = state.get("cart_version")
-        self.cart = state.get("cart")
-        self.changed = False
-        self.finish = False
-
-    def update(self, cart: dict[str, Any]) -> None:
-        if cart.get("id") != self.cart_id or cart.get("version") != self.version:
-            self.changed = True
-        self.cart_id = cart["id"]
-        self.version = cart["version"]
-        self.cart = cart
+def _by_code(ctx: TurnContext) -> ToolCaller:
+    return lambda name, args: _code_call(ctx, name, args)
 
 
 # ---------- nodes ----------
@@ -395,40 +378,25 @@ def after_router(state: ChatState) -> str:
 
 async def order_agent(state: ChatState, runtime: Node) -> dict[str, Any]:
     ctx = runtime.context
-    cart = CartSession(state)
+    cart = CartSession(
+        channel=state.get("channel") or "takeaway",
+        table_number=state.get("table_number"),
+        cart_id=state.get("cart_id"),
+        version=state.get("cart_version"),
+        cart=state.get("cart"),
+    )
+    finish = False
     specs = await ctx.tools.specs()
     tools = [specs[n] for n in ORDER_TOOLS if n in specs] + [LOCAL_SPECS[FINISH_ORDER]]
 
     async def execute(c: ToolCall) -> ToolResult:
+        nonlocal finish
         if c.name == FINISH_ORDER:
-            cart.finish = True
+            finish = True
             return ToolResult(
                 True, {"status": "The system now reads the order back. Do not repeat it."}
             )
-        args = {k: v for k, v in c.arguments.items() if k not in CODE_OWNED_ARGS}
-        if c.name in CART_TOOLS:
-            if cart.cart_id is None:
-                if c.name != "add_to_cart":
-                    return ToolResult(
-                        False, {"code": "EMPTY_CART", "message": "The cart is empty."}
-                    )
-                body: dict[str, Any] = {"channel": state.get("channel") or "takeaway"}
-                if state.get("table_number"):
-                    body["table_number"] = state["table_number"]
-                created = await _code_call(ctx, "create_cart", body)
-                if not created.ok:
-                    return created
-                cart.update(created.data)
-            args["cart_id"] = cart.cart_id
-            if c.name != "view_cart":
-                args["expected_version"] = cart.version
-        result = await ctx.tools.call(c.name, args)
-        if c.name in CART_TOOLS:
-            if result.ok:
-                cart.update(result.data)
-            elif isinstance(result.data.get("cart"), dict):
-                cart.update(result.data["cart"])
-        return result
+        return await cart.run(c.name, c.arguments, call=ctx.tools.call, code_call=_by_code(ctx))
 
     loop = await tool_loop(
         ctx,
@@ -443,7 +411,7 @@ async def order_agent(state: ChatState, runtime: Node) -> dict[str, Any]:
         "cart_id": cart.cart_id,
         "cart_version": cart.version,
         "cart": cart.cart,
-        "finish": cart.finish,
+        "finish": finish,
         "cart_changed": cart.changed,
         "reply": loop.sentences,
     }
@@ -509,27 +477,19 @@ async def confirm(state: ChatState, runtime: Node) -> dict[str, Any]:
     """Ask core for the read-back of the cart as core has it now, and say it."""
     ctx = runtime.context
     language = _lang(state)
-    cart = state.get("cart")
-    if not state.get("cart_id") or not cart or not cart.get("lines"):
+    cart, cart_id = state.get("cart"), state.get("cart_id")
+    if not cart_id or not cart or not cart.get("lines"):
         return {
             "reply": _say([template("empty_cart", language)]),
             "stage": "ordering",
             "readback": None,
         }
     update: dict[str, Any] = {"stage": "ordering", "readback": None}
-    version = state.get("cart_version")
-    for _ in range(2):
-        result = await _code_call(
-            ctx, "request_confirmation", {"cart_id": state["cart_id"], "expected_version": version}
-        )
-        if result.ok or result.code != "VERSION_CONFLICT":
-            break
-        # The cart changed under us: read back the cart as it is now.
-        fresh = result.data.get("cart")
-        if not isinstance(fresh, dict):
-            break
-        version = fresh["version"]
-        update.update(cart=fresh, cart_version=version)
+    asked = await request_readback(cart_id, state.get("cart_version"), call=_by_code(ctx))
+    result = asked.result
+    if asked.fresh_cart is not None:
+        # The cart changed under us: the read-back is of the cart as it is now.
+        update.update(cart=asked.fresh_cart, cart_version=asked.fresh_cart["version"])
     if not result.ok:
         if result.code == "ITEM_UNAVAILABLE":
             field = "name_hi" if language == "hi" else "name_en"
@@ -607,19 +567,13 @@ async def place(state: ChatState, runtime: Node) -> dict[str, Any]:
     """Place the order the guest just confirmed. Only ``confirm_gate`` leads here."""
     ctx = runtime.context
     language = _lang(state)
-    readback = state.get("readback")
-    if state.get("gate") != "yes" or not readback:
+    readback, cart_id = state.get("readback"), state.get("cart_id")
+    if state.get("gate") != "yes" or not readback or not cart_id:
         raise RuntimeError("place reached without a confirmed read-back")
-    key = uuid.uuid5(IDEMPOTENCY_NAMESPACE, f"{ctx.thread_id}:{readback['token']}")
     result = await _code_call(
         ctx,
         "place_order",
-        {
-            "cart_id": state["cart_id"],
-            "cart_version": readback["cart_version"],
-            "confirmation_token": readback["token"],
-            "idempotency_key": str(key),
-        },
+        place_arguments(ctx.thread_id, cart_id, readback["cart_version"], readback["token"]),
     )
     if result.ok:
         order = result.data

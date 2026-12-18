@@ -27,7 +27,7 @@ from orderbol_agent.checkpoint import open_checkpointer
 from orderbol_agent.llm import LLMClient, ModelRole, Models
 from orderbol_agent.runner import Agent
 from orderbol_agent.settings import Settings
-from orderbol_agent.tools import HttpMcp, McpConnector
+from orderbol_ordering.tools import HttpMcp, McpConnector
 from pycommon.app import create_base_app
 from pycommon.auth import InternalAuth
 from pycommon.settings import secret_value

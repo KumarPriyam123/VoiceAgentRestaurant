@@ -1,0 +1,13 @@
+[project]
+name = "orderbol-ordering"
+version = "0.1.0"
+description = "Ordering rules and the MCP tool client shared by the OrderBol agent and voice services"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "httpx2==2.18.0",
+  "mcp==2.3.0",
+]
+
+[build-system]
+requires = ["uv_build==0.12.1"]
+build-backend = "uv_build"

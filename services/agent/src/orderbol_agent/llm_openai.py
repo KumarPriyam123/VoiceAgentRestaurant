@@ -21,9 +21,9 @@ from orderbol_agent.llm import (
     ModelRole,
     TextSink,
     ToolCall,
-    ToolSpec,
     Usage,
 )
+from orderbol_ordering.tools import ToolSpec
 
 
 def to_input(messages: Sequence[Message]) -> list[Any]:

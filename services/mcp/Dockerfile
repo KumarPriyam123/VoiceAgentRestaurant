@@ -11,6 +11,7 @@ WORKDIR /app
 # Workspace metadata first so dependency layers cache across source changes.
 COPY pyproject.toml uv.lock ./
 COPY packages/pycommon/pyproject.toml packages/pycommon/pyproject.toml
+COPY packages/ordering/pyproject.toml packages/ordering/pyproject.toml
 COPY services/core/pyproject.toml services/core/pyproject.toml
 COPY services/mcp/pyproject.toml services/mcp/pyproject.toml
 COPY services/agent/pyproject.toml services/agent/pyproject.toml

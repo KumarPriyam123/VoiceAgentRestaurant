@@ -8,6 +8,7 @@ dependencies = [
   "orderbol-core",
   "orderbol-mcp",
   "orderbol-agent",
+  "orderbol-ordering",
   "httpx2==2.18.0",
   "jiwer==4.0.0",
   "rapidfuzz==3.14.7",

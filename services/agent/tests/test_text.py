@@ -2,15 +2,9 @@
 
 import pytest
 
-from orderbol_agent.text import (
-    Speaker,
-    detect_language,
-    gate_by_rules,
-    inr,
-    route_by_rules,
-    unsafe_allergen_claim,
-)
+from orderbol_agent.text import Speaker, detect_language, route_by_rules
 from orderbol_core.domain.readback import format_inr
+from orderbol_ordering.rules import gate_by_rules, inr, unsafe_allergen_claim
 
 
 @pytest.mark.parametrize(

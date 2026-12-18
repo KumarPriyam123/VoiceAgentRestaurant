@@ -21,7 +21,7 @@ from mcp.server import MCPServer
 from orderbol_agent.checkpoint import open_checkpointer
 from orderbol_agent.llm import FakeLLM, FakeRequest, LLMResponse, call, say
 from orderbol_agent.runner import Agent
-from orderbol_agent.tools import InProcessMcp
+from orderbol_ordering.tools import InProcessMcp
 
 pytestmark = pytest.mark.pg
 

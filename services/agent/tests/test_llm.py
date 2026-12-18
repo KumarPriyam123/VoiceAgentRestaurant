@@ -7,11 +7,12 @@ from typing import Any
 
 import pytest
 
-from orderbol_agent.llm import ModelRole, ToolSpec
+from orderbol_agent.llm import ModelRole
 from orderbol_agent.llm_anthropic import to_messages
 from orderbol_agent.llm_openai import to_input, to_tools
 from orderbol_agent.main import llm_for, models_for
 from orderbol_agent.settings import Settings
+from orderbol_ordering.tools import ToolSpec
 
 TOOL_LOOP: list[dict[str, Any]] = [
     {"role": "user", "content": "2 naan"},

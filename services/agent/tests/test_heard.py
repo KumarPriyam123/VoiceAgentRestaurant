@@ -16,7 +16,7 @@ from orderbol_agent.llm import FakeLLM, call, say
 from orderbol_agent.main import create_app
 from orderbol_agent.runner import Agent
 from orderbol_agent.settings import Settings
-from orderbol_agent.tools import InProcessMcp
+from orderbol_ordering.tools import InProcessMcp
 
 
 def test_heard_cuts_the_last_assistant_message_only() -> None:

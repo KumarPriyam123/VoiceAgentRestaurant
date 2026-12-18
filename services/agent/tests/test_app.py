@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from orderbol_agent.llm import FakeLLM, call, say
 from orderbol_agent.main import create_app
 from orderbol_agent.settings import Settings
-from orderbol_agent.tools import InProcessMcp
+from orderbol_ordering.tools import InProcessMcp
 
 
 def _settings(**overrides: Any) -> Settings:

@@ -11,6 +11,7 @@ WORKDIR /app
 # Workspace metadata first so dependency layers cache across source changes.
 COPY pyproject.toml uv.lock ./
 COPY packages/pycommon/pyproject.toml packages/pycommon/pyproject.toml
+COPY packages/ordering/pyproject.toml packages/ordering/pyproject.toml
 COPY services/core/pyproject.toml services/core/pyproject.toml
 COPY services/mcp/pyproject.toml services/mcp/pyproject.toml
 COPY services/agent/pyproject.toml services/agent/pyproject.toml
@@ -18,6 +19,7 @@ COPY services/voice/pyproject.toml services/voice/pyproject.toml
 COPY evals/pyproject.toml evals/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv     uv sync --frozen --no-dev --no-install-workspace --package orderbol-voice
 COPY packages/pycommon packages/pycommon
+COPY packages/ordering packages/ordering
 COPY services/voice services/voice
 RUN --mount=type=cache,target=/root/.cache/uv     uv sync --frozen --no-dev --no-editable --package orderbol-voice
 

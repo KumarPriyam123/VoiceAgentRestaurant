@@ -17,29 +17,10 @@ from langgraph.graph.state import CompiledStateGraph
 
 from orderbol_agent.graph import HEARD, ChatState, TurnContext, build_graph
 from orderbol_agent.llm import LLMClient, Models
-from orderbol_agent.tools import McpConnector
+from orderbol_ordering.cart import cart_view
+from orderbol_ordering.tools import McpConnector
 
 Channel = Literal["dine_in", "takeaway"]
-
-
-def cart_view(cart: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not cart:
-        return None
-    return {
-        "id": cart["id"],
-        "version": cart["version"],
-        "lines": [
-            {
-                "item_id": line["item_id"],
-                "name_en": line["name_en"],
-                "qty": line["qty"],
-                "options": [o["slug"] for o in line.get("options", [])],
-                "line_total_paise": line["line_total_paise"],
-            }
-            for line in cart.get("lines", [])
-        ],
-        "total_paise": cart["totals"]["total_paise"],
-    }
 
 
 class Agent:

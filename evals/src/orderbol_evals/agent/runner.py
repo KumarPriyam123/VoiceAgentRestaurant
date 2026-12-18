@@ -19,7 +19,6 @@ from sqlalchemy import select
 from orderbol_agent.checkpoint import open_checkpointer
 from orderbol_agent.llm import LLMClient, Models
 from orderbol_agent.runner import Agent
-from orderbol_agent.tools import InProcessMcp
 from orderbol_core.db import create_engine
 from orderbol_core.main import create_app as create_core_app
 from orderbol_core.schema import restaurants
@@ -31,6 +30,7 @@ from orderbol_evals.agent.dataset import Conversation, Dataset
 from orderbol_evals.agent.metrics import ConvResult, TurnRecord
 from orderbol_mcp.core_client import CoreClient
 from orderbol_mcp.server import build_server
+from orderbol_ordering.tools import InProcessMcp
 
 CALLERS = ("gateway", "mcp", "agent", "voice")
 

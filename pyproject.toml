@@ -23,6 +23,7 @@ package = false
 [tool.uv.workspace]
 members = [
   "packages/pycommon",
+  "packages/ordering",
   "services/core",
   "services/mcp",
   "services/agent",
@@ -32,6 +33,7 @@ members = [
 
 [tool.uv.sources]
 pycommon = { workspace = true }
+orderbol-ordering = { workspace = true }
 orderbol-core = { workspace = true }
 orderbol-mcp = { workspace = true }
 orderbol-agent = { workspace = true }
@@ -49,6 +51,7 @@ pythonpath = ["services/core/tests", "services/agent/tests", "services/voice/tes
 testpaths = [
   "tests",
   "packages/pycommon/tests",
+  "packages/ordering/tests",
   "services/core/tests",
   "services/mcp/tests",
   "services/agent/tests",
@@ -77,7 +80,8 @@ ignore = ["S101"]  # asserts are fine in tests; production code uses explicit ch
 
 [tool.ruff.lint.isort]
 known-first-party = [
-  "pycommon", "orderbol_core", "orderbol_mcp", "orderbol_agent", "orderbol_voice", "orderbol_evals",
+  "pycommon", "orderbol_ordering", "orderbol_core", "orderbol_mcp", "orderbol_agent",
+  "orderbol_voice", "orderbol_evals",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -95,6 +99,7 @@ plugins = ["pydantic.mypy"]
 explicit_package_bases = true
 mypy_path = [
   "packages/pycommon/src",
+  "packages/ordering/src",
   "services/core/src",
   "services/mcp/src",
   "services/agent/src",

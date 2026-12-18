@@ -8,6 +8,7 @@ dependencies = [
   "httpx2==2.18.0",
   "numpy==2.5.5",
   "onnxruntime==1.32.0",
+  "orderbol-ordering",
   "uvicorn[standard]==0.55.0",
 ]
 

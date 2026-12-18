@@ -9,6 +9,7 @@ members = [
     "orderbol-core",
     "orderbol-evals",
     "orderbol-mcp",
+    "orderbol-ordering",
     "orderbol-voice",
     "pycommon",
 ]
@@ -1094,6 +1095,7 @@ dependencies = [
     { name = "langgraph-checkpoint-postgres" },
     { name = "mcp" },
     { name = "openai" },
+    { name = "orderbol-ordering" },
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-pool" },
     { name = "pycommon" },
@@ -1108,6 +1110,7 @@ requires-dist = [
     { name = "langgraph-checkpoint-postgres", specifier = "==3.2.1" },
     { name = "mcp", specifier = "==2.3.0" },
     { name = "openai", specifier = "==3.66.0" },
+    { name = "orderbol-ordering", editable = "packages/ordering" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "psycopg-pool", specifier = "==3.3.4" },
     { name = "pycommon", editable = "packages/pycommon" },
@@ -1160,6 +1163,7 @@ dependencies = [
     { name = "orderbol-agent" },
     { name = "orderbol-core" },
     { name = "orderbol-mcp" },
+    { name = "orderbol-ordering" },
     { name = "pycommon" },
     { name = "rapidfuzz" },
 ]
@@ -1181,6 +1185,7 @@ requires-dist = [
     { name = "orderbol-agent", editable = "services/agent" },
     { name = "orderbol-core", editable = "services/core" },
     { name = "orderbol-mcp", editable = "services/mcp" },
+    { name = "orderbol-ordering", editable = "packages/ordering" },
     { name = "pycommon", editable = "packages/pycommon" },
     { name = "rapidfuzz", specifier = "==3.14.7" },
     { name = "sounddevice", marker = "extra == 'record'", specifier = "==0.5.6" },
@@ -1205,6 +1210,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "orderbol-ordering"
+version = "0.1.0"
+source = { editable = "packages/ordering" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "mcp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx2", specifier = "==2.18.0" },
+    { name = "mcp", specifier = "==2.3.0" },
+]
+
+[[package]]
 name = "orderbol-voice"
 version = "0.1.0"
 source = { editable = "services/voice" }
@@ -1212,6 +1232,7 @@ dependencies = [
     { name = "httpx2" },
     { name = "numpy" },
     { name = "onnxruntime" },
+    { name = "orderbol-ordering" },
     { name = "pycommon" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1221,6 +1242,7 @@ requires-dist = [
     { name = "httpx2", specifier = "==2.18.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "onnxruntime", specifier = "==1.32.0" },
+    { name = "orderbol-ordering", editable = "packages/ordering" },
     { name = "pycommon", editable = "packages/pycommon" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.55.0" },
 ]

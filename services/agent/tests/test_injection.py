@@ -10,14 +10,9 @@ from agent_testkit import kinds, thread, tool_calls
 
 from orderbol_agent.llm import FakeLLM, call, calls, say
 from orderbol_agent.runner import Agent
-from orderbol_agent.tools import (
-    CODE_ONLY_TOOLS,
-    CODE_OWNED_ARGS,
-    LOCAL_SPECS,
-    ORDER_TOOLS,
-    QA_TOOLS,
-)
+from orderbol_agent.tools import LOCAL_SPECS, ORDER_TOOLS, QA_TOOLS
 from orderbol_mcp.core_client import CoreClient
+from orderbol_ordering.tools import CODE_ONLY_TOOLS, CODE_OWNED_ARGS
 
 pytestmark = pytest.mark.pg
 

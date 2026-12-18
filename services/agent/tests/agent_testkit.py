@@ -14,11 +14,11 @@ import httpx2
 from orderbol_agent.checkpoint import open_checkpointer
 from orderbol_agent.llm import FakeRequest, LLMClient, LLMResponse, ModelRole, Models, call
 from orderbol_agent.runner import Agent
-from orderbol_agent.tools import InProcessMcp
 from orderbol_core.main import create_app as create_core_app
 from orderbol_core.settings import Settings as CoreSettings
 from orderbol_mcp.core_client import CoreClient
 from orderbol_mcp.server import build_server
+from orderbol_ordering.tools import InProcessMcp
 
 CHECKPOINT_SCHEMA = "langgraph"
 MODELS = Models(large=ModelRole("fake-large", None, 1000), small=ModelRole("fake-small", None, 100))

@@ -14,8 +14,8 @@ PID_DIR="$RUN_DIR/pids"
 SERVICES=(
   "core|8001|/healthz|uv run --no-sync uvicorn orderbol_core.main:create_app --factory --host 127.0.0.1 --port 8001 --reload --reload-dir services/core/src --reload-dir packages/pycommon/src"
   "mcp|8002|/healthz|uv run --no-sync uvicorn orderbol_mcp.main:create_app --factory --host 127.0.0.1 --port 8002 --reload --reload-dir services/mcp/src --reload-dir packages/pycommon/src"
-  "agent|8003|/healthz|uv run --no-sync uvicorn orderbol_agent.main:create_app --factory --host 127.0.0.1 --port 8003 --reload --reload-dir services/agent/src --reload-dir packages/pycommon/src"
-  "voice|8004|/healthz|uv run --no-sync uvicorn orderbol_voice.main:create_app --factory --host 127.0.0.1 --port 8004 --reload --reload-dir services/voice/src --reload-dir packages/pycommon/src"
+  "agent|8003|/healthz|uv run --no-sync uvicorn orderbol_agent.main:create_app --factory --host 127.0.0.1 --port 8003 --reload --reload-dir services/agent/src --reload-dir packages/pycommon/src --reload-dir packages/ordering/src"
+  "voice|8004|/healthz|uv run --no-sync uvicorn orderbol_voice.main:create_app --factory --host 127.0.0.1 --port 8004 --reload --reload-dir services/voice/src --reload-dir packages/pycommon/src --reload-dir packages/ordering/src"
   "gateway|4000|/healthz|pnpm --filter @orderbol/gateway run dev"
   "web|3000|/healthz|pnpm --filter @orderbol/web run dev"
 )
