@@ -613,6 +613,8 @@ class CallIn(_Strict):
     pipeline: Literal["A", "B", "C"]
     channel: Literal["dine_in", "takeaway"]
     table_number: int | None = Field(None, ge=1, le=999)
+    # the written script a test call follows (evals/voice); never set for guests
+    script_id: str | None = Field(None, pattern=r"^[A-Za-z0-9-]{1,40}$")
 
 
 class CallCreated(BaseModel):
@@ -659,6 +661,8 @@ class CallSummaryOut(BaseModel):
     recording_path: str | None
     turns: int
     latency_marks: list[dict[str, Any]]
+    cost_estimate_paise: int | None
+    script_id: str | None
 
 
 class CallDetailOut(CallSummaryOut):

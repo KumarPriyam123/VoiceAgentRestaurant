@@ -366,6 +366,8 @@ def _summary(row: calls.CallRow) -> CallSummaryOut:
         recording_path=row.recording_path,
         turns=row.turns,
         latency_marks=row.latency_marks,
+        cost_estimate_paise=row.cost_estimate_paise,
+        script_id=row.script_id,
     )
 
 
@@ -384,6 +386,7 @@ def call_router(deps: CoreDeps) -> APIRouter:
                 pipeline=body.pipeline,
                 channel=body.channel,
                 table_number=body.table_number,
+                script_id=body.script_id,
             )
         return CallCreated(call_id=call_id)
 

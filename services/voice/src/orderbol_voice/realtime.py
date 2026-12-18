@@ -44,6 +44,7 @@ from orderbol_ordering.rules import gate_by_rules, mentions_allergy, unsafe_alle
 from orderbol_ordering.tools import McpConnector, ToolResult, Tools, ToolSpec, unavailable
 from orderbol_voice.base import BaseCall, CallLimits, Segment
 from orderbol_voice.clients import CallsClient, ServiceError
+from orderbol_voice.costs import RealtimeUsage, pipeline_b
 from orderbol_voice.engines import EngineError, Tts
 from orderbol_voice.heard import Segment as HeardSegment
 from orderbol_voice.heard import heard_text
@@ -135,32 +136,6 @@ class GuestTurn:
     closed: bool = False
 
 
-@dataclass
-class Usage:
-    """What the realtime session billed, summed over the call."""
-
-    text_in: int = 0
-    audio_in: int = 0
-    cached_text_in: int = 0
-    cached_audio_in: int = 0
-    text_out: int = 0
-    audio_out: int = 0
-    guest_audio_ms: float = 0.0
-
-    def add(self, usage: Any) -> None:
-        if not isinstance(usage, dict):
-            return
-        into = usage.get("input_token_details") or {}
-        cached = into.get("cached_tokens_details") or {}
-        out = usage.get("output_token_details") or {}
-        self.text_in += int(into.get("text_tokens") or 0)
-        self.audio_in += int(into.get("audio_tokens") or 0)
-        self.cached_text_in += int(cached.get("text_tokens") or 0)
-        self.cached_audio_in += int(cached.get("audio_tokens") or 0)
-        self.text_out += int(out.get("text_tokens") or 0)
-        self.audio_out += int(out.get("audio_tokens") or 0)
-
-
 class _NoTools:
     """Stands in when the MCP server cannot be reached: every call says so."""
 
@@ -180,7 +155,13 @@ class RealtimeCall(BaseCall):
     max_text_frame = MAX_OFFER_FRAME
 
     def __init__(
-        self, ws: WebSocket, deps: RealtimeDeps, *, channel: str, table_number: int | None
+        self,
+        ws: WebSocket,
+        deps: RealtimeDeps,
+        *,
+        channel: str,
+        table_number: int | None,
+        script_id: str | None = None,
     ) -> None:
         super().__init__(
             ws,
@@ -189,9 +170,10 @@ class RealtimeCall(BaseCall):
             limits=deps.limits,
             channel=channel,
             table_number=table_number,
+            script_id=script_id,
         )
         self.deps = deps
-        self.usage = Usage()
+        self.usage = RealtimeUsage()
         self._instructions = instructions(deps.dishes, table_number)
         self._tools: list[dict[str, Any]] = []
         self._offer: asyncio.Future[str] = self._loop.create_future()
@@ -284,6 +266,16 @@ class RealtimeCall(BaseCall):
             async with asyncio.timeout(DRAIN_TIMEOUT_S):
                 while self._log:
                     await self._write_next(wait_s=0.5)
+
+    async def _end_fields(self) -> dict[str, Any]:
+        cost = pipeline_b(
+            model=self.deps.config.model,
+            transcribe_model=self.deps.config.transcribe_model,
+            usage=self.usage,
+            tts=self.deps.tts.name,
+            tts_chars=self.tts_chars,
+        )
+        return {"cost_estimate_paise": cost}
 
     async def _hang_up(self) -> None:
         if self._creating is None:

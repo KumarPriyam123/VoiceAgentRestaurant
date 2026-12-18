@@ -358,6 +358,7 @@ calls = Table(
     Column("cost_estimate_paise", Integer, nullable=True),
     Column("outcome", Text, nullable=True),
     Column("recording_path", Text, nullable=True),
+    Column("script_id", Text, nullable=True),
     _created(),
     CheckConstraint(_in("pipeline", PIPELINES), name="pipeline"),
     CheckConstraint(_in("channel", CHANNELS), name="channel"),

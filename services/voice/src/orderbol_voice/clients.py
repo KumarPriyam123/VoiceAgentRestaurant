@@ -34,7 +34,14 @@ class AgentClient(Protocol):
 
 
 class CallsClient(Protocol):
-    async def create(self, *, pipeline: str, channel: str, table_number: int | None) -> str: ...
+    async def create(
+        self,
+        *,
+        pipeline: str,
+        channel: str,
+        table_number: int | None,
+        script_id: str | None = None,
+    ) -> str: ...
 
     async def consent(self, call_id: str) -> None: ...
 
@@ -51,6 +58,7 @@ class CallsClient(Protocol):
         outcome: str,
         cart_id: str | None,
         recording_path: str | None,
+        cost_estimate_paise: int | None = None,
     ) -> None: ...
 
     async def dish_names(self) -> list[str]: ...
@@ -140,8 +148,20 @@ class HttpCalls:
         _check(resp, what)
         return resp
 
-    async def create(self, *, pipeline: str, channel: str, table_number: int | None) -> str:
-        body = {"pipeline": pipeline, "channel": channel, "table_number": table_number}
+    async def create(
+        self,
+        *,
+        pipeline: str,
+        channel: str,
+        table_number: int | None,
+        script_id: str | None = None,
+    ) -> str:
+        body = {
+            "pipeline": pipeline,
+            "channel": channel,
+            "table_number": table_number,
+            "script_id": script_id,
+        }
         resp = await self._post("/calls", body, "create call")
         return str(UUID(resp.json()["call_id"]))
 
@@ -164,8 +184,14 @@ class HttpCalls:
         outcome: str,
         cart_id: str | None,
         recording_path: str | None,
+        cost_estimate_paise: int | None = None,
     ) -> None:
-        body = {"outcome": outcome, "cart_id": cart_id, "recording_path": recording_path}
+        body = {
+            "outcome": outcome,
+            "cart_id": cart_id,
+            "recording_path": recording_path,
+            "cost_estimate_paise": cost_estimate_paise,
+        }
         await self._post(f"/calls/{call_id}/end", body, "end call")
 
     async def dish_names(self) -> list[str]:

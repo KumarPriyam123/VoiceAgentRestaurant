@@ -21,9 +21,10 @@ from typing import Any
 
 from fastapi import WebSocket
 
-from orderbol_voice.audio import MAX_CLIENT_FRAME_BYTES
+from orderbol_voice.audio import MAX_CLIENT_FRAME_BYTES, ms_of
 from orderbol_voice.base import BaseCall, CallLimits, Segment
 from orderbol_voice.clients import AgentClient, CallsClient, ServiceError
+from orderbol_voice.costs import pipeline_a
 from orderbol_voice.endpoint import EndpointConfig, Endpointer, SpeechEnded, SpeechStarted
 from orderbol_voice.engines import EngineError, Stt, Tts
 from orderbol_voice.heard import Segment as HeardSegment
@@ -91,6 +92,7 @@ class CallSession(BaseCall):
         *,
         channel: str,
         table_number: int | None,
+        script_id: str | None = None,
     ) -> None:
         super().__init__(
             ws,
@@ -99,6 +101,7 @@ class CallSession(BaseCall):
             limits=deps.limits,
             channel=channel,
             table_number=table_number,
+            script_id=script_id,
         )
         self.deps = deps
         self._frames: asyncio.Queue[bytes] = asyncio.Queue(FRAME_QUEUE)
@@ -109,6 +112,8 @@ class CallSession(BaseCall):
         self._reply: Reply | None = None
         self._job: asyncio.Task[None] | None = None
         self._interrupting: asyncio.Task[None] | None = None
+        self._stt_ms = 0.0
+        self._llm: dict[str, tuple[int, int]] = {}  # model -> tokens in, out
         self._muted = False
         self._recording: Recording | None = None
         self.stats = {"frames": 0, "dropped_before_consent": 0, "dropped_overflow": 0}
@@ -155,10 +160,18 @@ class CallSession(BaseCall):
                 await asyncio.wait_for(self._settle(reply), SETTLE_TIMEOUT_S)
 
     async def _end_fields(self) -> dict[str, Any]:
-        if self._recording is None:
-            return {}
-        await self._recording.close()
-        return {"recording_path": self._recording.relative}
+        cost = pipeline_a(
+            stt=self.deps.stt.name,
+            stt_ms=self._stt_ms,
+            tts=self.deps.tts.name,
+            tts_chars=self.tts_chars,
+            llm=self._llm,
+        )
+        fields: dict[str, Any] = {"cost_estimate_paise": cost}
+        if self._recording is not None:
+            await self._recording.close()
+            fields["recording_path"] = self._recording.relative
+        return fields
 
     async def _before_consent(self) -> bool:
         self._recording = await Recording.open(self.deps.recordings, self.call_id)
@@ -244,6 +257,7 @@ class CallSession(BaseCall):
         turn = self._turn
         marks: dict[str, float] = {"speech_end": utterance.speech_end_ms}
         await self._state("thinking")
+        self._stt_ms += ms_of(len(utterance.audio))
         try:
             text = await self.deps.stt.transcribe(utterance.audio)
         except EngineError:
@@ -295,6 +309,12 @@ class CallSession(BaseCall):
                             "order_number": event.get("order_number"),
                             "total_paise": event.get("total_paise"),
                         }
+                    )
+                elif kind == "llm":
+                    n_in, n_out = self._llm.get(event["model"], (0, 0))
+                    self._llm[event["model"]] = (
+                        n_in + event["input_tokens"],
+                        n_out + event["output_tokens"],
                     )
                 elif kind == "handoff":
                     self._handoff = True

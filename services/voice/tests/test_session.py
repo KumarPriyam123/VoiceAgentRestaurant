@@ -12,6 +12,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from orderbol_voice.audio import FRAME_BYTES, tone
 from orderbol_voice.base import CallLimits
+from orderbol_voice.costs import pipeline_a
 from orderbol_voice.endpoint import EndpointConfig
 from orderbol_voice.fakes import FakeAgent, FakeCalls, FakeStt, FakeTts, reply
 from orderbol_voice.main import create_app
@@ -90,6 +91,7 @@ async def test_a_notice_stopped_early_ends_the_call_without_consent(tmp_path: Pa
         "outcome": "hangup",
         "cart_id": None,
         "recording_path": None,
+        "cost_estimate_paise": None,  # the fake engines have no price
     }
     assert not (tmp_path / call_id).exists()
 
@@ -156,6 +158,7 @@ async def test_a_turn_reports_every_latency_mark_and_the_order(tmp_path: Path) -
             reply(
                 "Order place ho gaya, number 12.",
                 placed={"order_number": 12, "cart_version": 3, "total_paise": 25200},
+                llm={"model": "gpt-6.2-sol", "input_tokens": 3000, "output_tokens": 200},
             )
         ]
     )
@@ -169,7 +172,9 @@ async def test_a_turn_reports_every_latency_mark_and_the_order(tmp_path: Path) -
 
     agent.stream_turn = with_cart  # type: ignore[method-assign]
     calls = FakeCalls()
-    app = _app(tmp_path, agent=agent, calls=calls, stt=FakeStt(["haan"]))
+    stt, tts = FakeStt(["haan"]), FakeTts()
+    stt.name, tts.name = "sarvam-saaras-v4-codemix", "sarvam-bulbul-v4-flash"
+    app = _app(tmp_path, agent=agent, calls=calls, stt=stt, tts=tts)
     async with serve(app) as base, Guest.call(base) as guest:
         await guest.consent()
         call_id = guest.events[0]["call_id"]
@@ -191,6 +196,13 @@ async def test_a_turn_reports_every_latency_mark_and_the_order(tmp_path: Path) -
         "outcome": "placed",
         "cart_id": cart["id"],
         "recording_path": call_id,
+        "cost_estimate_paise": pipeline_a(
+            stt=stt.name,
+            stt_ms=stt.audio_ms[0],
+            tts=tts.name,
+            tts_chars=sum(map(len, tts.texts)),
+            llm={"gpt-6.2-sol": (3000, 200)},
+        ),
     }
     assert set(calls.calls[call_id].marks[0]) == {"turn", "truncated", *names}
 

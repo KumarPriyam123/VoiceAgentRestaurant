@@ -1,5 +1,29 @@
 # HANDOFF
 
+
+## P07 in progress (branch `phase/p07-voice-pipeline-b`, stopped 2026-12-18)
+
+Built, with tests on real Postgres against a fake realtime API: `packages/ordering` (gate rules, cart session and MCP client shared by both pipelines), `/ws/realtime` in `services/voice` (`realtime.py`, `realtime_client.py`, `realtime_prompt.py`), the server-run read-back gate, cost estimates and `script_id` per call (core migration 0003).
+
+Design choices still to be written into DECISIONS:
+
+- The unified `POST /v1/realtime/calls` is used instead of the phase file's browser secret, so the browser holds no OpenAI credential and the call id comes from OpenAI's `Location` header.
+- The read-back is spoken by our own text-to-speech, because the model's speech cannot be checked against the cart. The gate uses rules only, with no model fallback.
+- Pipeline B records no audio, only transcripts.
+
+Left for P07:
+
+1. Web page for pipeline B (`offer`/`answer`/`connected`, `caption` messages) and the bundle scan for keys.
+2. A-vs-B comparison suite (`scripts/eval.sh voice`, 10 scripts in `evals/voice/`).
+3. `docs/voice-protocol.md`, DECISIONS, RETRO and the phase file's boxes.
+4. `scripts/lint.sh` and the full `scripts/test.sh`: neither has been run on this branch.
+
+Not verified: nothing has run against the real OpenAI API. In particular, whether the sideband sees `session.updated` for changes the browser makes, and whether `gpt-transcribe` works inside a realtime session, come from the docs only.
+
+Timing: on 2026-12-18 `test_load.py` missed its 50 ms p99 limit twice in combined runs (59 ms in the first), and `test_a_lost_answer_does_not_order_twice` timed out once. Both passed when run alone. The laptop was on battery with the CPU about 60% busy, the likely cause but not proven. Rerun on mains power before trusting or changing either.
+
+The dev database needs `alembic upgrade head` for migration 0003 before voice calls work from this branch.
+
 ## Current state
 
 **P06 — Voice pipeline A: built and tested with fake engines; the video, the 10 live calls, the STT pick and the TTS comparison wait on a person.** Branch `phase/p06-voice-pipeline-a` (cut from P05, not pushed).

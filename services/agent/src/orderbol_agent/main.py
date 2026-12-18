@@ -91,7 +91,7 @@ class HeardOut(BaseModel):
 
 
 CHAT_EVENTS = frozenset({"text", "done"})
-VOICE_EVENTS = frozenset({"text", "readback", "placed", "handoff", "done"})
+VOICE_EVENTS = frozenset({"text", "readback", "placed", "handoff", "llm", "done"})
 
 
 class TurnOut(BaseModel):
@@ -206,7 +206,8 @@ def create_app(
         body: TurnIn, _caller: Annotated[str, Depends(auth.require("voice"))]
     ) -> StreamingResponse:
         """A turn for the voice service: sentences as they are ready (for TTS), the
-        read-back, order and handoff events (for the cart panel), then ``done``."""
+        read-back, order and handoff events (for the cart panel), the tokens each model
+        call used (``llm``, for the call's cost), then ``done``."""
         return stream_turn(body.thread_id, body, VOICE_EVENTS)
 
     @app.post("/internal/threads/{thread_id}/heard", tags=["chat"])

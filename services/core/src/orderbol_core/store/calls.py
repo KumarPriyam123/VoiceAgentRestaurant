@@ -49,6 +49,8 @@ class CallRow:
     recording_path: str | None
     latency_marks: list[dict[str, Any]]
     turns: int
+    cost_estimate_paise: int | None
+    script_id: str | None
 
 
 async def create_call(
@@ -58,6 +60,7 @@ async def create_call(
     pipeline: str,
     channel: str,
     table_number: int | None,
+    script_id: str | None = None,
 ) -> UUID:
     table_id = None
     if table_number is not None:
@@ -79,6 +82,7 @@ async def create_call(
                 pipeline=pipeline,
                 channel=channel,
                 table_id=table_id,
+                script_id=script_id,
             )
             .returning(calls.c.id)
         )
@@ -206,6 +210,8 @@ def _row(r: Any) -> CallRow:
         recording_path=r.recording_path,
         latency_marks=list(r.latency_marks),
         turns=r.turns,
+        cost_estimate_paise=r.cost_estimate_paise,
+        script_id=r.script_id,
     )
 
 

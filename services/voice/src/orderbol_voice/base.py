@@ -71,6 +71,7 @@ class BaseCall:
         limits: CallLimits,
         channel: str,
         table_number: int | None,
+        script_id: str | None = None,
     ) -> None:
         self.ws = ws
         self.tts = tts
@@ -78,6 +79,7 @@ class BaseCall:
         self.limits = limits
         self.channel = channel
         self.table_number = table_number
+        self.script_id = script_id
         self.call_id = ""
         self.thread_id = ""
         self._loop = asyncio.get_running_loop()
@@ -207,7 +209,10 @@ class BaseCall:
         await self.ws.accept()
         try:
             self.call_id = await self.calls.create(
-                pipeline=self.pipeline, channel=self.channel, table_number=self.table_number
+                pipeline=self.pipeline,
+                channel=self.channel,
+                table_number=self.table_number,
+                script_id=self.script_id,
             )
         except ServiceError:
             log.exception("could not create the call")
@@ -270,7 +275,11 @@ class BaseCall:
                 "max_length": "timeout",
                 "hangup": "hangup",
             }.get(reason, "no_order")
-        fields: dict[str, Any] = {"recording_path": None, **await self._end_fields()}
+        fields: dict[str, Any] = {
+            "recording_path": None,
+            "cost_estimate_paise": None,
+            **await self._end_fields(),
+        }
         try:
             await self.calls.end(self.call_id, outcome=outcome, cart_id=self._cart_id, **fields)
         except ServiceError:

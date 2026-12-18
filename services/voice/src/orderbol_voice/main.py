@@ -28,6 +28,8 @@ from pycommon.settings import secret_value
 SERVICE = "voice"
 log = logging.getLogger("orderbol.voice")
 
+SCRIPT_ID = r"^[A-Za-z0-9-]{1,40}$"  # a call made from a written test script (evals/voice)
+
 # Close codes (RFC 6455 and the IANA registry)
 POLICY_VIOLATION = 1008
 TRY_AGAIN_LATER = 1013
@@ -172,22 +174,24 @@ def create_app(
     async def call(
         ws: WebSocket,
         table: Annotated[int | None, Query(ge=1, le=999)] = None,
+        script: Annotated[str | None, Query(pattern=SCRIPT_ID)] = None,
     ) -> None:
         """One guest call, pipeline A. See docs/voice-protocol.md."""
         deps: SessionDeps | None = app.state.deps
         if await admit(ws, ready=deps is not None) and deps is not None:
             channel = "dine_in" if table is not None else "takeaway"
-            await run(CallSession(ws, deps, channel=channel, table_number=table))
+            await run(CallSession(ws, deps, channel=channel, table_number=table, script_id=script))
 
     @app.websocket("/ws/realtime")
     async def realtime_call(
         ws: WebSocket,
         table: Annotated[int | None, Query(ge=1, le=999)] = None,
+        script: Annotated[str | None, Query(pattern=SCRIPT_ID)] = None,
     ) -> None:
         """One guest call, pipeline B. See docs/voice-protocol.md."""
         deps: RealtimeDeps | None = app.state.realtime_deps
         if await admit(ws, ready=deps is not None) and deps is not None:
             channel = "dine_in" if table is not None else "takeaway"
-            await run(RealtimeCall(ws, deps, channel=channel, table_number=table))
+            await run(RealtimeCall(ws, deps, channel=channel, table_number=table, script_id=script))
 
     return app

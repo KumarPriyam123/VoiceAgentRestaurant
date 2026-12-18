@@ -115,6 +115,11 @@ async def test_voice_stream_and_heard_over_http(
         events = [(f.split("\n")[0][7:], json.loads(f.split("\n")[1][6:])) for f in frames]
         assert [k for k, _ in events][-1] == "done"
         assert "readback" in [k for k, _ in events]  # the cart panel shows the read-back
+        assert all(
+            {"model", "input_tokens", "output_tokens"} <= set(data)
+            for kind, data in events
+            if kind == "llm"
+        )
         cut = await http.post(
             f"/internal/threads/{tid}/heard", json={"text": "Aapka order:"}, headers=voice
         )

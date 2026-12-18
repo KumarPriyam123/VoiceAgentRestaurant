@@ -56,6 +56,21 @@ async def test_nothing_is_stored_before_the_recording_notice_has_played(api: Api
     assert late.json()["error"]["code"] == "CALL_ENDED"
 
 
+async def test_the_call_log_shows_cost_and_test_script(api: Api) -> None:
+    call_id = await _call(api, script_id="S03")
+    assert (await api.post(f"/calls/{call_id}/consent", {}, "voice")).status_code == 204
+    end = {"outcome": "no_order", "cost_estimate_paise": 412}
+    assert (await api.post(f"/calls/{call_id}/end", end, "voice")).status_code == 204
+    other = await _call(api)
+    rows = {c["id"]: c for c in (await api.get("/calls", "gateway")).json()["calls"]}
+    assert (rows[call_id]["cost_estimate_paise"], rows[call_id]["script_id"]) == (412, "S03")
+    assert (rows[other]["cost_estimate_paise"], rows[other]["script_id"]) == (None, None)
+    bad = await api.post(
+        "/calls", {"pipeline": "B", "channel": "takeaway", "script_id": "a b"}, "voice"
+    )
+    assert bad.status_code == 422
+
+
 async def test_only_voice_records_and_staff_read(api: Api) -> None:
     body = {"pipeline": "A", "channel": "takeaway"}
     assert (await api.post("/calls", body, "agent")).status_code == 403
@@ -113,6 +128,8 @@ def test_latency_summary_uses_nearest_rank_percentiles() -> None:
             recording_path=None,
             latency_marks=[{"speech_end": 0, "stt_final": ms} for ms in stt],
             turns=0,
+            cost_estimate_paise=None,
+            script_id=None,
         )
 
     summary = latency_summary([row(*range(100, 1100, 100)), row(2000)])

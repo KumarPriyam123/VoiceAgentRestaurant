@@ -58,6 +58,11 @@ def orders(core_app: FastAPI) -> OrderRows:
     return rows
 
 
+def _priced(tts: FakeTts) -> FakeTts:
+    tts.name = "sarvam-bulbul-v4-flash"  # so a call's cost can be estimated
+    return tts
+
+
 @dataclass
 class Table:
     """A guest at table 3, connected to the model."""
@@ -81,7 +86,7 @@ def sit(tmp_path: Path, mcp: InProcessMcp, calls: HttpCalls) -> Sit:
         async with openai.serve() as base:
             app = create_app(
                 settings(tmp_path),
-                tts=tts or FakeTts(ms_per_word=20),
+                tts=tts or _priced(FakeTts(ms_per_word=20)),
                 calls=calls,
                 realtime=RealtimeClient(API_KEY, base_url=base),
                 mcp=connector or mcp,
@@ -174,6 +179,9 @@ async def test_a_call_places_an_order_with_every_tool_on_the_server(
     assert stored["outcome"] == "placed"
     assert stored["cart_id"] == str(rows[0]["cart_id"])
     assert stored["recording_path"] is None
+    # five responses (greeting, three with function calls, the thanks) at list price
+    # alone are 5 x (40 x 4 + 20 x 32 + 60 x 0.4 + 10 x 24 + 40 x 64) USD per million
+    assert stored["cost_estimate_paise"] > 5 * 3624 / 1e6 * 93 * 100
     said = [(t["role"], t["text"]) for t in stored["transcript"]]
     assert said == [
         ("system", "Recording notice played."),

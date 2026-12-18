@@ -107,6 +107,7 @@ class FakeCall:
     pipeline: str
     channel: str
     table_number: int | None
+    script_id: str | None = None
     consent: bool = False
     turns: list[tuple[str, str]] = field(default_factory=list)
     marks: list[dict[str, Any]] = field(default_factory=list)
@@ -128,9 +129,16 @@ class FakeCalls:
             raise ServiceError("call: HTTP 409 CONSENT_REQUIRED")
         return call
 
-    async def create(self, *, pipeline: str, channel: str, table_number: int | None) -> str:
+    async def create(
+        self,
+        *,
+        pipeline: str,
+        channel: str,
+        table_number: int | None,
+        script_id: str | None = None,
+    ) -> str:
         call_id = str(uuid.uuid4())
-        self.calls[call_id] = FakeCall(pipeline, channel, table_number)
+        self.calls[call_id] = FakeCall(pipeline, channel, table_number, script_id)
         return call_id
 
     async def consent(self, call_id: str) -> None:
@@ -152,9 +160,15 @@ class FakeCalls:
         outcome: str,
         cart_id: str | None,
         recording_path: str | None,
+        cost_estimate_paise: int | None = None,
     ) -> None:
         call = self._open(call_id, needs_consent=recording_path is not None)
-        call.ended = {"outcome": outcome, "cart_id": cart_id, "recording_path": recording_path}
+        call.ended = {
+            "outcome": outcome,
+            "cart_id": cart_id,
+            "recording_path": recording_path,
+            "cost_estimate_paise": cost_estimate_paise,
+        }
 
     async def dish_names(self) -> list[str]:
         return list(self.dishes)
