@@ -10,10 +10,15 @@ from typing import Annotated
 
 from fastapi import FastAPI, Query, WebSocket
 
+from orderbol_ordering.tools import HttpMcp, McpConnector
+from orderbol_voice.base import BaseCall, CallLimits
 from orderbol_voice.clients import AgentClient, CallsClient, HttpAgent, HttpCalls, ServiceError
 from orderbol_voice.endpoint import EndpointConfig
 from orderbol_voice.engines import ElevenLabsStt, SarvamStt, SarvamTts, Stt, Tts
 from orderbol_voice.lag import LagMonitor
+from orderbol_voice.realtime import RealtimeCall, RealtimeDeps
+from orderbol_voice.realtime_client import RealtimeClient
+from orderbol_voice.realtime_prompt import RealtimeConfig
 from orderbol_voice.session import CallSession, SessionDeps
 from orderbol_voice.settings import Settings
 from orderbol_voice.vad import EnergyVad, SileroVad, Vad, silero_is_valid, silero_path
@@ -64,11 +69,13 @@ def create_app(
     agent: AgentClient | None = None,
     calls: CallsClient | None = None,
     vad: Callable[[], Vad] | None = None,
+    realtime: RealtimeClient | None = None,
+    mcp: McpConnector | None = None,
 ) -> FastAPI:
     settings = settings or Settings()  # values come from the environment
     token = secret_value(settings.internal_token_voice)
     lag = LagMonitor()
-    open_calls: set[CallSession] = set()
+    open_calls: set[BaseCall] = set()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -77,23 +84,47 @@ def create_app(
             brain = agent or HttpAgent(settings.agent_url, token)
             stack.push_async_callback(core.aclose)
             stack.push_async_callback(brain.aclose)
+            dishes: list[str] = []
+            try:
+                dishes = await core.dish_names()
+            except ServiceError:
+                log.warning("menu unavailable: speech recognition runs without dish names")
             problems: list[str] = []
-            speech_in, speech_out = stt, tts
+            speech_in, speech_out, model = stt, tts, realtime
             if speech_in is None:
-                keyterms: list[str] = []
-                try:
-                    keyterms = await core.dish_names()
-                except ServiceError:
-                    log.warning("menu unavailable: speech-to-text runs without dish names")
-                speech_in, problem = build_stt(settings, keyterms)
+                speech_in, problem = build_stt(settings, dishes)
                 problems += [problem] if problem else []
             if speech_out is None:
                 speech_out, problem = build_tts(settings)
                 problems += [problem] if problem else []
-            for engine in (speech_in, speech_out):
+            if model is None and settings.openai_api_key is not None:
+                model = RealtimeClient(secret_value(settings.openai_api_key))
+            for engine in (speech_in, speech_out, model):
                 if engine is not None:
                     stack.push_async_callback(engine.aclose)
-            app.state.deps = None
+            limits = CallLimits(
+                max_call_s=settings.call_max_seconds,
+                idle_s=settings.call_idle_seconds,
+                retention_days=settings.retention_days,
+            )
+            app.state.deps = app.state.realtime_deps = None
+            if speech_out is not None and model is not None:
+                app.state.realtime_deps = RealtimeDeps(
+                    client=model,
+                    tts=speech_out,
+                    calls=core,
+                    mcp=mcp or HttpMcp(settings.mcp_url, token),
+                    config=RealtimeConfig(
+                        model=settings.realtime_model,
+                        voice=settings.realtime_voice,
+                        effort=settings.realtime_effort,
+                        transcribe_model=settings.realtime_transcribe_model,
+                        vad_threshold=settings.vad_threshold,
+                        silence_ms=settings.vad_silence_ms,
+                    ),
+                    dishes=tuple(dishes),
+                    limits=limits,
+                )
             if speech_in is not None and speech_out is not None:
                 app.state.deps = SessionDeps(
                     stt=speech_in,
@@ -107,9 +138,7 @@ def create_app(
                         min_speech_ms=settings.vad_min_speech_ms,
                         silence_ms=settings.vad_silence_ms,
                     ),
-                    max_call_s=settings.call_max_seconds,
-                    idle_s=settings.call_idle_seconds,
-                    retention_days=settings.retention_days,
+                    limits=limits,
                 )
             else:
                 log.warning("voice not ready", extra={"problems": problems})
@@ -121,32 +150,44 @@ def create_app(
     app.state.lag = lag
     app.state.open_calls = open_calls
 
-    @app.websocket("/ws/call")
-    async def call(
-        ws: WebSocket,
-        table: Annotated[int | None, Query(ge=1, le=999)] = None,
-    ) -> None:
-        """One guest call. See docs/voice-protocol.md."""
+    async def admit(ws: WebSocket, *, ready: bool) -> bool:
         if ws.headers.get("origin") not in settings.origins:
             await ws.close(POLICY_VIOLATION)
-            return
-        deps: SessionDeps | None = app.state.deps
-        if deps is None or len(open_calls) >= settings.voice_max_sessions:
+            return False
+        if not ready or len(open_calls) >= settings.voice_max_sessions:
             # Accept first: a browser sees the close code (a refused handshake is opaque).
             await ws.accept()
-            reason = "not configured" if deps is None else "busy"
-            await ws.close(TRY_AGAIN_LATER, reason)
-            return
-        session = CallSession(
-            ws,
-            deps,
-            channel="dine_in" if table is not None else "takeaway",
-            table_number=table,
-        )
+            await ws.close(TRY_AGAIN_LATER, "busy" if ready else "not configured")
+            return False
+        return True
+
+    async def run(session: BaseCall) -> None:
         open_calls.add(session)
         try:
             await session.run()
         finally:
             open_calls.discard(session)
+
+    @app.websocket("/ws/call")
+    async def call(
+        ws: WebSocket,
+        table: Annotated[int | None, Query(ge=1, le=999)] = None,
+    ) -> None:
+        """One guest call, pipeline A. See docs/voice-protocol.md."""
+        deps: SessionDeps | None = app.state.deps
+        if await admit(ws, ready=deps is not None) and deps is not None:
+            channel = "dine_in" if table is not None else "takeaway"
+            await run(CallSession(ws, deps, channel=channel, table_number=table))
+
+    @app.websocket("/ws/realtime")
+    async def realtime_call(
+        ws: WebSocket,
+        table: Annotated[int | None, Query(ge=1, le=999)] = None,
+    ) -> None:
+        """One guest call, pipeline B. See docs/voice-protocol.md."""
+        deps: RealtimeDeps | None = app.state.realtime_deps
+        if await admit(ws, ready=deps is not None) and deps is not None:
+            channel = "dine_in" if table is not None else "takeaway"
+            await run(RealtimeCall(ws, deps, channel=channel, table_number=table))
 
     return app

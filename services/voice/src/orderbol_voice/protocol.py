@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+MAX_SDP = 32_000
+
 
 class _Msg(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -31,6 +33,20 @@ class End(_Msg):
     type: Literal["end"]
 
 
-ClientMessage = Annotated[Playback | Mute | End, Field(discriminator="type")]
+class Offer(_Msg):
+    """Pipeline B: the browser's WebRTC offer. Accepted once, after consent."""
+
+    type: Literal["offer"]
+    sdp: str = Field(min_length=1, max_length=MAX_SDP)
+
+
+class Connected(_Msg):
+    """Pipeline B: the browser's WebRTC connection is up, so speech will be heard."""
+
+    type: Literal["connected"]
+
+
+ClientMessage = Annotated[Playback | Mute | End | Offer | Connected, Field(discriminator="type")]
 CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
 MAX_TEXT_FRAME = 2048
+MAX_OFFER_FRAME = 2 * MAX_SDP  # JSON escapes the line breaks of the SDP

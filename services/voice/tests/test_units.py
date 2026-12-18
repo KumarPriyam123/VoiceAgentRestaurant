@@ -129,6 +129,8 @@ async def test_sarvam_tts_returns_pcm() -> None:
     tts = SarvamTts("k", "shubh_enhi_ads", transport=httpx2.MockTransport(handler))
     assert await tts.synthesize("Ek masala chai.") == pcm
     assert await tts.synthesize("  ") == b""
+    with pytest.raises(EngineError, match="longer than"):
+        await tts.synthesize("x" * 2501)  # never cut: cut words would count as spoken
     await tts.aclose()
 
 

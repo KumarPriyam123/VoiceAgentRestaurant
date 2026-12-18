@@ -14,6 +14,8 @@ class Settings(BaseServiceSettings):
     agent_url: str = "http://localhost:8003"
     # Core API base URL
     core_url: str = "http://localhost:8001"
+    # MCP server base URL (pipeline B runs the model's tools itself)
+    mcp_url: str = "http://localhost:8002"
     # This service's token for internal calls
     internal_token_voice: InternalToken
 
@@ -26,6 +28,15 @@ class Settings(BaseServiceSettings):
     elevenlabs_api_key: SecretStr | None = None
     # Guest audio goes to ElevenLabs only after training use is switched off there
     elevenlabs_training_opt_out: bool = False
+
+    # Pipeline B: OpenAI realtime voice. The key stays in this service.
+    openai_api_key: SecretStr | None = None
+    realtime_model: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")] = "gpt-realtime-2.1"
+    realtime_voice: Annotated[str, Field(pattern=r"^[a-z0-9_-]{1,64}$")] = "marin"
+    realtime_effort: Literal["minimal", "low", "medium", "high", "xhigh"] = "low"
+    realtime_transcribe_model: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")] = (
+        "gpt-transcribe"
+    )
 
     # Recordings (gitignored) and the VAD model, relative to the repo root
     voice_recordings_dir: str = "data/recordings"
@@ -44,7 +55,7 @@ class Settings(BaseServiceSettings):
     # Browser origins allowed to open a call (comma-separated)
     voice_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    @field_validator("sarvam_api_key", "elevenlabs_api_key", mode="before")
+    @field_validator("sarvam_api_key", "elevenlabs_api_key", "openai_api_key", mode="before")
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         return None if value == "" else value

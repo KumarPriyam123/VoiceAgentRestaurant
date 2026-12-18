@@ -161,12 +161,15 @@ class SarvamTts:
     async def synthesize(self, text: str) -> bytes:
         if not text.strip():
             return b""
+        if len(text) > TTS_MAX_CHARS:
+            # Cutting it would count words as spoken that never were (I3).
+            raise EngineError(f"sarvam tts: text is longer than {TTS_MAX_CHARS} characters")
         body = await _post(
             self._client,
             SARVAM_TTS_URL,
             "sarvam tts",
             json={
-                "text": text[:TTS_MAX_CHARS],
+                "text": text,
                 "language_code": "hi-IN",
                 "speaker": self.speaker,
                 "model": "bulbul:v4-flash",

@@ -11,6 +11,7 @@ from voice_testkit import Guest, frames, serve, settings
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from orderbol_voice.audio import FRAME_BYTES, tone
+from orderbol_voice.base import CallLimits
 from orderbol_voice.endpoint import EndpointConfig
 from orderbol_voice.fakes import FakeAgent, FakeCalls, FakeStt, FakeTts, reply
 from orderbol_voice.main import create_app
@@ -197,12 +198,11 @@ async def test_a_turn_reports_every_latency_mark_and_the_order(tmp_path: Path) -
 async def test_calls_end_when_idle_or_too_long(tmp_path: Path) -> None:
     app = _app(tmp_path)
     async with serve(app) as base:
-        app.state.deps.idle_s = 0.6
+        app.state.deps.limits = CallLimits(max_call_s=60, idle_s=0.6, retention_days=30)
         async with Guest.call(base) as guest:
             await guest.consent()
             assert (await guest.until("ended", wait_s=3))["reason"] == "idle"
-        app.state.deps.max_call_s = 1.0
-        app.state.deps.idle_s = 60
+        app.state.deps.limits = CallLimits(max_call_s=1.0, idle_s=60, retention_days=30)
         async with Guest.call(base) as guest:
             await guest.consent()
             assert (await guest.until("ended", wait_s=3))["reason"] == "max_length"
@@ -245,9 +245,7 @@ async def test_audio_beyond_the_frame_queue_drops_the_oldest(tmp_path: Path) -> 
         vad=EnergyVad,
         recordings=tmp_path,
         endpoint=EndpointConfig(),
-        max_call_s=60,
-        idle_s=60,
-        retention_days=30,
+        limits=CallLimits(max_call_s=60, idle_s=60, retention_days=30),
     )
     session = CallSession(_SilentSocket(), deps, channel="takeaway", table_number=None)  # type: ignore[arg-type]
     session._consented = True

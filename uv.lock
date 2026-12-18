@@ -1235,6 +1235,7 @@ dependencies = [
     { name = "orderbol-ordering" },
     { name = "pycommon" },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -1245,6 +1246,7 @@ requires-dist = [
     { name = "orderbol-ordering", editable = "packages/ordering" },
     { name = "pycommon", editable = "packages/pycommon" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.55.0" },
+    { name = "websockets", specifier = "==17.4" },
 ]
 
 [[package]]

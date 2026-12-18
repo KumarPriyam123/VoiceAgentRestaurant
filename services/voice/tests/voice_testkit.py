@@ -29,6 +29,7 @@ def settings(recordings: Path, **overrides: Any) -> Settings:
         "voice_model_dir": str(recordings / "no-models"),
         "sarvam_api_key": "",
         "elevenlabs_api_key": "",
+        "openai_api_key": "",
     }
     return Settings(**{**values, **overrides})
 
@@ -66,10 +67,15 @@ class Guest:
     @classmethod
     @asynccontextmanager
     async def call(
-        cls, base: str, *, table: int | None = 3, origin: str = ORIGIN
+        cls,
+        base: str,
+        *,
+        table: int | None = 3,
+        origin: str = ORIGIN,
+        path: str = "/ws/call",
     ) -> AsyncIterator[Guest]:
         query = f"?table={table}" if table is not None else ""
-        async with connect(f"{base}/ws/call{query}", origin=Origin(origin)) as ws:
+        async with connect(f"{base}{path}{query}", origin=Origin(origin)) as ws:
             yield cls(ws)
 
     async def recv(self, wait_s: float = WAIT_S) -> dict[str, Any]:
@@ -99,7 +105,7 @@ class Guest:
         await self.ws.send(json.dumps(message))
 
     async def played(self, seq: int, state: str = "done", played_ms: float = 0.0) -> None:
-        if state == "done":
+        if state in ("done", "stopped"):
             await self.send({"type": "playback", "seq": seq, "state": "started", "played_ms": 0})
         await self.send({"type": "playback", "seq": seq, "state": state, "played_ms": played_ms})
 
