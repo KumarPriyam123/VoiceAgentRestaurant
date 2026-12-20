@@ -157,7 +157,7 @@ async def test_a_turn_reports_every_latency_mark_and_the_order(tmp_path: Path) -
         [
             reply(
                 "Order place ho gaya, number 12.",
-                placed={"order_number": 12, "cart_version": 3, "total_paise": 25200},
+                placed={"order_number": "CC-261206-012", "cart_version": 3, "total_paise": 25200},
                 llm={"model": "gpt-6.2-sol", "input_tokens": 3000, "output_tokens": 200},
             )
         ]
@@ -181,7 +181,7 @@ async def test_a_turn_reports_every_latency_mark_and_the_order(tmp_path: Path) -
         await guest.speak()
         audio = await guest.until("audio", kind="reply")
         placed = await guest.until("order_placed")
-        assert placed["order_number"] == 12
+        assert placed["order_number"] == "CC-261206-012"
         await guest.played(audio["seq"])
         marks = await guest.until("marks", turn=1)
         await guest.send({"type": "end"})

@@ -21,4 +21,7 @@ uv run --frozen pytest "$@"
 info "typescript tests"
 pnpm -r run test
 
+info "nothing secret reaches the browser"
+pnpm --filter @orderbol/web run scan:browser
+
 info "all tests passed"

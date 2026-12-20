@@ -32,7 +32,7 @@ export const serverMessage = z.discriminatedUnion("type", [
     type: z.literal("audio"),
     seq: z.number().int().nonnegative(),
     turn: z.number().int().nullable(),
-    kind: z.enum(["notice", "reply"]),
+    kind: z.enum(["notice", "reply", "readback"]),
     text: z.string(),
     duration_ms: z.number(),
     bytes: z.number().int().nonnegative(),
@@ -53,7 +53,7 @@ export const serverMessage = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("order_placed"),
-    order_number: z.number().int().nullable(),
+    order_number: z.string().nullable(), // core's number, like "CC-261206-007"
     total_paise: z.number().int().nullable(),
   }),
   z.object({ type: z.literal("handoff"), reason: z.string().nullable() }),
@@ -68,6 +68,14 @@ export const serverMessage = z.discriminatedUnion("type", [
     marks: z.record(z.string(), z.number()),
     truncated: z.boolean(),
     heard: z.string(),
+  }),
+  // Pipeline B only: the WebRTC answer, and what the model said.
+  z.object({ type: z.literal("answer"), sdp: z.string() }),
+  z.object({
+    type: z.literal("caption"),
+    id: z.string(),
+    turn: z.number().int(),
+    text: z.string(),
   }),
   z.object({ type: z.literal("error"), code: z.string() }),
   z.object({ type: z.literal("ended"), reason: z.string(), outcome: z.string() }),
@@ -92,4 +100,6 @@ export function parseServerMessage(text: string): ServerMessage | null {
 export type ClientMessage =
   | { type: "playback"; seq: number; state: "started" | "done" | "stopped"; played_ms: number }
   | { type: "mute"; muted: boolean }
-  | { type: "end" };
+  | { type: "end" }
+  | { type: "offer"; sdp: string }
+  | { type: "connected" };

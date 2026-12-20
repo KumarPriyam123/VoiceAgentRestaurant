@@ -4,11 +4,13 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { upsample, type PlaybackEvent } from "../../public/worklets/pcm.js";
 import { parseServerMessage, type AudioHeader, type ClientMessage } from "@/call/protocol";
-import { initialView, reduce, rupees } from "@/call/state";
+import { offerCall, type RealtimePeer } from "@/call/realtime";
+import { callUrl, initialView, reduce, rupees, type Pipeline } from "@/call/state";
 
 const SERVER_RATE = 16000;
 // Frames waiting in the socket beyond this are dropped, never queued without a bound.
 const MAX_SOCKET_BUFFER_BYTES = 64 * 1024;
+const LOST_GRACE_MS = 3000;
 
 type Live = {
   ws: WebSocket;
@@ -16,9 +18,18 @@ type Live = {
   playback: AudioWorkletNode;
   capture: AudioWorkletNode | null;
   stream: MediaStream | null;
+  peer: RealtimePeer | null; // pipeline B
+  voice: HTMLAudioElement | null; // pipeline B: plays the model's voice
 };
 
-export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | null }) {
+type Props = {
+  wsUrl: string;
+  table: number | null;
+  pipeline: Pipeline;
+  script: string | null;
+};
+
+export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
   const [view, dispatch] = useReducer(reduce, initialView);
   const [muted, setMuted] = useState(false);
   const live = useRef<Live | null>(null);
@@ -30,6 +41,8 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
     if (!call) return;
     call.stream?.getTracks().forEach((t) => t.stop());
     call.capture?.disconnect();
+    call.peer?.close();
+    if (call.voice) call.voice.srcObject = null;
     call.playback.disconnect();
     void call.ctx.close();
     if (call.ws.readyState === WebSocket.OPEN || call.ws.readyState === WebSocket.CONNECTING) {
@@ -43,8 +56,9 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
   };
 
-  const openMic = async (call: Live) => {
-    // The microphone opens only after the recording notice has played (I7).
+  /** The guest's microphone, or null if the call ended meanwhile. Opened only after the
+   * recording notice has played (I7). */
+  const openMic = async (call: Live): Promise<MediaStream | null> => {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -55,8 +69,17 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
     });
     if (live.current !== call) {
       stream.getTracks().forEach((t) => t.stop());
-      return;
+      return null;
     }
+    call.stream = stream;
+    stream.getTracks().forEach((t) => (t.enabled = !mutedRef.current));
+    return stream;
+  };
+
+  /** Pipeline A: microphone frames go over the WebSocket. */
+  const sendMic = async (call: Live) => {
+    const stream = await openMic(call);
+    if (!stream) return;
     const source = call.ctx.createMediaStreamSource(stream);
     const capture = new AudioWorkletNode(call.ctx, "orderbol-capture");
     const silent = call.ctx.createGain();
@@ -68,8 +91,38 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
       if (ws.bufferedAmount > MAX_SOCKET_BUFFER_BYTES) return;
       ws.send(event.data);
     };
-    call.stream = stream;
     call.capture = capture;
+  };
+
+  /** Pipeline B: the microphone goes to the model over WebRTC. */
+  const connectPeer = async (call: Live) => {
+    const stream = await openMic(call);
+    if (!stream) return;
+    const peer = await offerCall(stream, {
+      offer: (sdp) => send(call.ws, { type: "offer", sdp }),
+      connected: () => send(call.ws, { type: "connected" }),
+      voice: (voice) => {
+        call.voice = new Audio();
+        call.voice.srcObject = voice;
+        void call.voice.play();
+      },
+      lost: () => {
+        // The connection also drops when the voice service ends the call: give its
+        // last message time to arrive before calling this a failure.
+        setTimeout(() => {
+          if (live.current !== call) return;
+          dispatch({ type: "failed", message: "The voice connection was lost." });
+          send(call.ws, { type: "end" });
+        }, LOST_GRACE_MS);
+      },
+    });
+    if (live.current === call) call.peer = peer;
+    else peer.close();
+  };
+
+  const micFailed = (ws: WebSocket) => () => {
+    dispatch({ type: "failed", message: "The microphone could not be opened." });
+    send(ws, { type: "end" });
   };
 
   const start = async () => {
@@ -83,21 +136,25 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
         outputChannelCount: [1],
       });
       playback.connect(ctx.destination);
-      const query = table === null ? "" : `?table=${table}`;
-      const ws = new WebSocket(`${wsUrl}/ws/call${query}`);
+      const ws = new WebSocket(callUrl(wsUrl, { pipeline, table, script }));
       ws.binaryType = "arraybuffer";
-      const call: Live = { ws, ctx, playback, capture: null, stream: null };
+      const call: Live = {
+        ws,
+        ctx,
+        playback,
+        capture: null,
+        stream: null,
+        peer: null,
+        voice: null,
+      };
       live.current = call;
       let header: AudioHeader | null = null;
 
       playback.port.onmessage = (event: MessageEvent<PlaybackEvent>) => {
         const e = event.data;
         send(ws, { type: "playback", seq: e.seq, state: e.type, played_ms: e.playedMs });
-        if (e.seq === 0 && e.type === "done") {
-          openMic(call).catch(() => {
-            dispatch({ type: "failed", message: "The microphone could not be opened." });
-            send(ws, { type: "end" });
-          });
+        if (pipeline === "A" && e.seq === 0 && e.type === "done") {
+          sendMic(call).catch(micFailed(ws));
         }
       };
 
@@ -121,6 +178,14 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
         }
         if (message.type === "stop_audio") {
           playback.port.postMessage({ type: "stop", turn: message.turn });
+        } else if (message.type === "consent" && pipeline === "B") {
+          // Sent once the notice has played to its end; offers before it are refused.
+          connectPeer(call).catch(micFailed(ws));
+        } else if (message.type === "answer") {
+          call.peer?.answer(message.sdp).catch(() => {
+            dispatch({ type: "failed", message: "The voice connection could not start." });
+            send(ws, { type: "end" });
+          });
         }
         dispatch({ type: "server", message });
       };
@@ -139,6 +204,7 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
     const next = !muted;
     setMuted(next);
     mutedRef.current = next;
+    live.current?.stream?.getTracks().forEach((t) => (t.enabled = !next));
     if (live.current) send(live.current.ws, { type: "mute", muted: next });
   };
 
@@ -152,8 +218,10 @@ export function CallPanel({ wsUrl, table }: { wsUrl: string; table: number | nul
     <div className="grid gap-6 md:grid-cols-[1fr_16rem]">
       <section className="flex flex-col gap-4">
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
-          This call is recorded so we get your order right. Recordings and transcripts are
-          deleted automatically. Your microphone turns on after this notice has played.
+          {pipeline === "A"
+            ? "This call is recorded so we get your order right. Recordings and transcripts are deleted automatically."
+            : "What you say is written down and saved so we get your order right. Transcripts are deleted automatically."}{" "}
+          Your microphone turns on after this notice has played.
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!active ? (

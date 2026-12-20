@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "env:keys": "tsx scripts/print-env-keys.ts"
+    "env:keys": "tsx scripts/print-env-keys.ts",
+    "scan:browser": "tsx scripts/scan-browser.ts"
   },
   "dependencies": {
     "next": "16.5.0",

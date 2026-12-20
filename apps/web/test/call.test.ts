@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { parseServerMessage } from "../src/call/protocol";
-import { initialView, parseTable, reduce, rupees, type CallView } from "../src/call/state";
+import {
+  callUrl,
+  initialView,
+  parsePipeline,
+  parseScript,
+  parseTable,
+  reduce,
+  rupees,
+  type CallView,
+} from "../src/call/state";
 
 function apply(view: CallView, ...messages: object[]): CallView {
   return messages.reduce<CallView>((v, m) => {
@@ -36,7 +45,7 @@ describe("call messages", () => {
         },
       },
       { type: "marks", turn: 1, marks: { speech_end: 10 }, truncated: true, heard: "Do" },
-      { type: "order_placed", order_number: 12, total_paise: 25200 },
+      { type: "order_placed", order_number: "CC-261206-012", total_paise: 25200 },
     );
     expect(view.callId).toBe("c1");
     expect(view.recording).toBe(true);
@@ -45,7 +54,31 @@ describe("call messages", () => {
       ["assistant", "Do butter naan.", true],
     ]);
     expect(view.cart?.lines[0]?.qty).toBe(2);
-    expect(view.order).toEqual({ number: 12, totalPaise: 25200 });
+    expect(view.order).toEqual({ number: "CC-261206-012", totalPaise: 25200 });
+  });
+
+  it("shows the model's words, with a late guest transcript above the reply to it", () => {
+    const view = apply(
+      initialView,
+      { type: "caption", id: "r0", turn: 0, text: "Namaste!" },
+      { type: "caption", id: "r1", turn: 1, text: "Ek paneer tikka." },
+      { type: "caption", id: "r1", turn: 1, text: "Aur kuch?" },
+      { type: "transcript", role: "guest", turn: 1, text: "ek paneer tikka" },
+      { type: "answer", sdp: "v=0" },
+      { type: "marks", turn: 1, marks: { speech_end: 10 }, truncated: true, heard: "" },
+    );
+    expect(view.captions.map((c) => [c.role, c.text, c.interrupted])).toEqual([
+      ["assistant", "Namaste!", false],
+      ["guest", "ek paneer tikka", false],
+      ["assistant", "Ek paneer tikka.", true],
+      ["assistant", "Aur kuch?", true],
+    ]);
+    expect(new Set(view.captions.map((c) => c.key)).size).toBe(4);
+  });
+
+  it("plays and captions the read-back of pipeline B", () => {
+    const readback = { type: "audio", seq: 3, turn: 2, kind: "readback", text: "Aapka order…", duration_ms: 900, bytes: 28800 };
+    expect(apply(initialView, readback).captions).toHaveLength(1);
   });
 
   it("explains why a call closed", () => {
@@ -73,5 +106,24 @@ describe("helpers", () => {
     expect(parseTable("12a")).toBeNull();
     expect(parseTable(["3"])).toBeNull();
     expect(parseTable(undefined)).toBeNull();
+  });
+});
+
+describe("which call the page makes", () => {
+  it("uses pipeline A unless the address asks for B", () => {
+    expect(parsePipeline(undefined)).toBe("A");
+    expect(parsePipeline("c")).toBe("A");
+    expect(parsePipeline(["b"])).toBe("A");
+    expect(parsePipeline("B")).toBe("B");
+  });
+
+  it("builds the address from checked values only", () => {
+    expect(parseScript("V01")).toBe("V01");
+    expect(parseScript("V01&table=9")).toBeNull();
+    const base = "ws://127.0.0.1:8004";
+    expect(callUrl(base, { pipeline: "A", table: null, script: null })).toBe(`${base}/ws/call`);
+    expect(callUrl(base, { pipeline: "B", table: 3, script: "V01" })).toBe(
+      `${base}/ws/realtime?table=3&script=V01`,
+    );
   });
 });
