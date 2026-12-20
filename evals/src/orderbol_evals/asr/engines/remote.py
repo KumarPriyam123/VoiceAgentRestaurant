@@ -43,6 +43,16 @@ def _require_key(key: SecretStr | None, name: str) -> str:
     return key.get_secret_value()
 
 
+def _response_object(response: httpx2.Response, engine: str, clip: Clip) -> dict[str, object]:
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise EngineError(f"{engine} {clip.utt_id}: response is not JSON") from exc
+    if not isinstance(body, dict):
+        raise EngineError(f"{engine} {clip.utt_id}: unexpected response")
+    return body
+
+
 class OpenAIEngine:
     def __init__(
         self,
@@ -99,10 +109,7 @@ class OpenAIEngine:
             files={"file": (clip.path.name, clip.read(), "audio/wav")},
             data=data,
         )
-        text = response.json().get("text")
-        if not isinstance(text, str):
-            raise EngineError(f"{self.id} {clip.utt_id}: response has no text")
-        return text
+        return _text_field(_response_object(response, self.id, clip), "text", self.id, clip)
 
     def close(self) -> None:
         if self._client is not None:
@@ -158,10 +165,7 @@ class SarvamEngine:
                 "language_code": self.cfg.language_code,
             },
         )
-        text = response.json().get("transcript")
-        if not isinstance(text, str):
-            raise EngineError(f"{self.id} {clip.utt_id}: response has no transcript")
-        return text
+        return _text_field(_response_object(response, self.id, clip), "transcript", self.id, clip)
 
     def close(self) -> None:
         if self._client is not None:
@@ -221,13 +225,7 @@ class _HttpEngine:
             content=content,
             headers=headers,
         )
-        try:
-            body = response.json()
-        except ValueError as exc:
-            raise EngineError(f"{self.id} {clip.utt_id}: response is not JSON") from exc
-        if not isinstance(body, dict):
-            raise EngineError(f"{self.id} {clip.utt_id}: unexpected response")
-        return body
+        return _response_object(response, self.id, clip)
 
     def close(self) -> None:
         if self._client is not None:
