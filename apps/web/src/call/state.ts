@@ -28,6 +28,7 @@ export type CallView = {
   readbackTotalPaise: number | null;
   order: { number: string | null; totalPaise: number | null } | null;
   handoff: string | null;
+  contactMasked: string | null;
   ended: { reason: string; outcome: string } | null;
   error: string | null;
 };
@@ -50,6 +51,7 @@ export const initialView: CallView = {
   readbackTotalPaise: null,
   order: null,
   handoff: null,
+  contactMasked: null,
   ended: null,
   error: null,
 };
@@ -127,6 +129,8 @@ function onMessage(view: CallView, m: ServerMessage): CallView {
       return { ...view, order: { number: m.order_number, totalPaise: m.total_paise } };
     case "handoff":
       return { ...view, handoff: m.reason ?? "staff" };
+    case "contact_saved":
+      return { ...view, contactMasked: m.masked_phone ?? null };
     case "cart_updated":
       return { ...view, cart: m.cart };
     case "error":

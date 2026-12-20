@@ -21,7 +21,14 @@ from pydantic import ValidationError
 from orderbol_voice.audio import FRAME_MS, SAMPLE_RATE, ms_of
 from orderbol_voice.clients import CallsClient, ServiceError
 from orderbol_voice.engines import EngineError, Tts
-from orderbol_voice.protocol import CLIENT_MESSAGE, MAX_TEXT_FRAME, ClientMessage, End, Playback
+from orderbol_voice.protocol import (
+    CLIENT_MESSAGE,
+    MAX_TEXT_FRAME,
+    ClientMessage,
+    Contact,
+    End,
+    Playback,
+)
 
 log = logging.getLogger("orderbol.voice")
 
@@ -96,6 +103,8 @@ class BaseCall:
         self._placed = False
         self._handoff = False
         self._cart_id: str | None = None
+        self._phone_hash: str | None = None
+        self._masked_phone: str | None = None
         self.tts_chars = 0
         self.stats: dict[str, int] = {}
 
@@ -115,6 +124,9 @@ class BaseCall:
     async def _before_consent(self) -> bool:
         """Get ready to store data; False means the guest's data is not recorded."""
         return False
+
+    def _on_contact_saved(self, phone_hash: str) -> None:
+        """Called once a consented WhatsApp number has been stored in core."""
 
     async def _on_consented(self) -> None:
         raise NotImplementedError
@@ -330,8 +342,31 @@ class BaseCall:
             await self._on_playback(message)
         elif isinstance(message, End):
             self.end("guest")
+        elif isinstance(message, Contact):
+            await self._on_contact(message)
         else:
             await self._on_message(message)
+
+    async def _on_contact(self, message: Contact) -> None:
+        if not message.whatsapp_consent:
+            await self._send({"type": "error", "code": "CONSENT_REQUIRED"})
+            return
+        try:
+            saved = await self.calls.register_contact(
+                phone=message.phone,
+                whatsapp_consent=True,
+                cart_id=self._cart_id,
+            )
+        except ServiceError:
+            log.warning("whatsapp contact rejected", extra={"call_id": self.call_id})
+            await self._send({"type": "error", "code": "INVALID_PHONE"})
+            return
+        phone_hash = str(saved["phone_hash"])
+        masked = str(saved["masked_phone"])
+        self._phone_hash = phone_hash
+        self._masked_phone = masked
+        self._on_contact_saved(phone_hash)
+        await self._send({"type": "contact_saved", "masked_phone": masked})
 
     async def _on_playback(self, message: Playback) -> None:
         segment = self._segments.get(message.seq)

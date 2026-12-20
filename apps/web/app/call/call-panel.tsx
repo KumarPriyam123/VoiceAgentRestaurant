@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { upsample, type PlaybackEvent } from "../../public/worklets/pcm.js";
+import { canSubmitWhatsappContact, normalizeWhatsappPhone } from "@/call/phone";
 import { parseServerMessage, type AudioHeader, type ClientMessage } from "@/call/protocol";
 import { offerCall, type RealtimePeer } from "@/call/realtime";
 import { callUrl, initialView, reduce, rupees, type Pipeline } from "@/call/state";
@@ -32,8 +33,15 @@ type Props = {
 export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
   const [view, dispatch] = useReducer(reduce, initialView);
   const [muted, setMuted] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const live = useRef<Live | null>(null);
   const mutedRef = useRef(false);
+  const contactRef = useRef<{ phone: string; consent: boolean }>({ phone: "", consent: false });
+  useEffect(() => {
+    contactRef.current = { phone, consent: whatsappConsent };
+  }, [phone, whatsappConsent]);
 
   const hangUp = useCallback(() => {
     const call = live.current;
@@ -178,6 +186,12 @@ export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
         }
         if (message.type === "stop_audio") {
           playback.port.postMessage({ type: "stop", turn: message.turn });
+        } else if (message.type === "session") {
+          const { phone: rawPhone, consent } = contactRef.current;
+          const normalized = normalizeWhatsappPhone(rawPhone);
+          if (consent && normalized) {
+            send(ws, { type: "contact", phone: normalized, whatsapp_consent: true });
+          }
         } else if (message.type === "consent" && pipeline === "B") {
           // Sent once the notice has played to its end; offers before it are refused.
           connectPeer(call).catch(micFailed(ws));
@@ -212,6 +226,22 @@ export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
     if (live.current) send(live.current.ws, { type: "end" });
   };
 
+  const saveWhatsappContact = () => {
+    if (!canSubmitWhatsappContact(phone, whatsappConsent)) {
+      setPhoneError(
+        whatsappConsent
+          ? "Enter a valid 10-digit Indian mobile number (or E.164 number)."
+          : "Please tick the consent box to receive WhatsApp updates.",
+      );
+      return;
+    }
+    setPhoneError(null);
+    const normalized = normalizeWhatsappPhone(phone);
+    if (normalized && live.current) {
+      send(live.current.ws, { type: "contact", phone: normalized, whatsapp_consent: true });
+    }
+  };
+
   const active = view.status !== "idle" && view.status !== "ended";
 
   return (
@@ -222,6 +252,55 @@ export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
             ? "This call is recorded so we get your order right. Recordings and transcripts are deleted automatically."
             : "What you say is written down and saved so we get your order right. Transcripts are deleted automatically."}{" "}
           Your microphone turns on after this notice has played.
+        </div>
+        <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
+          <p className="font-medium text-stone-900">WhatsApp confirmation &amp; payment link (optional)</p>
+          <div className="mt-2 flex flex-col gap-2">
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setPhoneError(null);
+              }}
+              placeholder="10-digit WhatsApp number (e.g. 9876543210)"
+              aria-label="WhatsApp phone number"
+              className="w-full max-w-xs rounded-md border border-stone-300 px-3 py-1.5 text-sm"
+            />
+            <label className="flex items-start gap-2 text-stone-700">
+              <input
+                type="checkbox"
+                checked={whatsappConsent}
+                onChange={(e) => {
+                  setWhatsappConsent(e.target.checked);
+                  setPhoneError(null);
+                }}
+                className="mt-1"
+              />
+              <span>
+                Send my order confirmation and test-mode payment link on WhatsApp (stored encrypted).
+              </span>
+            </label>
+            {active ? (
+              <div>
+                <button
+                  type="button"
+                  onClick={saveWhatsappContact}
+                  className="rounded-md border border-stone-300 px-3 py-1 text-xs font-medium"
+                >
+                  Save WhatsApp number
+                </button>
+              </div>
+            ) : null}
+            {phoneError ? <p className="text-xs text-red-700">{phoneError}</p> : null}
+            {view.contactMasked ? (
+              <p className="text-xs text-green-800">
+                WhatsApp confirmation enabled for {view.contactMasked}.
+              </p>
+            ) : null}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!active ? (

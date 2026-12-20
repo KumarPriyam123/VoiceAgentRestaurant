@@ -46,7 +46,17 @@ class Connected(_Msg):
     type: Literal["connected"]
 
 
-ClientMessage = Annotated[Playback | Mute | End | Offer | Connected, Field(discriminator="type")]
+class Contact(_Msg):
+    """Guest's WhatsApp number with explicit checkbox consent from the web page (P09, I7)."""
+
+    type: Literal["contact"]
+    phone: str = Field(min_length=10, max_length=24)
+    whatsapp_consent: bool
+
+
+ClientMessage = Annotated[
+    Playback | Mute | End | Offer | Connected | Contact, Field(discriminator="type")
+]
 CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
 MAX_TEXT_FRAME = 2048
 MAX_OFFER_FRAME = 2 * MAX_SDP  # JSON escapes the line breaks of the SDP

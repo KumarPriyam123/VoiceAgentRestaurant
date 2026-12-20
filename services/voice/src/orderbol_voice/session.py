@@ -275,7 +275,11 @@ class CallSession(BaseCall):
         speak = True
         try:
             async for event in self.deps.agent.stream_turn(
-                self.thread_id, text, channel=self.channel, table_number=self.table_number
+                self.thread_id,
+                text,
+                channel=self.channel,
+                table_number=self.table_number,
+                phone_hash=self._phone_hash,
             ):
                 kind = event["type"]
                 if kind == "text":
@@ -319,6 +323,10 @@ class CallSession(BaseCall):
                 elif kind == "handoff":
                     self._handoff = True
                     await self._send({"type": "handoff", "reason": event.get("reason")})
+                elif kind == "contact_saved":
+                    await self._send(
+                        {"type": "contact_saved", "masked_phone": event.get("masked_phone")}
+                    )
                 elif kind == "done":
                     cart = event.get("cart")
                     if cart:

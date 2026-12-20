@@ -233,6 +233,42 @@ _TEMPLATES: dict[str, dict[Language, str]] = {
         "hinglish": "Maaf kijiye, abhi kuch dikkat aa rahi hai.",
         "hi": "माफ़ कीजिए, अभी कुछ दिक्कत आ रही है।",
     },
+    "phone_ask": {
+        "en": (
+            "Please tell me your 10-digit WhatsApp number so I can send your order "
+            "confirmation and payment link."
+        ),
+        "hinglish": (
+            "WhatsApp confirmation aur payment link ke liye apna 10-digit number bataiye."
+        ),
+        "hi": "व्हाट्सएप कन्फ़र्मेशन और पेमेंट लिंक के लिए अपना 10 अंकों का नंबर बताइए।",
+    },
+    "phone_readback": {
+        "en": (
+            "Your WhatsApp number is {digits}. Should I send your order confirmation "
+            "and payment link there?"
+        ),
+        "hinglish": (
+            "Aapka WhatsApp number {digits} hai. Kya main is par order confirmation "
+            "aur payment link bhej doon?"
+        ),
+        "hi": ("आपका व्हाट्सएप नंबर {digits} है। क्या मैं इस पर ऑर्डर कन्फ़र्मेशन और पेमेंट लिंक भेज दूँ?"),
+    },
+    "phone_saved": {
+        "en": "Got it, we will send your order confirmation and payment link on WhatsApp.",
+        "hinglish": "Theek hai, aapko WhatsApp par order confirmation aur payment link mil jayega.",
+        "hi": "ठीक है, आपको व्हाट्सएप पर ऑर्डर कन्फ़र्मेशन और पेमेंट लिंक मिल जाएगा।",
+    },
+    "phone_cancelled": {
+        "en": (
+            "No problem, I did not save that number. Tell me another number or continue your order."
+        ),
+        "hinglish": (
+            "Koi baat nahi, maine yeh number save nahi kiya. Doosra number bataiye "
+            "ya order jaari rakhiye."
+        ),
+        "hi": ("कोई बात नहीं, मैंने यह नंबर सेव नहीं किया। दूसरा नंबर बताइए या ऑर्डर जारी रखिए।"),
+    },
 }
 
 

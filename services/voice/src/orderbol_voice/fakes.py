@@ -74,7 +74,13 @@ class FakeAgent:
         self.heard_calls: list[tuple[str, str]] = []
 
     async def stream_turn(
-        self, thread_id: str, text: str, *, channel: str, table_number: int | None
+        self,
+        thread_id: str,
+        text: str,
+        *,
+        channel: str,
+        table_number: int | None,
+        phone_hash: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         self.received.append((thread_id, text))
         events = self.turns.popleft() if self.turns else reply("Ji, bataiye.")
@@ -172,6 +178,24 @@ class FakeCalls:
 
     async def dish_names(self) -> list[str]:
         return list(self.dishes)
+
+    async def register_contact(
+        self,
+        *,
+        phone: str,
+        whatsapp_consent: bool,
+        cart_id: str | None = None,
+    ) -> dict[str, Any]:
+        if not whatsapp_consent:
+            raise ServiceError("register contact: HTTP 422 CONSENT_REQUIRED")
+        digits = "".join(ch for ch in phone if ch.isdigit())
+        if len(digits) < 10:
+            raise ServiceError("register contact: HTTP 422 INVALID_PHONE")
+        return {
+            "phone_hash": f"{digits:0>64}"[:64],
+            "masked_phone": "*" * (len(digits) - 2) + digits[-2:],
+            "whatsapp_consent": True,
+        }
 
     async def retention(self) -> list[str]:
         return []

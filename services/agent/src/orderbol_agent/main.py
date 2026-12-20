@@ -75,6 +75,7 @@ class ChatIn(_In):
     text: Annotated[str, Field(min_length=1, max_length=500)]
     channel: Literal["dine_in", "takeaway"] = "takeaway"
     table_number: Annotated[int, Field(ge=1, le=999)] | None = None
+    phone_hash: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
 
 
 class TurnIn(ChatIn):
@@ -91,7 +92,7 @@ class HeardOut(BaseModel):
 
 
 CHAT_EVENTS = frozenset({"text", "done"})
-VOICE_EVENTS = frozenset({"text", "readback", "placed", "handoff", "llm", "done"})
+VOICE_EVENTS = frozenset({"text", "readback", "placed", "handoff", "contact_saved", "llm", "done"})
 
 
 class TurnOut(BaseModel):
@@ -172,7 +173,11 @@ def create_app(
         async def produce() -> None:
             try:
                 async for event in runner.turn(
-                    thread_id, body.text, channel=body.channel, table_number=body.table_number
+                    thread_id,
+                    body.text,
+                    channel=body.channel,
+                    table_number=body.table_number,
+                    phone_hash=body.phone_hash,
                 ):
                     if event["type"] in kinds:
                         await queue.put(event)
@@ -224,7 +229,11 @@ def create_app(
         body: TurnIn, _caller: Annotated[str, Depends(auth.require("voice", "gateway"))]
     ) -> TurnOut:
         result = await agent().run(
-            body.thread_id, body.text, channel=body.channel, table_number=body.table_number
+            body.thread_id,
+            body.text,
+            channel=body.channel,
+            table_number=body.table_number,
+            phone_hash=body.phone_hash,
         )
         sentences = [e["text"] for e in result["events"] if e["type"] == "text"]
         return TurnOut(

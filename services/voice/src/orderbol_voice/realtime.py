@@ -232,6 +232,9 @@ class RealtimeCall(BaseCall):
     async def _on_consented(self) -> None:
         """Nothing to do: the browser now opens the microphone and sends its offer."""
 
+    def _on_contact_saved(self, phone_hash: str) -> None:
+        self._cart.phone_hash = phone_hash
+
     def _busy(self) -> bool:
         return (
             self._working

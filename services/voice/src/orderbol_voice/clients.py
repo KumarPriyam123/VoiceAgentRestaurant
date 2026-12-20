@@ -22,10 +22,16 @@ class ServiceError(RuntimeError):
 
 class AgentClient(Protocol):
     def stream_turn(
-        self, thread_id: str, text: str, *, channel: str, table_number: int | None
+        self,
+        thread_id: str,
+        text: str,
+        *,
+        channel: str,
+        table_number: int | None,
+        phone_hash: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """The turn's events: ``text`` per sentence, ``readback``, ``placed``,
-        ``handoff``, then ``done`` (or ``error``)."""
+        ``handoff``, ``contact_saved``, then ``done`` (or ``error``)."""
         ...
 
     async def heard(self, thread_id: str, text: str) -> dict[str, Any]: ...
@@ -63,6 +69,14 @@ class CallsClient(Protocol):
 
     async def dish_names(self) -> list[str]: ...
 
+    async def register_contact(
+        self,
+        *,
+        phone: str,
+        whatsapp_consent: bool,
+        cart_id: str | None = None,
+    ) -> dict[str, Any]: ...
+
     async def retention(self) -> list[str]: ...
 
     async def aclose(self) -> None: ...
@@ -97,14 +111,22 @@ class HttpAgent:
         )
 
     async def stream_turn(
-        self, thread_id: str, text: str, *, channel: str, table_number: int | None
+        self,
+        thread_id: str,
+        text: str,
+        *,
+        channel: str,
+        table_number: int | None,
+        phone_hash: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        body = {
+        body: dict[str, Any] = {
             "thread_id": thread_id,
             "text": text,
             "channel": channel,
             "table_number": table_number,
         }
+        if phone_hash is not None:
+            body["phone_hash"] = phone_hash
         with _errors("agent turn"):
             async with self._client.stream("POST", "/internal/turn/stream", json=body) as resp:
                 if resp.status_code != 200:
@@ -199,6 +221,24 @@ class HttpCalls:
             resp = await self._client.get("/menu")
         _check(resp, "menu")
         return [i["name_en"] for c in resp.json()["categories"] for i in c["items"]]
+
+    async def register_contact(
+        self,
+        *,
+        phone: str,
+        whatsapp_consent: bool,
+        cart_id: str | None = None,
+    ) -> dict[str, Any]:
+        body = {"phone": phone, "whatsapp_consent": whatsapp_consent}
+        if cart_id is not None:
+            with _errors("attach cart contact"):
+                resp = await self._client.put(f"/carts/{cart_id}/contact", json=body)
+            _check(resp, "attach cart contact")
+            data: dict[str, Any] = resp.json()["contact"]
+            return data
+        resp = await self._post("/contacts", body, "register contact")
+        result: dict[str, Any] = resp.json()
+        return result
 
     async def retention(self) -> list[str]:
         resp = await self._post("/calls/retention", {}, "retention")

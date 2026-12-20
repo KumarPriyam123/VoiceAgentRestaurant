@@ -155,6 +155,13 @@ async def test_every_tool_and_resource_in_one_order(server: MCPServer) -> None:
         )
         assert staff["status"] == "open"
 
+        contact = await calls.ok(
+            "save_whatsapp_contact",
+            {"phone": "9876543210", "whatsapp_consent": True, "order_id": order["id"]},
+        )
+        assert contact["whatsapp_consent"] is True
+        assert contact["masked_phone"] == "**********10"
+
         listed = {t.name for t in (await client.list_tools()).tools}
         assert calls.called == listed
 

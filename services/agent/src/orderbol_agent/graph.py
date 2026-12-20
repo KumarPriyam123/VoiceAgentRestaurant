@@ -43,6 +43,7 @@ from orderbol_ordering.cart import (
     place_arguments,
     request_readback,
 )
+from orderbol_ordering.phone import extract_phone_digits, spoken_digits, wants_whatsapp
 from orderbol_ordering.rules import VERDICTS, gate_by_rules, inr, mentions_allergy
 from orderbol_ordering.tools import (
     ALLERGEN_POLICY_URI,
@@ -105,6 +106,10 @@ class ChatState(TypedDict, total=False):
     finish: bool
     reconfirm: bool
     cart_changed: bool
+    phone_hash: str | None
+    masked_phone: str | None
+    pending_phone: str | None
+    phone_stage: Literal["none", "asking", "confirming", "saved"]
     reply: Annotated[list[str], add_or_reset]
 
 
@@ -324,6 +329,10 @@ async def ingest(state: ChatState, runtime: Node) -> dict[str, Any]:
     if not state.get("channel"):
         update["channel"] = turn.get("channel") or "takeaway"
         update["table_number"] = turn.get("table_number")
+    if turn.get("phone_hash"):
+        update["phone_hash"] = turn["phone_hash"]
+        update["phone_stage"] = "saved"
+        update["pending_phone"] = None
     version = state.get("cart_version")
     if state.get("cart_id"):
         # Core is the truth: a crash mid-turn may have changed the cart after the
@@ -345,8 +354,15 @@ async def ingest(state: ChatState, runtime: Node) -> dict[str, Any]:
 
 
 def after_ingest(state: ChatState) -> str:
+    if state.get("phone_stage") == "confirming" and state.get("pending_phone"):
+        return "phone_gate"
     if state.get("stage") == "confirming" and state.get("readback"):
         return "confirm_gate"
+    text = _last_user(state)
+    if extract_phone_digits(text) is not None:
+        return "phone_capture"
+    if wants_whatsapp(text) and state.get("phone_stage") in (None, "none"):
+        return "phone_ask"
     return "router"
 
 
@@ -381,6 +397,7 @@ async def order_agent(state: ChatState, runtime: Node) -> dict[str, Any]:
     cart = CartSession(
         channel=state.get("channel") or "takeaway",
         table_number=state.get("table_number"),
+        phone_hash=state.get("phone_hash"),
         cart_id=state.get("cart_id"),
         version=state.get("cart_version"),
         cart=state.get("cart"),
@@ -637,6 +654,87 @@ async def offtopic(state: ChatState, runtime: Node) -> dict[str, Any]:
     return {"reply": _say([template("offtopic", _lang(state))])}
 
 
+async def phone_ask(state: ChatState, runtime: Node) -> dict[str, Any]:
+    """Ask the guest for their 10-digit WhatsApp number (P09, I7)."""
+    return {
+        "phone_stage": "asking",
+        "reply": _say([template("phone_ask", _lang(state))]),
+    }
+
+
+async def phone_capture(state: ChatState, runtime: Node) -> dict[str, Any]:
+    """Extract spoken/typed digits and read them back for explicit confirmation (P09)."""
+    digits = extract_phone_digits(_last_user(state))
+    if digits is None:
+        return {
+            "phone_stage": "asking",
+            "reply": _say([template("phone_ask", _lang(state))]),
+        }
+    return {
+        "pending_phone": digits,
+        "phone_stage": "confirming",
+        "reply": _say([template("phone_readback", _lang(state), digits=spoken_digits(digits))]),
+    }
+
+
+async def phone_gate(state: ChatState, runtime: Node) -> dict[str, Any]:
+    """Judge the guest's answer to the digit read-back; save only after a clear yes."""
+    ctx = runtime.context
+    language = _lang(state)
+    text = _last_user(state)
+    pending = state.get("pending_phone")
+    if not pending:
+        return {"phone_stage": "none", "reply": _say([template("phone_ask", language)])}
+
+    # If the guest corrected the number by speaking a new 10-digit number, read it back.
+    replacement = extract_phone_digits(text)
+    if replacement is not None and replacement != pending:
+        return {
+            "pending_phone": replacement,
+            "phone_stage": "confirming",
+            "reply": _say(
+                [template("phone_readback", language, digits=spoken_digits(replacement))]
+            ),
+        }
+
+    verdict = gate_by_rules(text)
+    if verdict == "yes":
+        args: dict[str, Any] = {"phone": pending, "whatsapp_consent": True}
+        order = state.get("order")
+        if isinstance(order, dict) and order.get("id"):
+            args["order_id"] = order["id"]
+        elif state.get("cart_id"):
+            args["cart_id"] = state["cart_id"]
+        result = await _code_call(ctx, "save_whatsapp_contact", args)
+        if result.ok:
+            _emit({"type": "contact_saved", "masked_phone": result.data.get("masked_phone")})
+            return {
+                "phone_hash": result.data.get("phone_hash"),
+                "masked_phone": result.data.get("masked_phone"),
+                "pending_phone": None,
+                "phone_stage": "saved",
+                "reply": _say([template("phone_saved", language)]),
+            }
+        return {
+            "pending_phone": None,
+            "phone_stage": "none",
+            "reply": _say([template("trouble", language)]),
+        }
+
+    if verdict in ("no", "change"):
+        return {
+            "pending_phone": None,
+            "phone_stage": "none",
+            "reply": _say([template("phone_cancelled", language)]),
+        }
+
+    # Unclear answer: never save without a clear yes; read the digits back once more.
+    return {
+        "phone_stage": "confirming",
+        "reply": _say([template("phone_readback", language, digits=spoken_digits(pending))]),
+    }
+
+
 async def respond(state: ChatState, runtime: Node) -> dict[str, Any]:
     sentences = list(state.get("reply") or [])
     update: dict[str, Any] = {}
@@ -661,9 +759,16 @@ def build_graph() -> StateGraph[ChatState, TurnContext, ChatState, ChatState]:
     g.add_node("handoff", handoff)
     g.add_node("smalltalk", smalltalk)
     g.add_node("offtopic", offtopic)
+    g.add_node("phone_ask", phone_ask)
+    g.add_node("phone_capture", phone_capture)
+    g.add_node("phone_gate", phone_gate)
     g.add_node("respond", respond)
     g.add_edge(START, "ingest")
-    g.add_conditional_edges("ingest", after_ingest, ["confirm_gate", "router"])
+    g.add_conditional_edges(
+        "ingest",
+        after_ingest,
+        ["phone_gate", "confirm_gate", "phone_capture", "phone_ask", "router"],
+    )
     g.add_conditional_edges(
         "router",
         after_router,
@@ -676,7 +781,7 @@ def build_graph() -> StateGraph[ChatState, TurnContext, ChatState, ChatState]:
         "confirm_gate", after_gate, ["place", "confirm", "order_agent", "respond", "router"]
     )
     g.add_conditional_edges("place", after_place, ["respond", "confirm", "handoff"])
-    for name in ("handoff", "smalltalk", "offtopic"):
+    for name in ("handoff", "smalltalk", "offtopic", "phone_ask", "phone_capture", "phone_gate"):
         g.add_edge(name, "respond")
     g.add_edge("respond", END)
     return g

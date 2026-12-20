@@ -85,6 +85,8 @@ def core_app(db: str, tokens: dict[str, str], clock: FakeClock) -> FastAPI:
         internal_token_voice=tokens["voice"],
         confirm_token_keys=f"k1:{secrets.token_hex(32)}",
         confirm_token_active_kid="k1",
+        phone_hash_secret=secrets.token_hex(24),
+        phone_encryption_key=secrets.token_hex(24),
         embedding_provider="none",
     )
     return create_core_app(settings, clock=clock)

@@ -257,6 +257,13 @@ def build_server(core: CoreClient) -> MCPServer:
             Field(description="dine_in needs table_number; takeaway must not have one"),
         ],
         table_number: Annotated[int | None, Field(ge=1, le=999)] = None,
+        phone_hash: Annotated[
+            str | None,
+            Field(
+                pattern=r"^[0-9a-f]{64}$",
+                description="Hashed consented WhatsApp number from save_whatsapp_contact",
+            ),
+        ] = None,
     ) -> Annotated[CallToolResult, models.Cart]:
         """Open an empty cart for this guest's order. Call once per order, before adding items.
 
@@ -265,6 +272,8 @@ def build_server(core: CoreClient) -> MCPServer:
         body: dict[str, Any] = {"channel": channel}
         if table_number is not None:
             body["table_number"] = table_number
+        if phone_hash is not None:
+            body["phone_hash"] = phone_hash
         return await run(models.Cart, lambda: core.create_cart(body))
 
     @tool("Add a dish to the cart", ADDITIVE)
@@ -418,6 +427,35 @@ def build_server(core: CoreClient) -> MCPServer:
         if cart_id is not None:
             body["cart_id"] = str(cart_id)
         return await run(models.StaffRequest, lambda: core.request_staff(body))
+
+    @tool("Save a consented WhatsApp number", ADDITIVE)
+    async def save_whatsapp_contact(
+        phone: Annotated[
+            str,
+            Field(min_length=10, max_length=24, description="Guest's confirmed WhatsApp number"),
+        ],
+        whatsapp_consent: Annotated[
+            bool,
+            Field(description="Must be true; only call after explicit guest confirmation"),
+        ],
+        cart_id: UUID | None = None,
+        order_id: UUID | None = None,
+    ) -> Annotated[CallToolResult, models.Contact]:
+        """Store a guest's consented WhatsApp number (hashed + encrypted in core) and
+        optionally attach it to an open cart or placed order.
+        """
+        body = {"phone": phone, "whatsapp_consent": whatsapp_consent}
+
+        async def _call() -> dict[str, Any]:
+            if order_id is not None:
+                resp = await core.attach_order_contact(order_id, body)
+                return dict(resp["contact"])
+            if cart_id is not None:
+                resp = await core.attach_cart_contact(cart_id, body)
+                return dict(resp["contact"])
+            return await core.upsert_contact(body)
+
+        return await run(models.Contact, _call)
 
     # ---------- resources ----------
 

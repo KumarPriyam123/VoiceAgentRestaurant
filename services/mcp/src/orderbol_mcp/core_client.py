@@ -137,3 +137,14 @@ class CoreClient:
 
     async def request_staff(self, body: Json) -> Json:
         return await self._request("POST", "/staff-requests", json=body)
+
+    # ---------- contacts (P09) ----------
+
+    async def upsert_contact(self, body: Json) -> Json:
+        return await self._request("POST", "/contacts", json=body)
+
+    async def attach_cart_contact(self, cart_id: UUID, body: Json) -> Json:
+        return await self._request("PUT", f"/carts/{cart_id}/contact", json=body)
+
+    async def attach_order_contact(self, order_id: UUID, body: Json) -> Json:
+        return await self._request("PUT", f"/orders/{order_id}/contact", json=body)

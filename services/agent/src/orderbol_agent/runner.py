@@ -60,6 +60,7 @@ class Agent:
         *,
         channel: Channel = "takeaway",
         table_number: int | None = None,
+        phone_hash: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """One guest turn. Turns of one thread run one at a time (in this process)."""
         lock = self._lock(thread_id)
@@ -68,7 +69,11 @@ class Agent:
             context = TurnContext(thread_id, tools, self.llm, self.models, self.history_messages)
             payload = {
                 "pending": text,
-                "turn": {"channel": channel, "table_number": table_number},
+                "turn": {
+                    "channel": channel,
+                    "table_number": table_number,
+                    "phone_hash": phone_hash,
+                },
             }
             async for part in self.graph.astream(
                 payload, config, context=context, stream_mode="custom", version="v2"

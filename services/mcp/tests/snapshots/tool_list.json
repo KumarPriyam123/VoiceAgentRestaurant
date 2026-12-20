@@ -805,6 +805,20 @@
             "title": "Channel",
             "type": "string"
           },
+          "phone_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Hashed consented WhatsApp number from save_whatsapp_contact",
+            "title": "Phone Hash"
+          },
           "table_number": {
             "anyOf": [
               {
@@ -2832,6 +2846,88 @@
         "type": "object"
       },
       "title": "Ask for a staff member"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Store a guest's consented WhatsApp number (hashed + encrypted in core) and\noptionally attach it to an open cart or placed order.",
+      "inputSchema": {
+        "properties": {
+          "cart_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cart Id"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Order Id"
+          },
+          "phone": {
+            "description": "Guest's confirmed WhatsApp number",
+            "maxLength": 24,
+            "minLength": 10,
+            "title": "Phone",
+            "type": "string"
+          },
+          "whatsapp_consent": {
+            "description": "Must be true; only call after explicit guest confirmation",
+            "title": "Whatsapp Consent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phone",
+          "whatsapp_consent"
+        ],
+        "title": "save_whatsapp_contactArguments",
+        "type": "object"
+      },
+      "name": "save_whatsapp_contact",
+      "outputSchema": {
+        "properties": {
+          "masked_phone": {
+            "title": "Masked Phone",
+            "type": "string"
+          },
+          "phone_hash": {
+            "title": "Phone Hash",
+            "type": "string"
+          },
+          "whatsapp_consent": {
+            "title": "Whatsapp Consent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phone_hash",
+          "masked_phone",
+          "whatsapp_consent"
+        ],
+        "title": "Contact",
+        "type": "object"
+      },
+      "title": "Save a consented WhatsApp number"
     }
   ]
 }

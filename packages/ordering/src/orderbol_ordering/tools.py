@@ -36,10 +36,24 @@ class ToolSpec:
 
 CART_TOOLS = frozenset({"add_to_cart", "update_cart_line", "remove_from_cart", "view_cart"})
 CODE_ONLY_TOOLS = frozenset(
-    {"create_cart", "request_confirmation", "place_order", "order_status", "request_staff"}
+    {
+        "create_cart",
+        "request_confirmation",
+        "place_order",
+        "order_status",
+        "request_staff",
+        "save_whatsapp_contact",
+    }
 )
 CODE_OWNED_ARGS = frozenset(
-    {"cart_id", "expected_version", "cart_version", "confirmation_token", "idempotency_key"}
+    {
+        "cart_id",
+        "expected_version",
+        "cart_version",
+        "confirmation_token",
+        "idempotency_key",
+        "phone_hash",
+    }
 )
 
 

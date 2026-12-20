@@ -29,12 +29,14 @@ class CartSession:
         *,
         channel: str,
         table_number: int | None = None,
+        phone_hash: str | None = None,
         cart_id: str | None = None,
         version: int | None = None,
         cart: dict[str, Any] | None = None,
     ) -> None:
         self.channel = channel
         self.table_number = table_number
+        self.phone_hash = phone_hash
         self.cart_id = cart_id
         self.version = version
         self.cart = cart
@@ -73,6 +75,8 @@ class CartSession:
                 body: dict[str, Any] = {"channel": self.channel}
                 if self.table_number:
                     body["table_number"] = self.table_number
+                if self.phone_hash:
+                    body["phone_hash"] = self.phone_hash
                 created = await (code_call or call)("create_cart", body)
                 if not created.ok:
                     return created

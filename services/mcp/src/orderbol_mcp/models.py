@@ -194,3 +194,9 @@ class Order(BaseModel):
 class StaffRequest(BaseModel):
     request_id: str
     status: Literal["open"]
+
+
+class Contact(BaseModel):
+    phone_hash: str
+    masked_phone: str
+    whatsapp_consent: bool

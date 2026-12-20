@@ -39,6 +39,7 @@ EXPECTED_TOOLS = [
     "place_order",
     "order_status",
     "request_staff",
+    "save_whatsapp_contact",
 ]
 
 
@@ -121,6 +122,7 @@ PAIRS: list[tuple[type[BaseModel], type[BaseModel]]] = [
     (models.OrderLine, core_models.OrderLineOut),
     (models.Order, core_models.OrderOut),
     (models.StaffRequest, core_models.StaffRequestOut),
+    (models.Contact, core_models.ContactOut),
 ]
 
 

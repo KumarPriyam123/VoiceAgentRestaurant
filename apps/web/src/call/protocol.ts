@@ -57,6 +57,7 @@ export const serverMessage = z.discriminatedUnion("type", [
     total_paise: z.number().int().nullable(),
   }),
   z.object({ type: z.literal("handoff"), reason: z.string().nullable() }),
+  z.object({ type: z.literal("contact_saved"), masked_phone: z.string().nullable() }),
   z.object({
     type: z.literal("cart_updated"),
     cart: cartSchema.nullable(),
@@ -102,4 +103,5 @@ export type ClientMessage =
   | { type: "mute"; muted: boolean }
   | { type: "end" }
   | { type: "offer"; sdp: string }
-  | { type: "connected" };
+  | { type: "connected" }
+  | { type: "contact"; phone: string; whatsapp_consent: boolean };
