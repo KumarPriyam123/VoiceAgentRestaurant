@@ -37,6 +37,9 @@ class Settings(BaseServiceSettings):
     database_url: str | None = None
     # Menu search embedding weights (shared with core); relative to the repo root
     embedding_model_dir: Path = DEFAULT_MODELS_DIR
+    # The voice comparison reads scripted calls from core's call log
+    core_url: str = "http://127.0.0.1:8001"
+    internal_token_voice: SecretStr | None = None
 
     @field_validator(
         "openai_api_key",
@@ -44,6 +47,7 @@ class Settings(BaseServiceSettings):
         "elevenlabs_api_key",
         "deepgram_api_key",
         "groq_api_key",
+        "internal_token_voice",
         mode="before",
     )
     @classmethod

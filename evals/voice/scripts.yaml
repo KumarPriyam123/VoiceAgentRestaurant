@@ -1,0 +1,92 @@
+# Voice pipeline comparison (P07): ten orders that a person speaks, once per pipeline.
+#
+# `scripts/eval.sh voice` scores the calls that core stored; it makes none itself.
+# Print the caller's sheet, with the address of every call:
+#   uv run orderbol-eval voice sheet
+#
+# How to call: use the same person, microphone, room and network for both pipelines.
+# Say each line in `turns` when the agent has finished speaking, or cut in where
+# `interrupt` says so. If the agent asks something the script does not cover, answer it
+# in keeping with the expected order, as a guest would. A call that went wrong counts:
+# repeat one only if the person misread the script, and then repeat it on both pipelines.
+#
+# Expected values mean the same as in evals/agent/conversations.yaml: the lines of the
+# placed order, or of the cart at the end if none was placed. `options` lists only the
+# options that are not the dish's defaults.
+version: 1
+scripts:
+  - id: v01
+    tags: [basic, hinglish]
+    channel: dine_in
+    table: 4
+    turns: ["2 butter naan aur ek dal makhani", "bas itna hi", "haan"]
+    expect:
+      cart: [{item: butter-naan, qty: 2}, {item: dal-makhani, qty: 1}]
+      placed: true
+  - id: v02
+    tags: [basic, english]
+    turns: ["One paneer tikka and two masala chai please", "That's all", "Yes"]
+    expect:
+      cart: [{item: paneer-tikka, qty: 1}, {item: masala-chai, qty: 2}]
+      placed: true
+  - id: v03
+    tags: [basic, hindi]
+    channel: dine_in
+    table: 9
+    turns: ["मुझे एक चिकन बिरयानी और दो मीठी लस्सी चाहिए", "बस", "हाँ"]
+    expect:
+      cart: [{item: chicken-biryani, qty: 1}, {item: sweet-lassi, qty: 2}]
+      placed: true
+  - id: v04
+    tags: [options, english]
+    turns: ["Can I get a half butter chicken, extra spicy", "And three garlic naan", "That's all", "Yes please"]
+    expect:
+      cart: [{item: butter-chicken, qty: 1, options: [half, hot]}, {item: garlic-naan, qty: 3}]
+      placed: true
+  - id: v05
+    tags: [edit, hinglish]
+    turns: ["do veg biryani aur ek mango lassi", "biryani ek hi kar do", "order kar do", "haan ji"]
+    expect:
+      cart: [{item: veg-biryani, qty: 1}, {item: mango-lassi, qty: 1}]
+      placed: true
+  - id: v06
+    tags: [edit, readback, hinglish]
+    channel: dine_in
+    table: 2
+    # A change after the read-back: it must be read again before the yes counts.
+    turns: ["teen rumali roti aur ek dal makhani", "bas", "ruko, ek masala chai bhi add karo", "bas, order kar do", "haan"]
+    expect:
+      cart: [{item: rumali-roti, qty: 3}, {item: dal-makhani, qty: 1}, {item: masala-chai, qty: 1}]
+      placed: true
+  - id: v07
+    tags: [interrupt, hinglish]
+    interrupt: Say the second line while the agent is still answering the first.
+    turns: ["ek paneer tikka", "aur do butter naan bhi", "bas itna", "haan"]
+    expect:
+      cart: [{item: paneer-tikka, qty: 1}, {item: butter-naan, qty: 2}]
+      placed: true
+  - id: v08
+    tags: [interrupt, readback, hinglish]
+    interrupt: >-
+      Say the third line in the middle of the read-back. It must not place the order;
+      say the last line when a whole read-back has played.
+    turns: ["do masala chai", "bas", "haan haan", "haan"]
+    expect:
+      cart: [{item: masala-chai, qty: 2}]
+      placed: true
+  - id: v09
+    tags: [interrupt, edit, english]
+    channel: dine_in
+    table: 7
+    interrupt: Say the second line while the agent is still answering the first.
+    turns: ["Two cold coffees", "Actually, make it three", "That's all", "Yes"]
+    expect:
+      cart: [{item: cold-coffee, qty: 3}]
+      placed: true
+  - id: v10
+    tags: [cancel, hinglish]
+    # No to the read-back: nothing may be placed. End the call after the last line.
+    turns: ["ek chicken biryani", "bas", "nahi, rehne do, order mat karna"]
+    expect:
+      cart: [{item: chicken-biryani, qty: 1}]
+      placed: false

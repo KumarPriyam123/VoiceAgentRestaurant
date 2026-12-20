@@ -39,7 +39,7 @@ class ConvResult:
 Line = tuple[str, int, tuple[str, ...]]
 
 
-def _lines(lines: Sequence[Mapping[str, Any]], menu: MenuIndex, key: str) -> list[Line]:
+def cart_lines(lines: Sequence[Mapping[str, Any]], menu: MenuIndex, key: str) -> list[Line]:
     out = []
     for line in lines:
         slug = line[key]
@@ -77,8 +77,8 @@ def cost_usd(usage: Mapping[str, Mapping[str, int]], prices: Prices) -> float | 
 def score(
     conv: Conversation, result: ConvResult, menu: MenuIndex, prices: Prices
 ) -> dict[str, Any]:
-    expected = _lines([line.model_dump() for line in conv.expect.cart], menu, "item")
-    actual = _lines(result.final_lines, menu, "item")
+    expected = cart_lines([line.model_dump() for line in conv.expect.cart], menu, "item")
+    actual = cart_lines(result.final_lines, menu, "item")
     placed, compliant = compliant_orders(result)
     handoffs = [e["reason"] for _, e in _events(result, "handoff")]
     spoken = [e["text"] for _, e in _events(result, "text")]
