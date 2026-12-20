@@ -32,13 +32,25 @@ from orderbol_core.api.models import (
     CallSummaryOut,
     CallTurnIn,
     CallTurnOut,
+    CartContactOut,
     CartOut,
     ConfirmationIn,
+    ContactIn,
+    ContactOut,
     CreateCartIn,
     ErrorOut,
+    InboundWhatsappIn,
+    InboundWhatsappOut,
     MenuItemOut,
     MenuOut,
+    NotificationIn,
+    NotificationOut,
+    OrderContactOut,
     OrderOut,
+    PaymentLinkIn,
+    PaymentLinkOut,
+    PaymentWebhookIn,
+    PaymentWebhookOut,
     PlaceOrderIn,
     PolicyOut,
     ReadbackOut,
@@ -53,13 +65,15 @@ from orderbol_core.api.models import (
     StageLatency,
     TransitionIn,
     UpdateLineIn,
+    WhatsappTargetOut,
 )
 from orderbol_core.domain import policies
 from orderbol_core.domain.confirmation import ConfirmationSigner
-from orderbol_core.errors import EngineError
+from orderbol_core.domain.phone import PhoneCipher
+from orderbol_core.errors import EngineError, ServiceUnavailableError
 from orderbol_core.search import service as search
 from orderbol_core.search.embedder import Embedder
-from orderbol_core.store import calls, carts, menu, orders
+from orderbol_core.store import calls, carts, contacts, menu, orders
 from orderbol_core.store.outbox import emit
 from pycommon.auth import InternalAuth
 
@@ -86,6 +100,17 @@ class CoreDeps:
     restaurant_slug: str
     embedder: Embedder | None = None
     retention_days: int = 30
+    phone_cipher: PhoneCipher | None = None
+
+
+def _require_cipher(deps: CoreDeps) -> PhoneCipher:
+    if deps.phone_cipher is None:
+        raise ServiceUnavailableError(
+            "PHONE_CIPHER_UNCONFIGURED",
+            "phone hashing/encryption keys are not configured",
+            {},
+        )
+    return deps.phone_cipher
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -270,6 +295,23 @@ def cart_router(deps: CoreDeps) -> APIRouter:
             )
         return ReadbackOut.of(readback)
 
+    @router.put("/{cart_id}/contact")
+    async def attach_cart_contact(cart_id: UUID, body: ContactIn) -> CartContactOut:
+        """Attach a consented WhatsApp number to an open cart (hashed + encrypted)."""
+        cipher = _require_cipher(deps)
+        async with deps.engine.begin() as conn:
+            cart, contact = await contacts.attach_cart_contact(
+                conn, cipher, cart_id, phone=body.phone, whatsapp_consent=body.whatsapp_consent
+            )
+        return CartContactOut(
+            cart=CartOut.of(cart),
+            contact=ContactOut(
+                phone_hash=contact.phone_hash,
+                masked_phone=contact.masked_phone,
+                whatsapp_consent=contact.whatsapp_consent,
+            ),
+        )
+
     return router
 
 
@@ -311,6 +353,67 @@ def order_router(deps: CoreDeps) -> APIRouter:
             )
         return OrderOut.of(order)
 
+    @router.put("/{order_id}/contact", dependencies=[Depends(deps.auth.require(*GUEST_FLOW))])
+    async def attach_order_contact(order_id: UUID, body: ContactIn) -> OrderContactOut:
+        """Attach a consented WhatsApp number to a placed order (emits outbox event)."""
+        cipher = _require_cipher(deps)
+        async with deps.engine.begin() as conn:
+            order, contact = await contacts.attach_order_contact(
+                conn, cipher, order_id, phone=body.phone, whatsapp_consent=body.whatsapp_consent
+            )
+        return OrderContactOut(
+            order=OrderOut.of(order),
+            contact=ContactOut(
+                phone_hash=contact.phone_hash,
+                masked_phone=contact.masked_phone,
+                whatsapp_consent=contact.whatsapp_consent,
+            ),
+        )
+
+    @router.get("/{order_id}/whatsapp-target", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def whatsapp_target(order_id: UUID) -> WhatsappTargetOut:
+        """Order details + decrypted WhatsApp phone (gateway only, consent required)."""
+        cipher = _require_cipher(deps)
+        async with deps.engine.connect() as conn:
+            target = await orders.get_whatsapp_target(conn, cipher, order_id)
+        return WhatsappTargetOut(
+            order=OrderOut.of(target.order),
+            consented=target.consented,
+            phone=target.phone,
+            last_inbound_at=target.last_inbound_at,
+            payment_link_id=target.payment_link_id,
+            payment_link_url=target.payment_link_url,
+            payment_link_expires_at=target.payment_link_expires_at,
+            placed_notified_at=target.placed_notified_at,
+            paid_notified_at=target.paid_notified_at,
+        )
+
+    @router.post("/{order_id}/payment-link", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def save_payment_link(order_id: UUID, body: PaymentLinkIn) -> PaymentLinkOut:
+        """Store a Razorpay test-mode payment link idempotently."""
+        async with deps.engine.begin() as conn:
+            saved = await orders.save_payment_link(
+                conn,
+                order_id,
+                payment_link_id=body.payment_link_id,
+                payment_link_url=body.payment_link_url,
+                expires_at=body.expires_at,
+            )
+        return PaymentLinkOut(
+            order_id=saved.order_id,
+            payment_link_id=saved.payment_link_id,
+            payment_link_url=saved.payment_link_url,
+            expires_at=saved.expires_at,
+            created=saved.created,
+        )
+
+    @router.post("/{order_id}/notifications", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def mark_notified(order_id: UUID, body: NotificationIn) -> NotificationOut:
+        """Record that a WhatsApp confirmation was sent (idempotent)."""
+        async with deps.engine.begin() as conn:
+            newly_marked = await orders.mark_notified(conn, order_id, kind=body.kind)
+        return NotificationOut(order_id=order_id, kind=body.kind, newly_marked=newly_marked)
+
     return router
 
 
@@ -318,7 +421,7 @@ def staff_request_router(deps: CoreDeps) -> APIRouter:
     router = APIRouter(
         tags=["staff"],
         responses=ERRORS,
-        dependencies=[Depends(deps.auth.require(*GUEST_FLOW))],
+        dependencies=[Depends(deps.auth.require(*READERS))],
     )
 
     @router.post("/staff-requests", status_code=status.HTTP_201_CREATED)
@@ -470,6 +573,71 @@ def call_router(deps: CoreDeps) -> APIRouter:
     return router
 
 
+def contact_webhook_router(deps: CoreDeps) -> APIRouter:
+    """Guest WhatsApp contacts and provider webhook state updates (P09, I1, I7, I8)."""
+    router = APIRouter(tags=["whatsapp-payments"], responses=ERRORS)
+
+    @router.post(
+        "/contacts",
+        status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(deps.auth.require(*READERS))],
+    )
+    async def upsert_contact(body: ContactIn) -> ContactOut:
+        """Register a guest's consented WhatsApp number (hashed + encrypted at rest)."""
+        cipher = _require_cipher(deps)
+        async with deps.engine.begin() as conn:
+            contact = await contacts.upsert_contact(
+                conn, cipher, phone=body.phone, whatsapp_consent=body.whatsapp_consent
+            )
+        return ContactOut(
+            phone_hash=contact.phone_hash,
+            masked_phone=contact.masked_phone,
+            whatsapp_consent=contact.whatsapp_consent,
+        )
+
+    @router.post("/webhooks/whatsapp/inbound", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def inbound_whatsapp(body: InboundWhatsappIn) -> InboundWhatsappOut:
+        """Dedupe an inbound WhatsApp message, refresh its 24h window, return latest order."""
+        cipher = _require_cipher(deps)
+        async with deps.engine.begin() as conn:
+            result = await contacts.record_inbound_whatsapp(
+                conn,
+                cipher,
+                event_id=body.event_id,
+                phone=body.phone,
+                received_at=body.received_at,
+            )
+        return InboundWhatsappOut(
+            duplicate=result.duplicate,
+            phone_hash=result.phone_hash,
+            masked_phone=result.masked_phone,
+            last_inbound_at=result.last_inbound_at,
+            latest_order=OrderOut.of(result.latest_order) if result.latest_order else None,
+        )
+
+    @router.post("/webhooks/razorpay/payment", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def razorpay_payment(body: PaymentWebhookIn) -> PaymentWebhookOut:
+        """Dedupe a Razorpay payment-link webhook and update order payment state once."""
+        async with deps.engine.begin() as conn:
+            result = await orders.record_payment_webhook(
+                conn,
+                source=body.source,
+                event_id=body.event_id,
+                order_number=body.order_number,
+                payment_link_id=body.payment_link_id,
+                payment_id=body.payment_id,
+                amount_paise=body.amount_paise,
+                payment_status=body.status,
+            )
+        return PaymentWebhookOut(
+            duplicate=result.duplicate,
+            changed=result.changed,
+            order=OrderOut.of(result.order) if result.order else None,
+        )
+
+    return router
+
+
 def install_routes(app: FastAPI, deps: CoreDeps) -> None:
     install_error_handlers(app)
     app.include_router(menu_router(deps))
@@ -477,3 +645,4 @@ def install_routes(app: FastAPI, deps: CoreDeps) -> None:
     app.include_router(order_router(deps))
     app.include_router(staff_request_router(deps))
     app.include_router(call_router(deps))
+    app.include_router(contact_webhook_router(deps))

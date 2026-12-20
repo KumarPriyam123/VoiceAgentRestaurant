@@ -10,9 +10,9 @@ load_env
 export REQUIRE_PG=1  # .env must not turn the guard off
 
 if [[ -z "${CI:-}" ]]; then
-  docker info >/dev/null 2>&1 || die "docker is not running; integration tests need Postgres"
-  info "starting postgres"
-  dc up -d --wait postgres
+  docker info >/dev/null 2>&1 || die "docker is not running; integration tests need Postgres and Redis"
+  info "starting postgres and redis"
+  dc up -d --wait postgres redis
 fi
 
 info "python tests"

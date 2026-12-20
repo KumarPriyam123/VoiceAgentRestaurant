@@ -32,3 +32,9 @@ class InvalidError(EngineError):
     """The request breaks a business rule (options, quantity, size of the cart)."""
 
     status_code = 422
+
+
+class ServiceUnavailableError(EngineError):
+    """A required feature or secret is not configured."""
+
+    status_code = 503

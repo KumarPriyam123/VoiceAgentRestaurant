@@ -9,7 +9,8 @@ from typing import Annotated, Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 
 from orderbol_core.domain.confirmation import Clock, ConfirmationSigner, parse_keys
-from pycommon.settings import BaseServiceSettings, InternalToken
+from orderbol_core.domain.phone import PhoneCipher
+from pycommon.settings import BaseServiceSettings, InternalToken, secret_value
 
 
 class SearchSettings(BaseServiceSettings):
@@ -52,11 +53,39 @@ class Settings(SearchSettings):
     # service deletes recording files on the same schedule.
     retention_days: Annotated[int, Field(ge=1, le=365)] = 30
 
+    # Guest phone hashing + encryption at rest (P09, I7). Optional in Settings so
+    # earlier-phase unit tests that do not touch contacts stay self-contained; dev
+    # and prod populate both via .env.example.
+    phone_hash_secret: InternalToken | None = None
+    phone_encryption_key: InternalToken | None = None
+
+    # Outbox relay (P09): core -> Redis pub/sub + gateway /internal/events.
+    redis_url: str = "redis://127.0.0.1:46379/0"
+    gateway_url: str = "http://127.0.0.1:4000"
+    internal_token_core: InternalToken | None = None
+    outbox_relay_enabled: bool = False
+    outbox_poll_ms: Annotated[int, Field(ge=100, le=60_000)] = 500
+
+    @field_validator(
+        "phone_hash_secret", "phone_encryption_key", "internal_token_core", mode="before"
+    )
+    @classmethod
+    def _empty_secret_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
     @model_validator(mode="after")
     def _check_confirm_keys(self) -> Settings:
         # Fail at startup, not on the first read-back.
         self.confirmation_signer()
         return self
+
+    def phone_cipher(self) -> PhoneCipher | None:
+        if self.phone_hash_secret is None or self.phone_encryption_key is None:
+            return None
+        return PhoneCipher(
+            hash_secret=secret_value(self.phone_hash_secret),
+            encryption_key=secret_value(self.phone_encryption_key),
+        )
 
     def caller_tokens(self) -> dict[str, SecretStr | None]:
         return {

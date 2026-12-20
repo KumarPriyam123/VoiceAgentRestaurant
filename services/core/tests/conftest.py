@@ -39,6 +39,9 @@ def confirm_key() -> str:
 
 @pytest.fixture(scope="session")
 def make_settings(tokens: dict[str, str], confirm_key: str) -> MakeSettings:
+    phone_hash_secret = secrets.token_hex(24)
+    phone_encryption_key = secrets.token_hex(24)
+
     def _make(database_url: str) -> Settings:
         return Settings(
             database_url=database_url,
@@ -48,6 +51,8 @@ def make_settings(tokens: dict[str, str], confirm_key: str) -> MakeSettings:
             internal_token_voice=tokens["voice"],
             confirm_token_keys=f"k1:{confirm_key}",
             confirm_token_active_kid="k1",
+            phone_hash_secret=phone_hash_secret,
+            phone_encryption_key=phone_encryption_key,
             # Hermetic: never the downloaded model or a paid API. Search tests
             # inject a fake embedder where they need the vector path.
             embedding_provider="none",

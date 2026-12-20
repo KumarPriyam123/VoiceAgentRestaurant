@@ -284,12 +284,20 @@ orders = Table(
     Column("payment_status", Text, nullable=False, server_default=text("'pending'")),
     Column("channel", Text, nullable=False),
     Column("table_id", UUID(as_uuid=True), ForeignKey("tables.id"), nullable=True),
+    Column("phone_hash", Text, nullable=True),
     Column("subtotal_paise", Integer, nullable=False),
     Column("tax_paise", Integer, nullable=False),
     Column("packaging_paise", Integer, nullable=False),
     Column("total_paise", Integer, nullable=False),
     Column("tax_rate_bps", Integer, nullable=False),
     Column("note", Text, nullable=True),
+    Column("payment_link_id", Text, nullable=True),
+    Column("payment_link_url", Text, nullable=True),
+    Column("payment_link_expires_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("payment_id", Text, nullable=True),
+    Column("paid_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("placed_notified_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("paid_notified_at", TIMESTAMP(timezone=True), nullable=True),
     Column("idempotency_key", Text, nullable=False, unique=True),
     Column("version", Integer, nullable=False, server_default=text("1")),
     _created(),
@@ -307,6 +315,7 @@ orders = Table(
     ),
     CheckConstraint("version >= 1", name="version_positive"),
 )
+Index("ix_orders_phone_hash", orders.c.phone_hash)
 
 order_lines = Table(
     "order_lines",
@@ -392,11 +401,26 @@ events_outbox = Table(
     _created(),
     Column("published_at", TIMESTAMP(timezone=True), nullable=True),
     Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column("next_attempt_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("last_error", Text, nullable=True),
 )
 Index(
     "ix_events_outbox_unpublished",
     events_outbox.c.id,
     postgresql_where=events_outbox.c.published_at.is_(None),
+)
+
+guest_contacts = Table(
+    "guest_contacts",
+    metadata,
+    Column("phone_hash", Text, primary_key=True),
+    Column("phone_encrypted", Text, nullable=True),
+    Column("whatsapp_consent", Boolean, nullable=False, server_default=text("false")),
+    Column("whatsapp_consented_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("last_inbound_at", TIMESTAMP(timezone=True), nullable=True),
+    _created(),
+    _updated(),
+    CheckConstraint("char_length(phone_hash) = 64", name="phone_hash_length"),
 )
 
 processed_webhooks = Table(
@@ -418,6 +442,7 @@ RUNTIME_TABLES = (
     "order_counters",
     "cart_lines",
     "carts",
+    "guest_contacts",
     "events_outbox",
     "processed_webhooks",
 )

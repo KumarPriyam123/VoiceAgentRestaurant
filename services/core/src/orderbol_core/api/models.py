@@ -684,3 +684,93 @@ class RetentionOut(BaseModel):
     deleted_calls: int
     recording_paths: list[str]
     older_than: datetime
+
+
+# ---------- contacts, WhatsApp & payments (P09) ----------
+
+
+class ContactIn(_In):
+    phone: Annotated[str, Field(min_length=10, max_length=24)]
+    whatsapp_consent: bool
+
+
+class ContactOut(BaseModel):
+    phone_hash: str
+    masked_phone: str
+    whatsapp_consent: bool
+
+
+class CartContactOut(BaseModel):
+    cart: CartOut
+    contact: ContactOut
+
+
+class OrderContactOut(BaseModel):
+    order: OrderOut
+    contact: ContactOut
+
+
+class WhatsappTargetOut(BaseModel):
+    order: OrderOut
+    consented: bool
+    phone: str | None
+    last_inbound_at: datetime | None
+    payment_link_id: str | None
+    payment_link_url: str | None
+    payment_link_expires_at: datetime | None
+    placed_notified_at: datetime | None
+    paid_notified_at: datetime | None
+
+
+class PaymentLinkIn(_In):
+    payment_link_id: Annotated[str, Field(min_length=1, max_length=128)]
+    payment_link_url: Annotated[str, Field(min_length=1, max_length=512)]
+    expires_at: datetime | None = None
+
+
+class PaymentLinkOut(BaseModel):
+    order_id: UUID
+    payment_link_id: str
+    payment_link_url: str
+    expires_at: datetime | None
+    created: bool
+
+
+class NotificationIn(_In):
+    kind: Literal["placed", "paid"]
+
+
+class NotificationOut(BaseModel):
+    order_id: UUID
+    kind: Literal["placed", "paid"]
+    newly_marked: bool
+
+
+class InboundWhatsappIn(_In):
+    event_id: Annotated[str, Field(min_length=1, max_length=256)]
+    phone: Annotated[str, Field(min_length=10, max_length=24)]
+    received_at: datetime
+
+
+class InboundWhatsappOut(BaseModel):
+    duplicate: bool
+    phone_hash: str | None
+    masked_phone: str | None
+    last_inbound_at: datetime | None
+    latest_order: OrderOut | None
+
+
+class PaymentWebhookIn(_In):
+    source: Literal["razorpay"] = "razorpay"
+    event_id: Annotated[str, Field(min_length=1, max_length=256)]
+    order_number: Annotated[str, Field(min_length=3, max_length=64)]
+    payment_link_id: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+    payment_id: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+    amount_paise: Annotated[int, Field(ge=0)] | None = None
+    status: Literal["paid", "failed"]
+
+
+class PaymentWebhookOut(BaseModel):
+    duplicate: bool
+    changed: bool
+    order: OrderOut | None

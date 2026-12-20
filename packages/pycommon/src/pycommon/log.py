@@ -37,6 +37,12 @@ _RECORD_ATTRS = frozenset(
 # Correlation fields are never masked: they are opaque identifiers.
 _UNMASKED_KEYS = frozenset({"request_id", "call_id"})
 
+# Structured fields that carry phone numbers (including international WhatsApp ids
+# without a leading "+", which the free-text regex alone would not match).
+_PHONE_KEYS = frozenset(
+    {"phone", "from", "to", "contact", "wa_id", "recipient_id", "customer_contact"}
+)
+
 
 def mask_phones(text: str) -> str:
     """Replace phone numbers with a mask that keeps only the last two digits."""
@@ -48,11 +54,20 @@ def mask_phones(text: str) -> str:
     return _PHONE_RE.sub(_mask, text)
 
 
-def _mask_value(value: Any) -> Any:
+def _mask_phone_field(value: str) -> str:
+    digits = re.sub(r"\D", "", value)
+    if len(digits) >= 7:
+        return "*" * (len(digits) - 2) + digits[-2:]
+    return mask_phones(value)
+
+
+def _mask_value(value: Any, key: str | None = None) -> Any:
     if isinstance(value, str):
+        if key is not None and key.lower() in _PHONE_KEYS:
+            return _mask_phone_field(value)
         return mask_phones(value)
     if isinstance(value, dict):
-        return {k: _mask_value(v) for k, v in value.items()}
+        return {k: _mask_value(v, str(k)) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [_mask_value(v) for v in value]
     return value
@@ -78,7 +93,7 @@ class JsonFormatter(logging.Formatter):
         for key, value in record.__dict__.items():
             if key in _RECORD_ATTRS or key.startswith("_"):
                 continue
-            payload[key] = value if key in _UNMASKED_KEYS else _mask_value(value)
+            payload[key] = value if key in _UNMASKED_KEYS else _mask_value(value, key)
         if record.exc_info:
             payload["exc"] = mask_phones(self.formatException(record.exc_info))
         return json.dumps(payload, default=str, ensure_ascii=False)

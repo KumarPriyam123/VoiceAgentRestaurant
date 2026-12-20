@@ -19,6 +19,10 @@ dependencies = [
   "tokenizers==0.23.3",
   "huggingface-hub==2.6.0",
   "httpx2==2.18.0",
+  # WhatsApp & payment links (P09): AES-256-GCM phone encryption at rest and
+  # async Redis pub/sub for the outbox relay.
+  "cryptography==51.0.1",
+  "redis==8.2.1",
 ]
 
 [build-system]

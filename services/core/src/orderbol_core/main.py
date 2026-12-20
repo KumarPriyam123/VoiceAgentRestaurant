@@ -15,10 +15,12 @@ from fastapi import Depends, FastAPI
 from orderbol_core.api.routes import CoreDeps, install_routes
 from orderbol_core.db import create_engine, ping
 from orderbol_core.domain.confirmation import Clock
+from orderbol_core.relay import AsyncRedisPublisher, HttpGatewaySink, OutboxRelay
 from orderbol_core.search.embedder import E5OnnxEmbedder, Embedder, OpenAIEmbedder
 from orderbol_core.settings import SearchSettings, Settings
 from pycommon.app import create_base_app
 from pycommon.auth import InternalAuth
+from pycommon.settings import secret_value
 
 SERVICE = "core"
 log = logging.getLogger(__name__)
@@ -61,8 +63,22 @@ def create_app(
                 await embedder.embed_query("namaste")
             except Exception:
                 log.exception("embedder warm-up failed; searches will retry it")
-        yield
-        await engine.dispose()
+        relay: OutboxRelay | None = None
+        if settings.outbox_relay_enabled:
+            core_token = secret_value(settings.internal_token_core)
+            relay = OutboxRelay(
+                engine,
+                publisher=AsyncRedisPublisher(settings.redis_url),
+                sink=HttpGatewaySink(settings.gateway_url, core_token) if core_token else None,
+                poll_interval_s=settings.outbox_poll_ms / 1000.0,
+            )
+            relay.start()
+        try:
+            yield
+        finally:
+            if relay is not None:
+                await relay.stop()
+            await engine.dispose()
 
     async def db_ready() -> None:
         await ping(engine)
@@ -91,6 +107,7 @@ def create_app(
             restaurant_slug=settings.restaurant_slug,
             embedder=embedder,
             retention_days=settings.retention_days,
+            phone_cipher=settings.phone_cipher(),
         ),
     )
     return app

@@ -28,9 +28,18 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from orderbol_core.domain.confirmation import ConfirmationSigner, TokenError
 from orderbol_core.domain.orders import TRANSITIONS, can_transition, order_number
+from orderbol_core.domain.phone import PhoneCipher
 from orderbol_core.domain.pricing import Totals
 from orderbol_core.errors import ConflictError, NotFoundError
-from orderbol_core.schema import carts, order_counters, order_lines, orders, tables
+from orderbol_core.schema import (
+    carts,
+    guest_contacts,
+    order_counters,
+    order_lines,
+    orders,
+    processed_webhooks,
+    tables,
+)
 from orderbol_core.store.carts import get_cart, lock_cart, unavailable_details
 from orderbol_core.store.outbox import emit
 
@@ -243,6 +252,7 @@ async def _place(
             daily_seq=seq,
             channel=cart.channel,
             table_id=cart_row.table_id,
+            phone_hash=cart_row.phone_hash,
             subtotal_paise=totals.subtotal_paise,
             tax_paise=totals.tax_paise,
             packaging_paise=totals.packaging_paise,
@@ -297,6 +307,7 @@ async def _place(
             "channel": cart.channel,
             "table_number": cart.table_number,
             "total_paise": totals.total_paise,
+            "has_contact": cart_row.phone_hash is not None,
             "version": 1,
         },
     )
@@ -353,3 +364,274 @@ async def transition(
         },
     )
     return await get_order(conn, order_id)
+
+
+@dataclass(frozen=True, slots=True)
+class WhatsappTargetView:
+    order: OrderView
+    consented: bool
+    phone: str | None
+    last_inbound_at: datetime | None
+    payment_link_id: str | None
+    payment_link_url: str | None
+    payment_link_expires_at: datetime | None
+    placed_notified_at: datetime | None
+    paid_notified_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class PaymentLinkView:
+    order_id: UUID
+    payment_link_id: str
+    payment_link_url: str
+    expires_at: datetime | None
+    created: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PaymentWebhookResult:
+    duplicate: bool
+    changed: bool
+    order: OrderView | None
+
+
+async def get_latest_order_for_phone(conn: AsyncConnection, phone_hash: str) -> OrderView | None:
+    order_id = (
+        await conn.execute(
+            select(orders.c.id)
+            .where(orders.c.phone_hash == phone_hash)
+            .order_by(orders.c.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if order_id is None:
+        return None
+    return await get_order(conn, order_id)
+
+
+async def get_whatsapp_target(
+    conn: AsyncConnection, cipher: PhoneCipher, order_id: UUID
+) -> WhatsappTargetView:
+    """Return an order's decrypted WhatsApp destination only when consent was recorded."""
+    row = (
+        await conn.execute(
+            select(
+                orders.c.id,
+                orders.c.phone_hash,
+                orders.c.payment_link_id,
+                orders.c.payment_link_url,
+                orders.c.payment_link_expires_at,
+                orders.c.placed_notified_at,
+                orders.c.paid_notified_at,
+                guest_contacts.c.phone_encrypted,
+                guest_contacts.c.whatsapp_consent,
+                guest_contacts.c.last_inbound_at,
+            )
+            .outerjoin(guest_contacts, guest_contacts.c.phone_hash == orders.c.phone_hash)
+            .where(orders.c.id == order_id)
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("ORDER_NOT_FOUND", "no such order", {"order_id": str(order_id)})
+    order = await get_order(conn, order_id)
+    consented = bool(row.whatsapp_consent and row.phone_encrypted)
+    phone = cipher.decrypt(row.phone_encrypted) if consented else None
+    return WhatsappTargetView(
+        order=order,
+        consented=consented,
+        phone=phone,
+        last_inbound_at=row.last_inbound_at,
+        payment_link_id=row.payment_link_id,
+        payment_link_url=row.payment_link_url,
+        payment_link_expires_at=row.payment_link_expires_at,
+        placed_notified_at=row.placed_notified_at,
+        paid_notified_at=row.paid_notified_at,
+    )
+
+
+async def save_payment_link(
+    conn: AsyncConnection,
+    order_id: UUID,
+    *,
+    payment_link_id: str,
+    payment_link_url: str,
+    expires_at: datetime | None,
+) -> PaymentLinkView:
+    """Persist a Razorpay test-mode payment link idempotently (keeps the first link)."""
+    row = (
+        await conn.execute(
+            select(
+                orders.c.id,
+                orders.c.payment_link_id,
+                orders.c.payment_link_url,
+                orders.c.payment_link_expires_at,
+            )
+            .where(orders.c.id == order_id)
+            .with_for_update()
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("ORDER_NOT_FOUND", "no such order", {"order_id": str(order_id)})
+    if row.payment_link_id is not None and row.payment_link_url is not None:
+        return PaymentLinkView(
+            order_id=order_id,
+            payment_link_id=row.payment_link_id,
+            payment_link_url=row.payment_link_url,
+            expires_at=row.payment_link_expires_at,
+            created=False,
+        )
+    await conn.execute(
+        update(orders)
+        .where(orders.c.id == order_id)
+        .values(
+            payment_link_id=payment_link_id,
+            payment_link_url=payment_link_url,
+            payment_link_expires_at=expires_at,
+            updated_at=func.now(),
+        )
+    )
+    return PaymentLinkView(
+        order_id=order_id,
+        payment_link_id=payment_link_id,
+        payment_link_url=payment_link_url,
+        expires_at=expires_at,
+        created=True,
+    )
+
+
+async def mark_notified(conn: AsyncConnection, order_id: UUID, *, kind: str) -> bool:
+    """Record that a WhatsApp notification was sent; returns True if newly marked."""
+    column = orders.c.placed_notified_at if kind == "placed" else orders.c.paid_notified_at
+    row = (
+        await conn.execute(
+            select(orders.c.id, column).where(orders.c.id == order_id).with_for_update()
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("ORDER_NOT_FOUND", "no such order", {"order_id": str(order_id)})
+    if row[1] is not None:
+        return False
+    values = {"updated_at": func.now(), column.name: func.now()}
+    await conn.execute(update(orders).where(orders.c.id == order_id).values(**values))
+    return True
+
+
+async def record_payment_webhook(
+    conn: AsyncConnection,
+    *,
+    source: str,
+    event_id: str,
+    order_number: str,
+    payment_link_id: str | None,
+    payment_id: str | None,
+    amount_paise: int | None,
+    payment_status: str,
+) -> PaymentWebhookResult:
+    """Dedupe a Razorpay webhook event and apply payment state transition idempotently (I2, I8)."""
+    inserted = (
+        await conn.execute(
+            pg_insert(processed_webhooks)
+            .values(source=source, event_id=event_id)
+            .on_conflict_do_nothing(index_elements=["source", "event_id"])
+            .returning(processed_webhooks.c.id)
+        )
+    ).first()
+    if inserted is None:
+        existing_id = (
+            await conn.execute(select(orders.c.id).where(orders.c.number == order_number))
+        ).scalar_one_or_none()
+        return PaymentWebhookResult(
+            duplicate=True,
+            changed=False,
+            order=await get_order(conn, existing_id) if existing_id is not None else None,
+        )
+
+    row = (
+        await conn.execute(
+            select(
+                orders.c.id,
+                orders.c.number,
+                orders.c.payment_status,
+                orders.c.total_paise,
+                orders.c.payment_link_id,
+                orders.c.version,
+            )
+            .where(orders.c.number == order_number)
+            .with_for_update()
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("ORDER_NOT_FOUND", "no such order", {"order_number": order_number})
+
+    if payment_status == "paid":
+        if amount_paise is not None and amount_paise != row.total_paise:
+            raise ConflictError(
+                "AMOUNT_MISMATCH",
+                "paid amount does not match the order total",
+                {"expected_paise": row.total_paise, "received_paise": amount_paise},
+            )
+        if row.payment_status == "paid":
+            return PaymentWebhookResult(
+                duplicate=False, changed=False, order=await get_order(conn, row.id)
+            )
+        new_version: int = (
+            await conn.execute(
+                update(orders)
+                .where(orders.c.id == row.id)
+                .values(
+                    payment_status="paid",
+                    payment_id=payment_id,
+                    payment_link_id=row.payment_link_id or payment_link_id,
+                    paid_at=func.now(),
+                    version=orders.c.version + 1,
+                    updated_at=func.now(),
+                )
+                .returning(orders.c.version)
+            )
+        ).scalar_one()
+        await emit(
+            conn,
+            aggregate_type="order",
+            aggregate_id=row.id,
+            event_type="order.paid",
+            payload={
+                "order_id": row.id,
+                "number": row.number,
+                "total_paise": row.total_paise,
+                "payment_id": payment_id,
+                "version": new_version,
+            },
+        )
+        return PaymentWebhookResult(
+            duplicate=False, changed=True, order=await get_order(conn, row.id)
+        )
+
+    if payment_status == "failed" and row.payment_status == "pending":
+        new_version = (
+            await conn.execute(
+                update(orders)
+                .where(orders.c.id == row.id)
+                .values(
+                    payment_status="failed",
+                    version=orders.c.version + 1,
+                    updated_at=func.now(),
+                )
+                .returning(orders.c.version)
+            )
+        ).scalar_one()
+        await emit(
+            conn,
+            aggregate_type="order",
+            aggregate_id=row.id,
+            event_type="order.payment_failed",
+            payload={
+                "order_id": row.id,
+                "number": row.number,
+                "version": new_version,
+            },
+        )
+        return PaymentWebhookResult(
+            duplicate=False, changed=True, order=await get_order(conn, row.id)
+        )
+
+    return PaymentWebhookResult(duplicate=False, changed=False, order=await get_order(conn, row.id))

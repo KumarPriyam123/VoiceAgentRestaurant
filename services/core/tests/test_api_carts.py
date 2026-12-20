@@ -271,5 +271,6 @@ async def test_staff_request_is_recorded_as_an_outbox_event(api: Api, db: str) -
     assert events[0]["payload"]["table_number"] == 5
     bad = await api.post("/staff-requests", {**body, "reason": "free food"}, caller="agent")
     assert bad.status_code == 422
-    staff_only = await api.post("/staff-requests", body, caller="gateway")
-    assert staff_only.status_code == 403
+    # P09: gateway also creates staff requests for inbound WhatsApp "help" messages.
+    via_gateway = await api.post("/staff-requests", body, caller="gateway")
+    assert via_gateway.status_code == 201
