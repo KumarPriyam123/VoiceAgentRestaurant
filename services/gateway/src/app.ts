@@ -4,13 +4,59 @@ import express, { type ErrorRequestHandler, type Express } from "express";
 import type { Logger } from "pino";
 
 import { requestContext, safeId } from "./context.js";
+import { HttpCoreClient, type CoreClient } from "./core-client.js";
 import type { Env } from "./env.js";
+import { WhatsappMessenger } from "./messenger.js";
+import { HttpRazorpayClient, type RazorpayClient } from "./razorpay.js";
+import { createInternalRouter } from "./routes/internal.js";
+import { createWebhookRouter } from "./routes/webhooks.js";
+import { HttpWhatsappClient, type WhatsappClient } from "./whatsapp.js";
 
 export const SERVICE = "gateway";
 
-export function createApp(_env: Env, logger: Logger): Express {
+export type GatewayDeps = {
+  core?: CoreClient;
+  whatsapp?: WhatsappClient | null;
+  razorpay?: RazorpayClient | null;
+  now?: () => Date;
+};
+
+function buildWhatsappClient(env: Env): WhatsappClient | null {
+  if (!env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_ACCESS_TOKEN) return null;
+  return new HttpWhatsappClient({
+    phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
+    accessToken: env.WHATSAPP_ACCESS_TOKEN,
+    graphVersion: env.WHATSAPP_GRAPH_VERSION,
+  });
+}
+
+function buildRazorpayClient(env: Env): RazorpayClient | null {
+  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return null;
+  return new HttpRazorpayClient({
+    keyId: env.RAZORPAY_KEY_ID,
+    keySecret: env.RAZORPAY_KEY_SECRET,
+  });
+}
+
+export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Express {
   const app = express();
   app.disable("x-powered-by");
+
+  const now = deps.now ?? (() => new Date());
+  const core = deps.core ?? new HttpCoreClient(env.CORE_URL, env.INTERNAL_TOKEN_GATEWAY);
+  const whatsapp = deps.whatsapp !== undefined ? deps.whatsapp : buildWhatsappClient(env);
+  const razorpay = deps.razorpay !== undefined ? deps.razorpay : buildRazorpayClient(env);
+  const messenger = whatsapp
+    ? new WhatsappMessenger(
+        whatsapp,
+        {
+          orderConfirmation: env.WHATSAPP_ORDER_TEMPLATE,
+          paymentReceived: env.WHATSAPP_PAID_TEMPLATE,
+          languageCode: env.WHATSAPP_TEMPLATE_LANG,
+        },
+        now,
+      )
+    : null;
 
   // Request context + one access log line per request.
   app.use((req, res, next) => {
@@ -37,6 +83,9 @@ export function createApp(_env: Env, logger: Logger): Express {
   app.get("/healthz", (_req, res) => {
     res.json({ status: "ok", service: SERVICE });
   });
+
+  app.use("/webhooks", createWebhookRouter({ env, logger, core, messenger, now }));
+  app.use("/internal", createInternalRouter({ env, logger, core, messenger, razorpay, now }));
 
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found" });

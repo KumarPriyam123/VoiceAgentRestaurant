@@ -38,4 +38,11 @@ describe("gateway env", () => {
     const missing = Object.keys(envSchema.shape).filter((k) => !exampleKeys().has(k));
     expect(missing).toEqual([]);
   });
+
+  it("refuses a Razorpay live key (I6) and accepts a test key", () => {
+    const base = { INTERNAL_TOKEN_GATEWAY: "g".repeat(48) };
+    expect(() => loadEnv({ ...base, RAZORPAY_KEY_ID: "rzp_live_1234567890" })).toThrow(EnvError);
+    const ok = loadEnv({ ...base, RAZORPAY_KEY_ID: "rzp_test_1234567890" });
+    expect(ok.RAZORPAY_KEY_ID).toBe("rzp_test_1234567890");
+  });
 });

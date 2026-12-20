@@ -2,12 +2,53 @@
 // Every key here must also appear in the repo-root .env.example (drift test).
 import { z } from "zod";
 
+const optionalString = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z.string().min(1).optional(),
+);
+
+const optionalSecret = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z.string().min(32).optional(),
+);
+
+const optionalRazorpayTestKey = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z
+    .string()
+    .refine((v) => v.startsWith("rzp_test_"), {
+      error: "must be a Razorpay test-mode key starting with rzp_test_ (I6)",
+    })
+    .optional(),
+);
+
 export const envSchema = z.object({
   APP_ENV: z.enum(["dev", "test", "prod"]).default("dev"),
   LOG_LEVEL: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]).default("INFO"),
   CORE_URL: z.url().default("http://127.0.0.1:8001"),
   // This service's token when calling core (INTERNAL_TOKEN_<CALLER>).
   INTERNAL_TOKEN_GATEWAY: z.string().min(32),
+  // Core's bearer token when relaying outbox events to gateway /internal/events.
+  INTERNAL_TOKEN_CORE: optionalSecret,
+
+  // WhatsApp Cloud API (Graph API version pinned; credentials optional until live check).
+  WHATSAPP_GRAPH_VERSION: z
+    .string()
+    .regex(/^v\d+\.\d+$/)
+    .default("v26.0"),
+  WHATSAPP_PHONE_NUMBER_ID: optionalString,
+  WHATSAPP_ACCESS_TOKEN: optionalString,
+  WHATSAPP_APP_SECRET: optionalString,
+  WHATSAPP_VERIFY_TOKEN: optionalString,
+  WHATSAPP_ORDER_TEMPLATE: z.string().min(1).default("order_confirmation"),
+  WHATSAPP_PAID_TEMPLATE: z.string().min(1).default("payment_received"),
+  WHATSAPP_TEMPLATE_LANG: z.string().min(2).default("en"),
+
+  // Razorpay test mode ONLY (I6).
+  RAZORPAY_KEY_ID: optionalRazorpayTestKey,
+  RAZORPAY_KEY_SECRET: optionalString,
+  RAZORPAY_WEBHOOK_SECRET: optionalString,
+  PAYMENT_LINK_TTL_SECONDS: z.coerce.number().int().min(900).max(86_400).default(1800),
 });
 
 export type Env = z.infer<typeof envSchema>;
