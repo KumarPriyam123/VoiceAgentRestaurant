@@ -20,10 +20,10 @@ Real payments, refunds, n8n workflows (P11).
 ## Definition of done
 
 - [ ] Real WhatsApp messages reach a registered test phone for "placed" and "paid".
-- [ ] Replaying the same webhook (WhatsApp or Razorpay) changes state once (tests).
-- [ ] A bad signature returns 401 and changes nothing (tests).
-- [ ] Outside the 24-hour window only the template path is used (test).
-- [ ] No phone number appears unmasked in logs (test on log output).
+- [x] Replaying the same webhook (WhatsApp or Razorpay) changes state once (tests).
+- [x] A bad signature returns 401 and changes nothing (tests).
+- [x] Outside the 24-hour window only the template path is used (test).
+- [x] No phone number appears unmasked in logs (test on log output).
 
 ## Failure mode guarded against
 

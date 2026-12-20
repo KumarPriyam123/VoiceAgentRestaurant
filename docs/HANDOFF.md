@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-21. Work on branch **`phase/p07-voice-pipeline-b`**: it contains every earlier phase. Each phase branch was cut from the one before it (P02 → P03 → … → P07), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-21. Work on branch **`phase/p09-whatsapp-payments`**: it was cut from `phase/p07-voice-pipeline-b` and contains every earlier phase (P00–P07, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -15,9 +15,38 @@ State on 2026-12-21. Work on branch **`phase/p07-voice-pipeline-b`**: it contain
 | P06 voice pipeline A | Built, tested with fake engines | Owner: the P05 keys, ten live calls, a video, the choice of engines |
 | P07 voice pipeline B | Built, tested against a fake realtime API | Owner: `OPENAI_API_KEY`, an OK for realtime spend, ten scripted calls per pipeline |
 | P08 Whisper fine-tune | Not started | Blocked: needs P02's recordings |
-| P09–P15 | Not started | **P09 is next** (see Next) |
+| P09 WhatsApp & payment links | Built, tested with fakes + real Postgres & Redis | Owner: WhatsApp Business test number + templates, Razorpay test keys, stable tunnel (DoD box 1) |
+| P10–P15 | Not started | **P10 is next** (see Next) |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 6 minutes; expect 749 passed and 11 skipped (paid live tests, plus one that needs the Whisper weights), web 25, gateway 15) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 6–7 minutes; starts Postgres and Redis; expect 769 passed and 11 skipped, web 28, gateway 29 + 1 opt-in live test) and `scripts/lint.sh`.
+
+## P09: WhatsApp and payment links
+
+Built on branch `phase/p09-whatsapp-payments` (cut from `phase/p07-voice-pipeline-b`):
+
+- **Core** (`services/core`): migration `0004` (`guest_contacts` table, `orders` phone/payment-link/notification columns, `events_outbox` `next_attempt_at` and `last_error`); `domain/phone.py` (normalization, keyed HMAC-SHA256 hash `PHONE_HASH_SECRET`, AES-256-GCM encryption `PHONE_ENCRYPTION_KEY`, masking); `store/contacts.py` and `store/orders.py` (consent-gated contact upsert, cart/order contact attachment, atomic webhook dedupe in `processed_webhooks`, idempotent payment link + notification markers, idempotent `payment_link.paid`/`failed` with amount verification and `order.paid` outbox emission); `relay.py` (transactional outbox relay using `FOR UPDATE SKIP LOCKED` → Redis `orderbol:events` + gateway `POST /internal/events` with capped exponential backoff).
+- **Gateway** (`services/gateway`): pinned Graph API `v26.0` WhatsApp Cloud API client (`whatsapp.ts`); `WhatsappMessenger` (`messenger.ts`) enforcing Meta's 24-hour customer service window (template-only outside 24 h, free-form refused outside 24 h); Razorpay **test-mode only** Payment Links client (`razorpay.ts`, refuses non-`rzp_test_` keys at env load and construction); raw-body HMAC-SHA256 signature verification (`signatures.ts`); `GET/POST /webhooks/whatsapp` (challenge, `"status"`, `"help"`, dedupe) and `POST /webhooks/razorpay` (`payment_link.paid`/`expired`/`cancelled`); `POST /internal/events` (idempotent outbox consumer for `order.placed`, `order.contact_attached`, `order.paid`); structured phone-key log masking in `mask.ts` (and `pycommon/log.py`).
+- **MCP, Ordering, Agent, Voice, Web**: code-only MCP tool `save_whatsapp_contact` + optional `phone_hash` on `create_cart` (snapshot `tool_list.json` updated); deterministic spoken/typed phone extraction & digit read-back (`packages/ordering/src/orderbol_ordering/phone.py`); voice phone capture + digit read-back confirmation gate in `services/agent` (`phone_ask` → `phone_capture` → `phone_gate`); WebSocket `{type: "contact", phone, whatsapp_consent}` + `contact_saved` ack in `services/voice`; optional WhatsApp number input + explicit unchecked consent checkbox on `/call` in `apps/web` (never in URL query params).
+
+| DoD item | Status | Evidence |
+|---|---|---|
+| Real WhatsApp messages reach a registered test phone for "placed" and "paid" | **Not done** | Needs Meta WhatsApp Business test number + approved `order_confirmation` / `payment_received` utility templates, Razorpay test keys (`rzp_test_...`), and a stable HTTPS tunnel. |
+| Replaying the same webhook (WhatsApp or Razorpay) changes state once | Done | `services/core/tests/test_phone_and_contacts.py::test_inbound_whatsapp_dedupes_and_updates_24h_window`, `services/core/tests/test_payments_and_webhooks.py::test_payment_webhook_marks_paid_once_and_replays_change_nothing`, `::test_parallel_payment_webhooks_update_order_exactly_once` (10-way parallel against real Postgres), `services/gateway/test/webhooks.test.ts`, `services/gateway/test/internal-events.test.ts`. |
+| A bad signature returns 401 and changes nothing | Done | `services/gateway/test/webhooks.test.ts` (missing, wrong-secret, and 1-byte raw-body tamper on both `/webhooks/whatsapp` and `/webhooks/razorpay`). |
+| Outside the 24-hour window only the template path is used | Done | `services/gateway/test/messenger.test.ts` (`WindowClosedError` on free-form outside 24 h with zero HTTP calls; `order_confirmation` and `payment_received` templates used outside 24 h) and `services/gateway/test/internal-events.test.ts`. |
+| No phone number appears unmasked in logs | Done | `services/gateway/test/webhooks.test.ts::never logs any unmasked phone number across WhatsApp, Razorpay and internal flows` and `services/core/tests/test_phone_and_contacts.py::test_python_json_logger_masks_both_indian_and_international_phone_fields`. |
+
+Not verified for P09:
+- Real Meta WhatsApp Cloud API delivery (`order_confirmation` and `payment_received` templates) and inbound webhooks through a tunnel (no `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` / `WHATSAPP_APP_SECRET` in `.env`).
+- Real Razorpay test-mode payment link creation and live `payment_link.paid` webhook delivery (`LIVE=1 pnpm --filter @orderbol/gateway run test` is written but not run: no `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` in `.env`).
+- Browser manual walkthrough of the `/call` WhatsApp checkbox UI (unit-tested in `apps/web/test/phone.test.ts` and built/scanned by `scan-browser.ts`).
+
+To finish P09 (owner):
+1. Create a Meta WhatsApp Business test app, register a test recipient phone, create & approve the `order_confirmation` (3 body vars: order number, total, pickup/table + dynamic URL button `https://rzp.io/i/{{1}}`) and `payment_received` (2 body vars: order number, total) utility templates (`en`), and put `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_VERIFY_TOKEN` in `.env`.
+2. Put Razorpay **test mode** keys (`RAZORPAY_KEY_ID=rzp_test_...`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) in `.env`.
+3. Expose `gateway` (`:4000`) through a stable HTTPS tunnel, register `https://<tunnel>/webhooks/whatsapp` and `https://<tunnel>/webhooks/razorpay`, run `scripts/dev.sh`, place an order with WhatsApp consent, pay via the test-mode link, verify both WhatsApp messages arrive, and tick DoD box 1 in `docs/phases/P09-whatsapp-payments.md`.
+
+The dev database needs `alembic upgrade head` (migration `0004`); `scripts/dev.sh` runs it automatically on every start.
 
 ## P07: voice pipeline B
 
@@ -283,7 +312,9 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 
 ## Next
 
-**P09 (WhatsApp and payment links)**, on `phase/p09-<slug>` cut from `phase/p07-voice-pipeline-b`. P08 is skipped for now because it trains on P02's recordings, which do not exist yet. P09 can be built and tested against fakes; its live check needs accounts that only the owner can create (a WhatsApp Business test number with its tokens and registered recipients, Razorpay **test mode** keys, a stable tunnel). After it P10 (needs a Google OAuth client for the live check), then P11.
+**P10 (Staff console and live kitchen screen)**, on `phase/p10-staff-console` cut from `phase/p09-whatsapp-payments`. P08 remains blocked until P02's real recordings exist. P10 can be built and tested against fakes + real Postgres/Redis (live Google OAuth check needs a Google OAuth client from the owner). After it P11 (n8n automations).
+
+Waiting on Kumar for **P09**: Meta WhatsApp Business test number + approved templates (`order_confirmation`, `payment_received`), Razorpay test keys (`rzp_test_...`), and a stable HTTPS tunnel to verify live "placed" and "paid" WhatsApp messages (DoD box 1).
 
 Waiting on Kumar for **P06**:
 
@@ -312,12 +343,9 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 ## Later
 
 - Tighten cart/order callers to the services that really call them now that the agent graph is fixed (the agent reaches core only through MCP; voice and gateway call the agent).
-- Agent state gets the guest's consented, hashed phone with WhatsApp consent (P09).
 - Agent replies stream per sentence; if P06 latency needs it, stream the first sentence's tokens to TTS.
 - Menu search: compound words heard without a space ("फिशकरी", "बटनान") are not split; consider a joined-term trigram match with new dev examples. Generic aliases (`lassi` → sweet lassi) decide short fragments; revisit with the restaurant. Cross-encoder rerank only if a future eval shows a gain.
-- Outbox relay to Redis/n8n (`published_at`, `attempts` are ready), `REDIS_URL` setting: P09/P10.
 - Cart `abandoned` status is in the schema but nothing sets it yet (needs a scheduled job in n8n, not an in-process scheduler).
-- `phone_hash` is accepted on carts but nothing computes it yet (gateway, P09); decide salt/pepper then.
 - Faster DB tests: the per-test reset (truncate, seed upsert, fresh engines) dominates core test time.
 - shadcn/ui and Auth.js (P10); mypy over test code; shellcheck in `lint.sh`; deliberate upgrades (pnpm 12, uv 0.13, TypeScript 7).
 - P08 fine-tune must exclude every id in `evals/asr/TEST_SPEAKERS.txt`; keep the ASR normaliser and dish matcher as the shared scorer.
