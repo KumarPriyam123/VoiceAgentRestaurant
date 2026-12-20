@@ -4,12 +4,15 @@ import datetime as dt
 import json
 from pathlib import Path
 
+import httpx2
 import pytest
 from asr_testkit import add_clip, prompts, vocab
+from pydantic import SecretStr
 
-from orderbol_evals.asr.config import load_prices
-from orderbol_evals.asr.engines.base import CallStats, Clip
+from orderbol_evals.asr.config import OpenAIConfig, SarvamConfig, load_engines, load_prices
+from orderbol_evals.asr.engines.base import CallStats, Clip, RetryPolicy
 from orderbol_evals.asr.engines.fake import FakeEngine
+from orderbol_evals.asr.engines.remote import OpenAIEngine, SarvamEngine
 from orderbol_evals.asr.manifest import Row
 from orderbol_evals.asr.paths import ASR_DIR
 from orderbol_evals.asr.report import markdown
@@ -215,6 +218,42 @@ def test_retry_waits_are_not_latency(rows: list[Row], tmp_path: Path) -> None:
     )
     assert subset(summary, "retrying", "real")["retries"] == 2
     assert "| 0 | 2 |" in markdown(summary)  # Failures, Retries
+
+
+@pytest.mark.parametrize("provider", ["openai", "sarvam"])
+@pytest.mark.parametrize("bad_body", [b"<html>", b"[]", b"{}"])
+def test_failed_clips_keep_their_own_retries_and_allow_the_next_clip(
+    rows: list[Row], tmp_path: Path, provider: str, bad_body: bytes
+) -> None:
+    replies = iter(
+        [
+            httpx2.Response(429),
+            httpx2.Response(200, content=bad_body),
+            httpx2.Response(503),
+            httpx2.Response(503),
+            httpx2.Response(503),
+            httpx2.Response(200, json={"text": "ek chai", "transcript": "ek chai"}),
+        ]
+    )
+    transport = httpx2.MockTransport(lambda request: next(replies))
+    retry = RetryPolicy(attempts=3, sleep=lambda _: None)
+    configs = load_engines().engines
+    key = SecretStr("offline-test")
+    engine: OpenAIEngine | SarvamEngine
+    if provider == "openai":
+        oa = next(c for c in configs if isinstance(c, OpenAIConfig))
+        engine = OpenAIEngine(oa, key, transport=transport, retry=retry)
+    else:
+        sa = next(c for c in configs if isinstance(c, SarvamConfig))
+        engine = SarvamEngine(sa, key, transport=transport, retry=retry)
+    malformed, exhausted, ok = evaluate([engine], rows, tmp_path, vocab())
+    assert malformed.error
+    assert exhausted.error
+    assert malformed.latency_ms is None
+    assert exhausted.latency_ms is None
+    assert (malformed.retries, exhausted.retries, ok.retries) == (1, 2, 0)
+    assert ok.hypothesis == "ek chai"
+    assert ok.error is None
 
 
 def test_engines_without_retry_stats_use_the_runner_clock(rows: list[Row], tmp_path: Path) -> None:

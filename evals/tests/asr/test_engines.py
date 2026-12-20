@@ -120,6 +120,34 @@ def test_retries_transient_errors_then_succeeds(clip: Clip) -> None:
     assert slept == [2.0, 2.0]  # Retry-After honoured, then backoff 1 * 2**1
 
 
+@pytest.mark.parametrize(
+    ("header", "delay"),
+    [("-1", 1.0), ("NaN", 1.0), ("inf", 1.0), ("unknown", 1.0), ("0", 0.0), ("60", 20.0)],
+)
+def test_retry_after_uses_a_bounded_nonnegative_delay(
+    clip: Clip, header: str, delay: float
+) -> None:
+    replies = iter(
+        [
+            httpx2.Response(429, headers={"Retry-After": header}),
+            httpx2.Response(200, json={"text": "ok"}),
+        ]
+    )
+    retry, slept = no_sleep()
+    engine = OpenAIEngine(
+        engine_cfg("openai-gpt-transcribe"),
+        KEY,
+        transport=httpx2.MockTransport(lambda request: next(replies)),
+        retry=retry,
+    )
+    engine.warm_up()
+    try:
+        assert engine.transcribe(clip) == "ok"
+        assert slept == [delay]
+    finally:
+        engine.close()
+
+
 def test_call_stats_time_only_the_attempt_that_succeeded(clip: Clip) -> None:
     """Failed attempts and Retry-After waits stay out of the request time."""
     now = 0.0

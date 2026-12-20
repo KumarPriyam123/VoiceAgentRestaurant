@@ -7,6 +7,7 @@ another request. Streaming integration is a later phase (P06).
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -20,6 +21,10 @@ RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504})
 
 class EngineError(RuntimeError):
     """A transcription failed (after retries). The message never holds secrets."""
+
+    def __init__(self, message: str, *, retries: int = 0) -> None:
+        super().__init__(message)
+        self.retries = retries
 
 
 @dataclass(frozen=True)
@@ -135,7 +140,9 @@ def post_with_retries(
     ``params`` is a list of pairs so a query key can repeat (``keyterm=a&keyterm=b``).
     """
     last = ""
+    attempts_made = 0
     for attempt in range(1, retry.attempts + 1):
+        attempts_made = attempt
         retry_after: str | None = None
         started = retry.clock()
         try:
@@ -160,15 +167,18 @@ def post_with_retries(
             retry_after = response.headers.get("retry-after")
         if attempt < retry.attempts:
             retry.sleep(_delay(retry, attempt, retry_after))
-    raise EngineError(f"{what} failed: {last}")
+    raise EngineError(f"{what} failed: {last}", retries=max(0, attempts_made - 1))
 
 
 def _delay(retry: RetryPolicy, attempt: int, retry_after: str | None) -> float:
     if retry_after:
         try:
-            return min(float(retry_after), retry.max_delay_s)
+            seconds = float(retry_after)
         except ValueError:
             pass
+        else:
+            if math.isfinite(seconds) and seconds >= 0:
+                return min(seconds, retry.max_delay_s)
     return float(min(retry.base_delay_s * 2.0 ** (attempt - 1), retry.max_delay_s))
 
 
