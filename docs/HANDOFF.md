@@ -1,32 +1,49 @@
 # HANDOFF
 
 
-## P07 in progress (branch `phase/p07-voice-pipeline-b`, stopped 2026-12-18)
+## Start here
 
-Built, with tests on real Postgres against a fake realtime API: `packages/ordering` (gate rules, cart session and MCP client shared by both pipelines), `/ws/realtime` in `services/voice` (`realtime.py`, `realtime_client.py`, `realtime_prompt.py`), the server-run read-back gate, cost estimates and `script_id` per call (core migration 0003).
+State on 2026-12-21. Work on branch **`phase/p07-voice-pipeline-b`**: it contains every earlier phase. Each phase branch was cut from the one before it (P02 → P03 → … → P07), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
 
-Design choices still to be written into DECISIONS:
+| Phase | Code | What is open, and who can close it |
+|---|---|---|
+| P00, P01 | Done | Nothing |
+| P02 speech-recognition baseline | Built; synthetic set measured | Owner: 150+ real recordings from 5+ consenting speakers, then the choice of engine |
+| P03 menu search | Built and measured | Owner: `OPENAI_API_KEY` and an OK for the embedding comparison (under $0.001) |
+| P04 MCP server | Built and tested | Owner: one check by hand in a desktop client (`docs/mcp.md`) |
+| P05 order agent | Built, tested with a scripted model | Owner: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and an OK for at most $11.17 per provider |
+| P06 voice pipeline A | Built, tested with fake engines | Owner: the P05 keys, ten live calls, a video, the choice of engines |
+| P07 voice pipeline B | Built, tested against a fake realtime API | Owner: `OPENAI_API_KEY`, an OK for realtime spend, ten scripted calls per pipeline |
+| P08 Whisper fine-tune | Not started | Blocked: needs P02's recordings |
+| P09–P15 | Not started | **P09 is next** (see Next) |
 
-- The unified `POST /v1/realtime/calls` is used instead of the phase file's browser secret, so the browser holds no OpenAI credential and the call id comes from OpenAI's `Location` header.
-- The read-back is spoken by our own text-to-speech, because the model's speech cannot be checked against the cart. The gate uses rules only, with no model fallback.
-- Pipeline B records no audio, only transcripts.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 6 minutes; expect 749 passed and 11 skipped (paid live tests, plus one that needs the Whisper weights), web 25, gateway 15) and `scripts/lint.sh`.
 
-Left for P07:
+## P07: voice pipeline B
 
-1. Web page for pipeline B (`offer`/`answer`/`connected`, `caption` messages) and the bundle scan for keys.
-2. A-vs-B comparison suite (`scripts/eval.sh voice`, 10 scripts in `evals/voice/`).
-3. `docs/voice-protocol.md`, DECISIONS, RETRO and the phase file's boxes.
-4. `scripts/lint.sh` and the full `scripts/test.sh`: neither has been run on this branch.
+Built: `packages/ordering` (gate rules, cart session and MCP client shared by both pipelines); `/ws/realtime` in `services/voice` (`realtime.py`, `realtime_client.py`, `realtime_prompt.py`) with the server-run read-back gate; cost estimates and `script_id` per call (core migration 0003); the page at `/call?pipeline=b` (`apps/web/src/call/realtime.ts`); the scan for secrets in what the browser gets; the comparison suite (`scripts/eval.sh voice`). Protocol: `docs/voice-protocol.md`. Choices: DECISIONS, P07 rows.
 
-Not verified: nothing has run against the real OpenAI API. In particular, whether the sideband sees `session.updated` for changes the browser makes, and whether `gpt-transcribe` works inside a realtime session, come from the docs only.
+| DoD item | Status | Evidence |
+|---|---|---|
+| Pipeline B places an order end to end, every tool on the server | **Half done** | `services/voice/tests/test_realtime.py::test_a_call_places_an_order_with_every_tool_on_the_server` (real core, MCP server and Postgres; fake realtime API). Not run against the real OpenAI API. |
+| The browser cannot cause an order without the server gate | Done | The browser holds no OpenAI secret at all. `test_realtime.py`: a function call or typed "yes" from the browser does nothing, a changed session is hung up, and a yes without, over or before the end of the read-back places nothing. |
+| The API key never reaches the browser | Done | `test_no_credential_reaches_the_browser` (everything the call endpoint sends) and `apps/web/scripts/scan-browser.ts` (static files and rendered pages), both in `scripts/test.sh`. |
+| Comparison table in `evals/results/voice/` and README | **Not done** | The suite is built and tested. It needs the live calls. |
 
-Timing: on 2026-12-18 `test_load.py` missed its 50 ms p99 limit twice in combined runs (59 ms in the first), and `test_a_lost_answer_does_not_order_twice` timed out once. Both passed when run alone. The laptop was on battery with the CPU about 60% busy, the likely cause but not proven. Rerun on mains power before trusting or changing either.
+Checked by hand in Chromium on 2026-12-20, with the OpenAI side and our socket replaced inside the page: the microphone opens only after the notice, a real WebRTC connection carries audio both ways, captions, read-back and order show, mute and hang-up release the microphone.
 
-The dev database needs `alembic upgrade head` for migration 0003 before voice calls work from this branch.
+Not verified:
+
+- Anything against the real OpenAI API. From the docs only: whether the sideband sees `session.updated` for changes the browser makes; whether `gpt-transcribe` works inside a realtime session; whether a call without a data channel is accepted (if not, add `peer.createDataChannel("oai-events")` in `apps/web/src/call/realtime.ts`).
+- A real microphone, echo cancellation and barge-in by ear.
+
+To finish P07 (owner): put `OPENAI_API_KEY` in `.env`, OK the spend, run `scripts/dev.sh`, make one short call at `/call?pipeline=b` and read the voice log. Then `uv run orderbol-eval voice sheet` prints ten scripts with their addresses; speak each once per pipeline. Then `scripts/eval.sh voice --setup "<who, microphone, room>"`, commit `evals/results/voice/`, put its table in the README and tick the boxes.
+
+The dev database needs `alembic upgrade head` (migration 0003) before voice calls work from this branch; `scripts/dev.sh` runs it on every start.
 
 ## Current state
 
-**P06 — Voice pipeline A: built and tested with fake engines; the video, the 10 live calls, the STT pick and the TTS comparison wait on a person.** Branch `phase/p06-voice-pipeline-a` (cut from P05, not pushed).
+**P06 — Voice pipeline A: built and tested with fake engines; the video, the 10 live calls, the STT pick and the TTS comparison wait on a person.** Branch `phase/p06-voice-pipeline-a` (cut from P05).
 
 - **Core** stores calls (`POST /calls`, `/consent`, `/turns`, `/marks`, `/end`, `/retention`; voice only) and serves the call log (`GET /calls` with p50/p95 per stage, `GET /calls/{id}` with the transcript; gateway and voice). Turns, marks and a recording path are refused with `CONSENT_REQUIRED` until consent is stored.
 - **Agent** has `POST /internal/turn/stream` (SSE: sentences, read-back, order, handoff, done) and `POST /internal/threads/{id}/heard` (barge-in: cut the last reply to what was played; an unheard read-back is marked so a yes reads it back again).
@@ -52,7 +69,7 @@ Not verified for P06:
 - Silero VAD (not downloaded: needs your OK);
 - the voice service under `scripts/dev.sh` with the real agent.
 
-**P05 — Order agent: built and tested; the per-provider eval table waits on API keys and a spend OK.** Branch `phase/p05-order-agent` (cut from P04, not pushed). `services/agent` (FastAPI, port 8003) runs a LangGraph conversation graph (`langgraph==1.3.0`) with Postgres checkpoints in schema `langgraph`, reaches core only through the MCP server (Streamable HTTP, a session per turn), and talks to OpenAI (Responses API) or Anthropic (Messages API) behind one `LLMClient` interface (`AGENT_LLM_PROVIDER`). Routes: `POST /chat/{thread_id}` (gateway; SSE `text` per sentence, then `done`) and `POST /internal/turn` (voice, gateway). Graph: ingest (re-reads the cart from core every turn) → router (rules first, small model for the rest) → order agent / menu Q&A / confirm (read-back built in code) / confirm gate (rules first) → place, or handoff / small talk / off-topic → respond. The only edge into `place` is from the gate on a "yes" to a read-back of the current cart version; models never see cart ids, versions, tokens or idempotency keys and never hold `place_order`, `request_confirmation`, `create_cart`, `order_status` or `request_staff`. Core gained `POST /staff-requests` (outbox event `staff.help_requested`) and MCP the `request_staff` tool. Allergy questions: the menu's list, never "safe" (a guard replaces any such sentence and the turn hands off to staff).
+**P05 — Order agent: built and tested; the per-provider eval table waits on API keys and a spend OK.** Branch `phase/p05-order-agent` (cut from P04). `services/agent` (FastAPI, port 8003) runs a LangGraph conversation graph (`langgraph==1.3.0`) with Postgres checkpoints in schema `langgraph`, reaches core only through the MCP server (Streamable HTTP, a session per turn), and talks to OpenAI (Responses API) or Anthropic (Messages API) behind one `LLMClient` interface (`AGENT_LLM_PROVIDER`). Routes: `POST /chat/{thread_id}` (gateway; SSE `text` per sentence, then `done`) and `POST /internal/turn` (voice, gateway). Graph: ingest (re-reads the cart from core every turn) → router (rules first, small model for the rest) → order agent / menu Q&A / confirm (read-back built in code) / confirm gate (rules first) → place, or handoff / small talk / off-topic → respond. The only edge into `place` is from the gate on a "yes" to a read-back of the current cart version; models never see cart ids, versions, tokens or idempotency keys and never hold `place_order`, `request_confirmation`, `create_cart`, `order_status` or `request_staff`. Core gained `POST /staff-requests` (outbox event `staff.help_requested`) and MCP the `request_staff` tool. Allergy questions: the menu's list, never "safe" (a guard replaces any such sentence and the turn hands off to staff).
 
 Verified by tests (fake model, real graph, real MCP server, core on real Postgres): one way into `place` (graph edges), placed only after read-back + yes, a change after the read-back forces a new read-back, no/wait/cancel and unclear answers place nothing, a cart changed elsewhere voids the read-back, an expired read-back is read again, empty cart; restart with a new process stack resumes the same cart and stage; **a real child process killed mid-turn** (TerminateProcess on Windows) resumes from the cart core has and reads it back before anything is placed; a model that tries `place_order`, `request_confirmation` or invented tools gets `UNKNOWN_TOOL` and nothing is placed; tool schemas hide code-owned arguments; prices come only from core; the allergen guard and handoff; short plain replies; template replies; a broken model hands off; SSE and internal routes with auth. The agent eval suite runs end to end with a scripted fake model (`evals/tests/agent/`).
 
@@ -67,13 +84,13 @@ Eval suite: `scripts/eval.sh agent` runs the 40 conversations of `evals/agent/co
 
 Not verified for P05: any real model (no `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in `.env`), so DoD box 1 has no numbers; the live LLM smoke tests (`LIVE=1`); the agent service under uvicorn against a running MCP service by hand; prompt quality on real Hinglish (only scripted text).
 
-**P04 — MCP server: built and tested; the Claude Desktop check waits on a person.** Branch `phase/p04-mcp-server` (cut from P03, not pushed). `services/mcp` runs the official MCP Python SDK (`mcp==2.3.0`, MCP revision 2026-07-28 plus the legacy handshake) over Streamable HTTP at `/mcp` (bearer: the agent's or voice's internal token; Host allowlist) and over stdio (`python -m orderbol_mcp.stdio --env-file .env`). Eleven tools (search_menu, resolve_dish, get_item, create_cart, add_to_cart, update_cart_line, remove_from_cart, view_cart, request_confirmation, place_order, order_status) and two resources (`menu://current`, `policy://allergens`), each one call to core. Errors come back as `isError` results with core's code, a `next_step`, and the current cart on a version conflict. Core gained sold-out alternatives in `ITEM_UNAVAILABLE` and `GET /policies/allergens`. See `docs/mcp.md` and DECISIONS (P04).
+**P04 — MCP server: built and tested; the Claude Desktop check waits on a person.** Branch `phase/p04-mcp-server` (cut from P03). `services/mcp` runs the official MCP Python SDK (`mcp==2.3.0`, MCP revision 2026-07-28 plus the legacy handshake) over Streamable HTTP at `/mcp` (bearer: the agent's or voice's internal token; Host allowlist) and over stdio (`python -m orderbol_mcp.stdio --env-file .env`). Eleven tools (search_menu, resolve_dish, get_item, create_cart, add_to_cart, update_cart_line, remove_from_cart, view_cart, request_confirmation, place_order, order_status) and two resources (`menu://current`, `policy://allergens`), each one call to core. Errors come back as `isError` results with core's code, a `next_step`, and the current cart on a version conflict. Core gained sold-out alternatives in `ITEM_UNAVAILABLE` and `GET /policies/allergens`. See `docs/mcp.md` and DECISIONS (P04).
 
 Verified by tests (real MCP client, core on real Postgres): every tool called and every resource read in one order; `place_order` refused without a token (schema), with a made-up token, with a stale token after a cart change (VERSION_CONFLICT, then INVALID_TOKEN when the version is forged), and after expiry; same idempotency key → same order; a full Streamable HTTP session through the FastAPI app; 401 for unknown callers and 421 for a foreign Host; the stdio entry point as a real subprocess; the tool-list snapshot and the output models against core's.
 
 Not verified for P04: Claude Desktop by hand (DoD box 4, needs a person, see Next); MCP Inspector against this server; any host other than the SDK's own client.
 
-**P03 — Menu search: built, tested and measured; the OpenAI embedding comparison waits on a key.** Branch `phase/p03-menu-search` (cut from `phase/p02-asr-baseline`, not pushed). Core now has hybrid menu search (`POST /menu/search`) and transcript-fragment resolution (`POST /menu/resolve`): pg_trgm + full text + pgvector (multilingual-e5-small, local), fused with RRF (k = 60), hard filters in SQL before ranking (available, veg, Jain, spice, category, listed allergens), constraints read from the guest's words ("kuch bina pyaaz-lehsun ka", "not too spicy veg starter", "nuts se allergy"), a reason per hit, and an allergen notice whenever allergens are filtered. Migration `0002` adds the `vector`/`pg_trgm` extensions, search columns, `menu_search_terms` and the HNSW index; category `tags` added to the seed. See DECISIONS (P03).
+**P03 — Menu search: built, tested and measured; the OpenAI embedding comparison waits on a key.** Branch `phase/p03-menu-search` (cut from `phase/p02-asr-baseline`). Core now has hybrid menu search (`POST /menu/search`) and transcript-fragment resolution (`POST /menu/resolve`): pg_trgm + full text + pgvector (multilingual-e5-small, local), fused with RRF (k = 60), hard filters in SQL before ranking (available, veg, Jain, spice, category, listed allergens), constraints read from the guest's words ("kuch bina pyaaz-lehsun ka", "not too spicy veg starter", "nuts se allergy"), a reason per hit, and an allergen notice whenever allergens are filtered. Migration `0002` adds the `vector`/`pg_trgm` extensions, search columns, `menu_search_terms` and the HNSW index; category `tags` added to the seed. See DECISIONS (P03).
 
 Results, `evals/results/menu_search/20261209T085205Z.*` (held-out sets; thresholds tuned on the dev sets only):
 
@@ -266,7 +283,7 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 
 ## Next
 
-**P07 (realtime voice, pipeline B)** is next in this session, on `phase/p07-<slug>` cut from the P06 branch.
+**P09 (WhatsApp and payment links)**, on `phase/p09-<slug>` cut from `phase/p07-voice-pipeline-b`. P08 is skipped for now because it trains on P02's recordings, which do not exist yet. P09 can be built and tested against fakes; its live check needs accounts that only the owner can create (a WhatsApp Business test number with its tokens and registered recipients, Razorpay **test mode** keys, a stable tunnel). After it P10 (needs a Google OAuth client for the live check), then P11.
 
 Waiting on Kumar for **P06**:
 

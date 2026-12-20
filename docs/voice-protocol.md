@@ -1,4 +1,6 @@
-# Voice protocol (pipeline A)
+# Voice protocol
+
+Pipeline A first; [pipeline B](#pipeline-b-realtime-model-over-webrtc) uses the same socket messages for everything but the guest's and the model's audio.
 
 One WebSocket per call between the browser (`apps/web` `/call`) and `services/voice`.
 
@@ -6,6 +8,8 @@ One WebSocket per call between the browser (`apps/web` `/call`) and `services/vo
 ws://<voice>/ws/call?table=<1..999>     dine-in at a table
 ws://<voice>/ws/call                    takeaway
 ```
+
+The page takes `/call?table=3`, plus `pipeline=b` for pipeline B and `script=<id>` for a call made from a written test script (`evals/voice/scripts.yaml`); the script id is stored with the call.
 
 The `Origin` header must be one of `VOICE_ALLOWED_ORIGINS`, or the handshake is refused (HTTP 403). When the service has no speech engines configured or already has `VOICE_MAX_SESSIONS` calls open, it accepts the connection and closes it at once with code **1013** (try again later).
 
@@ -49,7 +53,7 @@ The browser keeps the microphone closed until it has played the notice.
 | `transcript` | `role: "guest"`, `turn`, `text` | Final transcript of the guest's turn. The STT engines are batch APIs, so there are no partial transcripts. |
 | `stop_audio` | `turn` | Barge-in: stop every segment of this turn, including any that arrive later, and report each as `stopped` with `played_ms`. |
 | `readback` | `cart_version`, `total_paise` | The agent read the order back. |
-| `order_placed` | `order_number`, `total_paise` | The order is placed. |
+| `order_placed` | `order_number` (text, like `CC-261206-007`), `total_paise` | The order is placed. |
 | `handoff` | `reason` | Staff were asked to take over. |
 | `cart_updated` | `cart`, `stage` | After each turn: `cart` is `{id, version, lines[], total_paise}` or `null`. |
 | `marks` | `turn`, `marks`, `truncated`, `heard` | The turn is over: latency marks (below), whether the guest cut the reply short, and the reply text the guest heard. |
@@ -92,3 +96,28 @@ Core stores them per call (`POST /calls/{id}/marks`) and the call log (`GET /cal
 | Open calls per process | 20 | `VOICE_MAX_SESSIONS` |
 | Inbound frame queue | 64 frames | fixed |
 | Utterances waiting for a turn | 4 (oldest dropped) | fixed |
+
+## Pipeline B: realtime model over WebRTC
+
+```
+ws://<voice>/ws/realtime?table=<1..999>&script=<id>     both optional
+```
+
+The guest's voice and the model's voice travel over WebRTC between the browser and OpenAI. Everything else stays on this WebSocket, and the voice service controls the model over a connection of its own (the sideband). The browser gets no OpenAI credential.
+
+1. Notice and consent work as in pipeline A: segment 0 plays from this socket, then the server sends `consent` with `recording: false`. Pipeline B stores transcripts, no audio.
+2. The browser opens the microphone, adds its track to an `RTCPeerConnection` (no data channel) and sends `offer`. An offer before consent is refused with `CONSENT_REQUIRED`.
+3. The server creates the call with OpenAI (`POST /v1/realtime/calls`, the server's key), attaches the sideband, and sends `answer`.
+4. When the peer connection is up, the browser sends `connected`. From the offer to this point there are 20 s.
+5. The read-back is spoken by our own text-to-speech and arrives on this socket as an `audio` segment of `kind: "readback"`. The model is held silent until the guest's reply has been judged. Only a clear yes in a turn that began after the read-back had played to its end places the order.
+
+| Message | Direction | Fields | Meaning |
+|---|---|---|---|
+| `offer` | browser → server | `sdp` (at most 32,000 characters) | The WebRTC offer, once. |
+| `connected` | browser → server | none | Media flows; the model may greet the guest. |
+| `answer` | server → browser | `sdp` | The WebRTC answer. |
+| `caption` | server → browser | `id`, `turn`, `text` | What the model said in one response part. |
+
+Differences from pipeline A: binary frames from the browser are refused; `transcript` can arrive after the reply it caused, so the page puts it above that reply; `marks.heard` is empty; `stop_audio` covers only our own segments, because OpenAI stops the model's audio itself when the guest speaks; mute disables the microphone track in the browser. `tts_first_audio` is when the model's audio starts going out, and `first_audio_played` exists only for turns answered by one of our own segments. More error codes: `CONSENT_REQUIRED`, `ALREADY_CONNECTED`.
+
+If the model's session is changed by anyone else (instructions or tools), or the sideband is lost, the server ends the call.

@@ -21,8 +21,8 @@ Phone/SIP (P15).
 ## Definition of done
 
 - [ ] Pipeline B places an order end to end with every tool executed on the server.
-- [ ] Test: the browser's ephemeral secret cannot cause an order to be placed without the server gate.
-- [ ] The server API key never reaches the browser (test on the session endpoint's response and bundle scan).
+- [x] Test: the browser's ephemeral secret cannot cause an order to be placed without the server gate.
+- [x] The server API key never reaches the browser (test on the session endpoint's response and bundle scan).
 - [ ] Comparison table saved under `evals/results/voice/` and drafted in the README.
 
 ## Failure mode guarded against
