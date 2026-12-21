@@ -1,10 +1,13 @@
+import path from "node:path";
+
 import { createApp } from "./app.js";
 import { EnvError, loadEnv } from "./env.js";
+import { RedisEventsBus } from "./events-bus.js";
 import { createLogger } from "./logger.js";
 
 const PORT = 4000;
 
-function main(): void {
+async function main(): Promise<void> {
   let env;
   try {
     env = loadEnv();
@@ -16,17 +19,36 @@ function main(): void {
     throw err;
   }
   const logger = createLogger(env.LOG_LEVEL);
-  const server = createApp(env, logger).listen(PORT, () => {
+  const eventsBus = new RedisEventsBus(env.REDIS_URL, logger);
+  try {
+    await eventsBus.start();
+    logger.info("connected redis events subscriber");
+  } catch (err) {
+    logger.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      "redis events subscriber failed to connect at startup; live SSE updates unavailable until reconnect",
+    );
+  }
+  const evalsDir = path.isAbsolute(env.EVALS_RESULTS_DIR)
+    ? env.EVALS_RESULTS_DIR
+    : path.resolve(process.cwd(), "../..", env.EVALS_RESULTS_DIR);
+  const server = createApp(env, logger, { eventsBus, evalsDir }).listen(PORT, () => {
     logger.info({ port: PORT }, "gateway listening");
   });
 
   const shutdown = (signal: string): void => {
     logger.info({ signal }, "shutting down");
-    server.close(() => process.exit(0));
+    server.close(() => {
+      void eventsBus.close().finally(() => process.exit(0));
+    });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
-  process.on("SIGTERM", () => { shutdown("SIGTERM"); });
-  process.on("SIGINT", () => { shutdown("SIGINT"); });
+  process.on("SIGTERM", () => {
+    shutdown("SIGTERM");
+  });
+  process.on("SIGINT", () => {
+    shutdown("SIGINT");
+  });
 }
 
-main();
+void main();

@@ -26,10 +26,20 @@ export const envSchema = z.object({
   APP_ENV: z.enum(["dev", "test", "prod"]).default("dev"),
   LOG_LEVEL: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]).default("INFO"),
   CORE_URL: z.url().default("http://127.0.0.1:8001"),
+  VOICE_URL: z.url().default("http://127.0.0.1:8004"),
+  REDIS_URL: z.url().default("redis://127.0.0.1:46379/0"),
   // This service's token when calling core (INTERNAL_TOKEN_<CALLER>).
   INTERNAL_TOKEN_GATEWAY: z.string().min(32),
   // Core's bearer token when relaying outbox events to gateway /internal/events.
   INTERNAL_TOKEN_CORE: optionalSecret,
+
+  // Staff console JWT verification + allowlists (P10).
+  STAFF_JWT_SECRET: optionalSecret,
+  STAFF_JWT_ISSUER: z.string().min(1).default("orderbol-web"),
+  STAFF_JWT_AUDIENCE: z.string().min(1).default("orderbol-gateway"),
+  STAFF_OWNER_EMAILS: z.string().default(""),
+  STAFF_KITCHEN_EMAILS: z.string().default(""),
+  EVALS_RESULTS_DIR: z.string().min(1).default("evals/results"),
 
   // WhatsApp Cloud API (Graph API version pinned; credentials optional until live check).
   WHATSAPP_GRAPH_VERSION: z

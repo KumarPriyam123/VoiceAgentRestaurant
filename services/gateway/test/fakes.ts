@@ -1,24 +1,38 @@
 // In-memory fakes for gateway unit tests (never make network calls).
 import { Writable } from "node:stream";
 
+import { ReadableStream } from "node:stream/web";
+
 import { createApp, type GatewayDeps } from "../src/app.js";
-import type {
-  CoreClient,
-  CoreOrder,
-  InboundWhatsappResponse,
-  MarkedNotification,
-  PaymentWebhookResponse,
-  SavedPaymentLink,
-  StaffRequestResponse,
-  WhatsappTarget,
+import {
+  CoreApiError,
+  type CoreCallDetail,
+  type CoreCallLog,
+  type CoreCallSummary,
+  type CoreClient,
+  type CoreDashboardSummary,
+  type CoreMenu,
+  type CoreMenuItem,
+  type CoreOrder,
+  type CoreOrderList,
+  type CoreOutboxEventList,
+  type CoreStaffOrder,
+  type InboundWhatsappResponse,
+  type MarkedNotification,
+  type PaymentWebhookResponse,
+  type SavedPaymentLink,
+  type StaffRequestResponse,
+  type WhatsappTarget,
 } from "../src/core-client.js";
 import { loadEnv, type Env } from "../src/env.js";
+import type { OutboxEvent } from "../src/events-bus.js";
 import { createLogger } from "../src/logger.js";
 import type {
   CreatedPaymentLink,
   CreatePaymentLinkRequest,
   RazorpayClient,
 } from "../src/razorpay.js";
+import type { VoiceClient, VoiceRecordingResponse } from "../src/voice-client.js";
 import type {
   SendMessageResult,
   TemplateMessageRequest,
@@ -31,6 +45,81 @@ export const CORE_TOKEN = "c".repeat(48);
 export const WA_APP_SECRET = "wa-app-secret-for-tests-1234567890";
 export const WA_VERIFY_TOKEN = "wa-verify-token-for-tests-12345678";
 export const RZP_WEBHOOK_SECRET = "rzp-webhook-secret-for-tests-12345";
+export const STAFF_JWT_SECRET = "j".repeat(48);
+export const OWNER_EMAIL = "owner@chulha.example";
+export const KITCHEN_EMAIL = "chef@chulha.example";
+
+export function sampleStaffOrder(overrides: Partial<CoreStaffOrder> = {}): CoreStaffOrder {
+  const base = sampleOrder(overrides);
+  return {
+    ...base,
+    lines: overrides.lines ?? [
+      {
+        item_id: "44444444-4444-4444-8444-444444444444",
+        name_en: "Butter Chicken",
+        name_hi: "बटर चिकन",
+        qty: 1,
+        unit_price_paise: 50000,
+        options: [],
+        line_total_paise: 50000,
+      },
+    ],
+    updated_at: overrides.updated_at ?? base.created_at,
+  };
+}
+
+export class FakeVoiceClient implements VoiceClient {
+  recordings = new Map<string, Uint8Array>();
+
+  setRecording(callId: string, track: "guest" | "assistant", bytes: Uint8Array): void {
+    this.recordings.set(`${callId}:${track}`, bytes);
+  }
+
+  fetchRecording(
+    callId: string,
+    track: "guest" | "assistant",
+    rangeHeader?: string,
+  ): Promise<VoiceRecordingResponse> {
+    const data = this.recordings.get(`${callId}:${track}`);
+    if (!data) {
+      return Promise.resolve({
+        status: 404,
+        contentType: "application/json",
+        contentLength: null,
+        contentRange: null,
+        acceptRanges: null,
+        body: null,
+      });
+    }
+    let slice = data;
+    let status = 200;
+    let contentRange: string | null = null;
+    if (rangeHeader) {
+      const m = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader);
+      if (m) {
+        const start = Number(m[1]);
+        const end = m[2] ? Math.min(Number(m[2]), data.length - 1) : data.length - 1;
+        slice = data.slice(start, end + 1);
+        status = 206;
+        contentRange = `bytes ${String(start)}-${String(end)}/${String(data.length)}`;
+      }
+    }
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(slice);
+        controller.close();
+      },
+    });
+    return Promise.resolve({
+      status,
+      contentType: "audio/wav",
+      contentLength: String(slice.length),
+      contentRange,
+      acceptRanges: "bytes",
+      body,
+    });
+  }
+}
 
 export function sampleOrder(overrides: Partial<CoreOrder> = {}): CoreOrder {
   return {
@@ -228,6 +317,171 @@ export class FakeCoreClient implements CoreClient {
       status: "open",
     });
   }
+
+  staffOrders: CoreStaffOrder[] = [sampleStaffOrder()];
+  outboxEvents: OutboxEvent[] = [];
+  menuItems: CoreMenuItem[] = [
+    {
+      id: "44444444-4444-4444-8444-444444444444",
+      slug: "butter-chicken",
+      category_id: "55555555-5555-4555-8555-555555555555",
+      name_en: "Butter Chicken",
+      name_hi: "बटर चिकन",
+      aliases: ["murgh makhani"],
+      description: "Creamy tomato chicken curry.",
+      price_paise: 42000,
+      is_veg: false,
+      is_jain: false,
+      spice_level: 1,
+      allergens_listed: ["dairy"],
+      available: true,
+      option_groups: [],
+    },
+  ];
+  calls: CoreCallDetail[] = [
+    {
+      id: "66666666-6666-4666-8666-666666666666",
+      pipeline: "A",
+      channel: "dine_in",
+      table_number: 3,
+      started_at: "2026-12-21T09:50:00Z",
+      ended_at: "2026-12-21T09:52:00Z",
+      consent_played: true,
+      outcome: "placed",
+      cart_id: null,
+      recording_path: "66666666-6666-4666-8666-666666666666",
+      turns: 2,
+      latency_marks: [{ turn: 1, speech_end: 1000, stt_final: 1320 }],
+      cost_estimate_paise: 150,
+      script_id: null,
+      flagged_for_review: false,
+      review_note: null,
+      flagged_at: null,
+      transcript: [
+        { seq: 1, role: "guest", text: "ek butter chicken" },
+        { seq: 2, role: "assistant", text: "Added one Butter Chicken." },
+      ],
+    },
+  ];
+  onListEvents?: (afterId: number) => Promise<CoreOutboxEventList>;
+
+  listOrders(): Promise<CoreOrderList> {
+    return Promise.resolve({
+      orders: this.staffOrders,
+      server_time: "2026-12-21T10:00:00Z",
+    });
+  }
+
+  transitionOrder(
+    orderId: string,
+    input: { to: string; expected_version: number },
+  ): Promise<CoreStaffOrder> {
+    const idx = this.staffOrders.findIndex((o) => o.id === orderId);
+    const current = idx === -1 ? undefined : this.staffOrders[idx];
+    if (!current) return Promise.reject(new CoreApiError("no such order", 404, "ORDER_NOT_FOUND"));
+    if (current.version !== input.expected_version) {
+      return Promise.reject(
+        new CoreApiError("the order changed since it was last read", 409, "VERSION_CONFLICT", {
+          expected_version: input.expected_version,
+          current_version: current.version,
+          current_status: current.status,
+        }),
+      );
+    }
+    const updated: CoreStaffOrder = {
+      ...current,
+      status: input.to,
+      version: current.version + 1,
+      updated_at: "2026-12-21T10:01:00Z",
+    };
+    this.staffOrders[idx] = updated;
+    return Promise.resolve(updated);
+  }
+
+  listEvents(afterId: number, limit = 200): Promise<CoreOutboxEventList> {
+    if (this.onListEvents) return this.onListEvents(afterId);
+    const filtered = this.outboxEvents
+      .filter((e) => e.event_id > afterId)
+      .sort((a, b) => a.event_id - b.event_id)
+      .slice(0, limit);
+    const latest = this.outboxEvents.reduce((max, e) => Math.max(max, e.event_id), 0);
+    return Promise.resolve({ events: filtered, latest_event_id: latest });
+  }
+
+  getMenu(): Promise<CoreMenu> {
+    return Promise.resolve({
+      restaurant: {
+        slug: "chulha-and-co",
+        name: "Chulha & Co.",
+        currency: "INR",
+        tax_rate_bps: 500,
+        packaging_fee_paise: 2000,
+      },
+      categories: [
+        {
+          id: "55555555-5555-4555-8555-555555555555",
+          slug: "mains",
+          name_en: "Mains",
+          name_hi: "मेन कोर्स",
+          items: this.menuItems,
+        },
+      ],
+    });
+  }
+
+  setItemAvailability(itemId: string, available: boolean): Promise<CoreMenuItem> {
+    const idx = this.menuItems.findIndex((i) => i.id === itemId);
+    const existing = idx === -1 ? undefined : this.menuItems[idx];
+    if (!existing) return Promise.reject(new CoreApiError("no such menu item", 404, "ITEM_NOT_FOUND"));
+    const updated = { ...existing, available };
+    this.menuItems[idx] = updated;
+    return Promise.resolve(updated);
+  }
+
+  listCalls(input: { pipeline?: string; flagged?: boolean } = {}): Promise<CoreCallLog> {
+    const filtered = this.calls.filter((c) => {
+      if (input.pipeline && c.pipeline !== input.pipeline) return false;
+      if (input.flagged !== undefined && c.flagged_for_review !== input.flagged) return false;
+      return true;
+    });
+    return Promise.resolve({
+      calls: filtered,
+      latency_ms: { stt_ms: { n: 1, p50: 320, p95: 320 } },
+    });
+  }
+
+  getCall(callId: string): Promise<CoreCallDetail> {
+    const found = this.calls.find((c) => c.id === callId);
+    if (!found) return Promise.reject(new CoreApiError("no such call", 404, "CALL_NOT_FOUND"));
+    return Promise.resolve(found);
+  }
+
+  flagCall(callId: string, input: { flagged: boolean; note?: string | null }): Promise<CoreCallSummary> {
+    const idx = this.calls.findIndex((c) => c.id === callId);
+    const existing = idx === -1 ? undefined : this.calls[idx];
+    if (!existing) return Promise.reject(new CoreApiError("no such call", 404, "CALL_NOT_FOUND"));
+    const updated: CoreCallDetail = {
+      ...existing,
+      flagged_for_review: input.flagged,
+      review_note: input.flagged ? (input.note ?? null) : null,
+      flagged_at: input.flagged ? "2026-12-21T10:02:00Z" : null,
+    };
+    this.calls[idx] = updated;
+    return Promise.resolve(updated);
+  }
+
+  getDashboardSummary(): Promise<CoreDashboardSummary> {
+    return Promise.resolve({
+      business_date: "2026-12-21",
+      orders_today: 3,
+      by_status: { placed: 2, ready: 1 },
+      paid_orders_today: 1,
+      test_revenue_paise_today: 52500,
+      gross_orders_paise_today: 145000,
+      calls_today: 1,
+      latency_ms: { stt_ms: { n: 1, p50: 320, p95: 320 } },
+    });
+  }
 }
 
 export function makeTestGateway(overrides: {
@@ -261,6 +515,9 @@ export function makeTestGateway(overrides: {
     WHATSAPP_APP_SECRET: WA_APP_SECRET,
     WHATSAPP_VERIFY_TOKEN: WA_VERIFY_TOKEN,
     RAZORPAY_WEBHOOK_SECRET: RZP_WEBHOOK_SECRET,
+    STAFF_JWT_SECRET,
+    STAFF_OWNER_EMAILS: OWNER_EMAIL,
+    STAFF_KITCHEN_EMAILS: KITCHEN_EMAIL,
     ...overrides.env,
   });
   const core = new FakeCoreClient();

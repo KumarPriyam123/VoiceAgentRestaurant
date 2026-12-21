@@ -3,13 +3,18 @@ import { randomUUID } from "node:crypto";
 import express, { type ErrorRequestHandler, type Express } from "express";
 import type { Logger } from "pino";
 
+import path from "node:path";
+
 import { requestContext, safeId } from "./context.js";
 import { HttpCoreClient, type CoreClient } from "./core-client.js";
 import type { Env } from "./env.js";
+import { InMemoryEventsBus, type EventsBus } from "./events-bus.js";
 import { WhatsappMessenger } from "./messenger.js";
 import { HttpRazorpayClient, type RazorpayClient } from "./razorpay.js";
 import { createInternalRouter } from "./routes/internal.js";
+import { createStaffRouter } from "./routes/staff.js";
 import { createWebhookRouter } from "./routes/webhooks.js";
+import { HttpVoiceClient, type VoiceClient } from "./voice-client.js";
 import { HttpWhatsappClient, type WhatsappClient } from "./whatsapp.js";
 
 export const SERVICE = "gateway";
@@ -18,6 +23,9 @@ export type GatewayDeps = {
   core?: CoreClient;
   whatsapp?: WhatsappClient | null;
   razorpay?: RazorpayClient | null;
+  voice?: VoiceClient | null;
+  eventsBus?: EventsBus;
+  evalsDir?: string;
   now?: () => Date;
 };
 
@@ -46,6 +54,12 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
   const core = deps.core ?? new HttpCoreClient(env.CORE_URL, env.INTERNAL_TOKEN_GATEWAY);
   const whatsapp = deps.whatsapp !== undefined ? deps.whatsapp : buildWhatsappClient(env);
   const razorpay = deps.razorpay !== undefined ? deps.razorpay : buildRazorpayClient(env);
+  const voice =
+    deps.voice !== undefined
+      ? deps.voice
+      : new HttpVoiceClient(env.VOICE_URL, env.INTERNAL_TOKEN_GATEWAY);
+  const eventsBus = deps.eventsBus ?? new InMemoryEventsBus();
+  const evalsDir = deps.evalsDir ?? path.resolve(process.cwd(), env.EVALS_RESULTS_DIR);
   const messenger = whatsapp
     ? new WhatsappMessenger(
         whatsapp,
@@ -86,6 +100,7 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
 
   app.use("/webhooks", createWebhookRouter({ env, logger, core, messenger, now }));
   app.use("/internal", createInternalRouter({ env, logger, core, messenger, razorpay, now }));
+  app.use("/staff", createStaffRouter({ env, logger, core, eventsBus, voice, evalsDir, now }));
 
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found" });

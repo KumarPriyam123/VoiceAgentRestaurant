@@ -11,6 +11,25 @@ const totalsSchema = z.object({
   total_paise: z.number().int(),
 });
 
+const orderLineSchema = z.object({
+  item_id: z.string(),
+  name_en: z.string(),
+  name_hi: z.string(),
+  qty: z.number().int(),
+  unit_price_paise: z.number().int(),
+  options: z.array(
+    z.object({
+      option_id: z.string(),
+      group_key: z.string(),
+      slug: z.string(),
+      name_en: z.string(),
+      name_hi: z.string(),
+      price_delta_paise: z.number().int(),
+    }),
+  ),
+  line_total_paise: z.number().int(),
+});
+
 const orderSchema = z.object({
   id: z.string(),
   cart_id: z.string(),
@@ -20,9 +39,141 @@ const orderSchema = z.object({
   channel: z.enum(["dine_in", "takeaway"]),
   table_number: z.number().int().nullable(),
   note: z.string().nullable(),
+  lines: z.array(orderLineSchema).optional(),
   totals: totalsSchema,
   version: z.number().int(),
   created_at: z.string(),
+});
+
+const staffOrderSchema = orderSchema.extend({
+  updated_at: z.string(),
+  lines: z.array(orderLineSchema),
+});
+
+const orderListSchema = z.object({
+  orders: z.array(staffOrderSchema),
+  server_time: z.string(),
+});
+
+const outboxEventListSchema = z.object({
+  events: z.array(
+    z.object({
+      event_id: z.number().int().positive(),
+      aggregate_type: z.string(),
+      aggregate_id: z.string(),
+      event_type: z.string(),
+      payload: z.record(z.string(), z.unknown()),
+      created_at: z.string(),
+    }),
+  ),
+  latest_event_id: z.number().int().nonnegative(),
+});
+
+const menuOptionSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name_en: z.string(),
+  name_hi: z.string(),
+  price_delta_paise: z.number().int(),
+  is_default: z.boolean(),
+});
+
+const menuOptionGroupSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name_en: z.string(),
+  name_hi: z.string(),
+  min_select: z.number().int(),
+  max_select: z.number().int(),
+  options: z.array(menuOptionSchema),
+});
+
+const menuItemSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  category_id: z.string(),
+  name_en: z.string(),
+  name_hi: z.string(),
+  aliases: z.array(z.string()),
+  description: z.string(),
+  price_paise: z.number().int(),
+  is_veg: z.boolean(),
+  is_jain: z.boolean(),
+  spice_level: z.number().int(),
+  allergens_listed: z.array(z.string()),
+  available: z.boolean(),
+  option_groups: z.array(menuOptionGroupSchema),
+});
+
+const menuSchema = z.object({
+  restaurant: z.object({
+    slug: z.string(),
+    name: z.string(),
+    currency: z.literal("INR"),
+    tax_rate_bps: z.number().int(),
+    packaging_fee_paise: z.number().int(),
+  }),
+  categories: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      name_en: z.string(),
+      name_hi: z.string(),
+      items: z.array(menuItemSchema),
+    }),
+  ),
+});
+
+const stageLatencySchema = z.object({
+  n: z.number().int(),
+  p50: z.number().nullable(),
+  p95: z.number().nullable(),
+});
+
+const callSummarySchema = z.object({
+  id: z.string(),
+  pipeline: z.string(),
+  channel: z.string(),
+  table_number: z.number().int().nullable(),
+  started_at: z.string(),
+  ended_at: z.string().nullable(),
+  consent_played: z.boolean(),
+  outcome: z.string().nullable(),
+  cart_id: z.string().nullable(),
+  recording_path: z.string().nullable(),
+  turns: z.number().int(),
+  latency_marks: z.array(z.record(z.string(), z.unknown())),
+  cost_estimate_paise: z.number().int().nullable(),
+  script_id: z.string().nullable(),
+  flagged_for_review: z.boolean().default(false),
+  review_note: z.string().nullable().default(null),
+  flagged_at: z.string().nullable().default(null),
+});
+
+const callLogSchema = z.object({
+  calls: z.array(callSummarySchema),
+  latency_ms: z.record(z.string(), stageLatencySchema),
+});
+
+const callDetailSchema = callSummarySchema.extend({
+  transcript: z.array(
+    z.object({
+      seq: z.number().int(),
+      role: z.string(),
+      text: z.string(),
+    }),
+  ),
+});
+
+const dashboardSummarySchema = z.object({
+  business_date: z.string(),
+  orders_today: z.number().int(),
+  by_status: z.record(z.string(), z.number().int()),
+  paid_orders_today: z.number().int(),
+  test_revenue_paise_today: z.number().int(),
+  gross_orders_paise_today: z.number().int(),
+  calls_today: z.number().int(),
+  latency_ms: z.record(z.string(), stageLatencySchema),
 });
 
 const inboundWhatsappSchema = z.object({
@@ -71,6 +222,15 @@ const staffRequestSchema = z.object({
 });
 
 export type CoreOrder = z.infer<typeof orderSchema>;
+export type CoreStaffOrder = z.infer<typeof staffOrderSchema>;
+export type CoreOrderList = z.infer<typeof orderListSchema>;
+export type CoreOutboxEventList = z.infer<typeof outboxEventListSchema>;
+export type CoreMenu = z.infer<typeof menuSchema>;
+export type CoreMenuItem = z.infer<typeof menuItemSchema>;
+export type CoreCallSummary = z.infer<typeof callSummarySchema>;
+export type CoreCallLog = z.infer<typeof callLogSchema>;
+export type CoreCallDetail = z.infer<typeof callDetailSchema>;
+export type CoreDashboardSummary = z.infer<typeof dashboardSummarySchema>;
 export type InboundWhatsappResponse = z.infer<typeof inboundWhatsappSchema>;
 export type WhatsappTarget = z.infer<typeof whatsappTargetSchema>;
 export type SavedPaymentLink = z.infer<typeof paymentLinkSchema>;
@@ -104,6 +264,27 @@ export interface CoreClient {
     table_number?: number | null;
     conversation_ref?: string;
   }): Promise<StaffRequestResponse>;
+  listOrders(input?: {
+    status?: string;
+    since?: string;
+    today_only?: boolean;
+    limit?: number;
+  }): Promise<CoreOrderList>;
+  transitionOrder(
+    orderId: string,
+    input: { to: string; expected_version: number },
+  ): Promise<CoreStaffOrder>;
+  listEvents(afterId: number, limit?: number): Promise<CoreOutboxEventList>;
+  getMenu(): Promise<CoreMenu>;
+  setItemAvailability(itemId: string, available: boolean): Promise<CoreMenuItem>;
+  listCalls(input?: {
+    limit?: number;
+    pipeline?: "A" | "B" | "C";
+    flagged?: boolean;
+  }): Promise<CoreCallLog>;
+  getCall(callId: string): Promise<CoreCallDetail>;
+  flagCall(callId: string, input: { flagged: boolean; note?: string | null }): Promise<CoreCallSummary>;
+  getDashboardSummary(): Promise<CoreDashboardSummary>;
 }
 
 export class CoreApiError extends Error {
@@ -111,6 +292,7 @@ export class CoreApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly code?: string,
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "CoreApiError";
@@ -188,8 +370,89 @@ export class HttpCoreClient implements CoreClient {
     return this.request("POST", "/staff-requests", staffRequestSchema, input);
   }
 
+  listOrders(input: {
+    status?: string;
+    since?: string;
+    today_only?: boolean;
+    limit?: number;
+  } = {}): Promise<CoreOrderList> {
+    const qs = new URLSearchParams();
+    if (input.status) qs.set("status", input.status);
+    if (input.since) qs.set("since", input.since);
+    if (input.today_only !== undefined) qs.set("today_only", String(input.today_only));
+    if (input.limit !== undefined) qs.set("limit", String(input.limit));
+    const suffix = qs.size > 0 ? `?${qs.toString()}` : "";
+    return this.request("GET", `/orders${suffix}`, orderListSchema);
+  }
+
+  transitionOrder(
+    orderId: string,
+    input: { to: string; expected_version: number },
+  ): Promise<CoreStaffOrder> {
+    return this.request(
+      "POST",
+      `/orders/${encodeURIComponent(orderId)}/transitions`,
+      staffOrderSchema,
+      input,
+    );
+  }
+
+  listEvents(afterId: number, limit = 200): Promise<CoreOutboxEventList> {
+    return this.request(
+      "GET",
+      `/events?after_id=${encodeURIComponent(String(afterId))}&limit=${encodeURIComponent(String(limit))}`,
+      outboxEventListSchema,
+    );
+  }
+
+  getMenu(): Promise<CoreMenu> {
+    return this.request("GET", "/menu", menuSchema);
+  }
+
+  setItemAvailability(itemId: string, available: boolean): Promise<CoreMenuItem> {
+    return this.request(
+      "PATCH",
+      `/menu/items/${encodeURIComponent(itemId)}/availability`,
+      menuItemSchema,
+      { available },
+    );
+  }
+
+  listCalls(input: {
+    limit?: number;
+    pipeline?: "A" | "B" | "C";
+    flagged?: boolean;
+  } = {}): Promise<CoreCallLog> {
+    const qs = new URLSearchParams();
+    if (input.limit !== undefined) qs.set("limit", String(input.limit));
+    if (input.pipeline) qs.set("pipeline", input.pipeline);
+    if (input.flagged !== undefined) qs.set("flagged", String(input.flagged));
+    const suffix = qs.size > 0 ? `?${qs.toString()}` : "";
+    return this.request("GET", `/calls${suffix}`, callLogSchema);
+  }
+
+  getCall(callId: string): Promise<CoreCallDetail> {
+    return this.request("GET", `/calls/${encodeURIComponent(callId)}`, callDetailSchema);
+  }
+
+  flagCall(
+    callId: string,
+    input: { flagged: boolean; note?: string | null },
+  ): Promise<CoreCallSummary> {
+    return this.request(
+      "PATCH",
+      `/calls/${encodeURIComponent(callId)}/flag`,
+      callSummarySchema,
+      input,
+    );
+  }
+
+  getDashboardSummary(): Promise<CoreDashboardSummary> {
+    return this.request("GET", "/dashboard/summary", dashboardSummarySchema);
+  }
+
   private async request<T>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PATCH",
     path: string,
     schema: z.ZodType<T>,
     body?: Record<string, unknown>,
@@ -216,12 +479,13 @@ export class HttpCoreClient implements CoreClient {
     if (!res.ok) {
       const errDetail =
         json && typeof json === "object" && "error" in json
-          ? (json as { error?: { code?: string; message?: string } }).error
+          ? (json as { error?: { code?: string; message?: string; details?: Record<string, unknown> } }).error
           : undefined;
       throw new CoreApiError(
         errDetail?.message ?? `core ${method} ${path} returned HTTP ${String(res.status)}`,
         res.status,
         errDetail?.code,
+        errDetail?.details,
       );
     }
     return schema.parse(json);
