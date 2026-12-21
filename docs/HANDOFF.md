@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-21. Work on branch **`phase/p09-whatsapp-payments`**: it was cut from `phase/p07-voice-pipeline-b` and contains every earlier phase (P00–P07, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-21. Work on branch **`phase/p10-staff-console`**: it was cut from `phase/p09-whatsapp-payments` and contains every earlier phase (P00–P07, P09–P10, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -16,9 +16,38 @@ State on 2026-12-21. Work on branch **`phase/p09-whatsapp-payments`**: it was cu
 | P07 voice pipeline B | Built, tested against a fake realtime API | Owner: `OPENAI_API_KEY`, an OK for realtime spend, ten scripted calls per pipeline |
 | P08 Whisper fine-tune | Not started | Blocked: needs P02's recordings |
 | P09 WhatsApp & payment links | Built, tested with fakes + real Postgres & Redis | Owner: WhatsApp Business test number + templates, Razorpay test keys, stable tunnel (DoD box 1) |
-| P10–P15 | Not started | **P10 is next** (see Next) |
+| P10 staff console & live kitchen screen | Built, tested with fakes + real Postgres & Redis | Owner: Google OAuth client + staff email allowlists for live sign-in check in a browser |
+| P11–P15 | Not started | **P11 is next** (see Next) |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 6–7 minutes; starts Postgres and Redis; expect 769 passed and 11 skipped, web 28, gateway 29 + 1 opt-in live test) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 777 passed and 11 skipped, web 35, gateway 38 + 1 opt-in live test) and `scripts/lint.sh`.
+
+## P10: Staff console and live kitchen screen
+
+Built on branch `phase/p10-staff-console` (cut from `phase/p09-whatsapp-payments`):
+
+- **Core** (`services/core`): migration `0005` (`calls.flagged_for_review`, `review_note`, `flagged_at`, plus indexes `ix_orders_business_date` and `ix_orders_updated_at`); `StaffOrderOut` (adds `updated_at` without changing MCP's `OrderOut` contract); `GET /orders` (`status`, `since`, `today_only`, `limit`), `GET /events` (`after_id`, `limit` for SSE `Last-Event-ID` replay), `PATCH /calls/{id}/flag`, `GET /calls?flagged=`, and `GET /dashboard/summary` (today's orders, status counts, test-mode paid revenue in paise, voice latency p50/p95). All staff-only (`gateway` bearer).
+- **Voice** (`services/voice`): `GET /internal/recordings/{call_id}/{track}` (`guest`|`assistant`), guarded by `INTERNAL_TOKEN_GATEWAY`, UUID/path-traversal safe (`asyncio.to_thread` resolution), `Cache-Control: private, no-store`, Range-capable `FileResponse`.
+- **Gateway** (`services/gateway`): pinned `jose==6.3.1` and `redis==6.4.0`; `staff-auth.ts` (HS256 JWT verification checking `iss`, `aud`, `exp`, plus allowlist and role re-check; short-lived 5-minute scoped audio tokens bound to `call_id` + `track`); `events-bus.ts` (single process-level Redis `orderbol:events` subscriber with `InMemoryEventsBus` for tests); `evals-summary.ts` (reads committed `evals/results/*/*.json`, preferring real audio and labelling synthetic audio explicitly); `routes/staff.ts` (`/staff/me`, `/orders`, `/orders/:id/transitions`, `/events` SSE with subscribe-before-replay gap-free dedupe, `/menu`, `/menu/items/:id/availability`, owner-only `/calls`, `/calls/:id`, `/calls/:id/flag`, `/dashboard`, and signed-token `/calls/:id/audio/:track`).
+- **Web** (`apps/web`): pinned `next-auth==5.0.0-beta.32` (Auth.js v5 with Google provider, `email_verified` + allowlist gate, `strategy: "jwt"`); server-side BFF route handlers under `/api/staff/*` that mint short-lived HS256 JWTs for the gateway so `STAFF_JWT_SECRET` and `GATEWAY_URL` never reach the browser; kitchen-tablet friendly dark-mode-default UI (light/dark toggle, large >=44–52 px touch targets) at `/staff/signin`, `/kitchen` (live 4-column board with `EventSource` reconnect + resync, `expected_version` transitions, 409 refetch banner, `staff.help_requested` alert), `/kitchen/menu` (86 toggle synced over SSE), `/owner` (test-mode revenue, latency p50/p95, eval scores), and `/owner/calls` (transcripts, latency marks, signed audio players, flag-for-review). `scan-browser.ts` now checks `/staff/signin` and confirms `/kitchen`, `/kitchen/menu`, `/owner`, and `/owner/calls` redirect when unauthenticated.
+
+| DoD item | Status | Evidence |
+|---|---|---|
+| Two tabs stay consistent under rapid transitions; a stale update is rejected and the board refetches | Done | `services/core/tests/test_staff_api.py::test_parallel_transitions_accept_one_and_reject_stale` (5-way parallel against real Postgres: one 200, four 409 `VERSION_CONFLICT`), `services/gateway/test/staff-auth.test.ts` (409 passthrough without overwrite), `apps/web/test/kitchen-state.test.ts` (two-tab stale reject + refetch + version-monotonic merge). |
+| Every staff route rejects unauthenticated and non-allowlisted users | Done | `services/gateway/test/staff-auth.test.ts` (every `/staff/*` route tested against missing, wrong-sig, wrong-iss, wrong-aud, expired, non-allowlisted, escalated-role, and wrong-role JWTs, plus scoped/expired audio URLs), `apps/web/test/staff-auth.test.ts`, `apps/web/scripts/scan-browser.ts` (all 4 protected pages redirect unauthenticated; 0 secrets in 17 static files and 4 pages). |
+| Marking an item unavailable stops the agent offering it within one turn | Done | `services/agent/tests/test_availability.py::test_marking_item_unavailable_stops_agent_offering_it_next_turn` (real LangGraph agent + MCP server + core on Postgres: available on turn 1, absent from `search_menu` immediately on turn 2 after staff `PATCH`, and `add_to_cart` refused with `ITEM_UNAVAILABLE` + alternatives). |
+| SSE reconnect after a dropped connection shows no missing or duplicate orders | Done | `services/gateway/test/staff-sse.test.ts` (real HTTP SSE stream: disconnect, replay on `Last-Event-ID`, concurrent live event overlap deduped cleanly -> `[2, 3, 4]`, plus real Redis pub/sub test). |
+
+Not verified for P10:
+- Live Google OAuth sign-in flow against real Google Cloud Console credentials (no `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `.env` yet).
+- Manual browser/tablet walkthrough of the authenticated `/kitchen`, `/kitchen/menu`, `/owner`, and `/owner/calls` UI and `<audio>` playback in a real browser.
+- Gateway running standalone under `scripts/dev.sh` connected end-to-end with core's outbox relay and live Redis.
+
+To finish live verification for P10 (owner):
+1. Create a Google OAuth 2.0 Web Client in Google Cloud Console with authorized redirect URI `http://localhost:3000/api/auth/callback/google`.
+2. Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `STAFF_OWNER_EMAILS`, and `STAFF_KITCHEN_EMAILS` to `.env`, then run `scripts/dev.sh` (applies migration `0005` automatically).
+3. Sign in at `http://localhost:3000/staff/signin` with an allowlisted account (and verify a non-allowlisted account gets `AccessDenied`), open two `/kitchen` tabs, test rapid transitions, toggle an item on `/kitchen/menu`, and inspect `/owner` + `/owner/calls`.
+
+The dev database needs `alembic upgrade head` (migration `0005`); `scripts/dev.sh` runs it automatically on every start.
 
 ## P09: WhatsApp and payment links
 
@@ -312,7 +341,9 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 
 ## Next
 
-**P10 (Staff console and live kitchen screen)**, on `phase/p10-staff-console` cut from `phase/p09-whatsapp-payments`. P08 remains blocked until P02's real recordings exist. P10 can be built and tested against fakes + real Postgres/Redis (live Google OAuth check needs a Google OAuth client from the owner). After it P11 (n8n automations).
+**P11 (n8n automations)** is next. P08 remains blocked until P02's real recordings exist.
+
+Waiting on Kumar for **P10**: Google OAuth client (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), `STAFF_OWNER_EMAILS`, and `STAFF_KITCHEN_EMAILS` in `.env` for a live browser sign-in walkthrough of `/kitchen`, `/kitchen/menu`, `/owner`, and `/owner/calls`.
 
 Waiting on Kumar for **P09**: Meta WhatsApp Business test number + approved templates (`order_confirmation`, `payment_received`), Razorpay test keys (`rzp_test_...`), and a stable HTTPS tunnel to verify live "placed" and "paid" WhatsApp messages (DoD box 1).
 

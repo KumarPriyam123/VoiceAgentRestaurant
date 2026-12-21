@@ -19,10 +19,10 @@ n8n (P11), deployment (P13).
 
 ## Definition of done
 
-- [ ] Two tabs stay consistent under rapid transitions; a stale update is rejected and the board refetches (test).
-- [ ] Every staff route rejects unauthenticated and non-allowlisted users (tests).
-- [ ] Marking an item unavailable stops the agent offering it within one turn (test).
-- [ ] SSE reconnect after a dropped connection shows no missing or duplicate orders (test).
+- [x] Two tabs stay consistent under rapid transitions; a stale update is rejected and the board refetches (test).
+- [x] Every staff route rejects unauthenticated and non-allowlisted users (tests).
+- [x] Marking an item unavailable stops the agent offering it within one turn (test).
+- [x] SSE reconnect after a dropped connection shows no missing or duplicate orders (test).
 
 ## Failure mode guarded against
 
