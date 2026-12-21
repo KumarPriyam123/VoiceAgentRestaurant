@@ -16,10 +16,9 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Date, cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection
-from sqlalchemy.sql.expression import cast
 
 from orderbol_core.errors import ConflictError, InvalidError, NotFoundError
 from orderbol_core.schema import calls, tables, transcript_turns
@@ -51,6 +50,9 @@ class CallRow:
     turns: int
     cost_estimate_paise: int | None
     script_id: str | None
+    flagged_for_review: bool = False
+    review_note: str | None = None
+    flagged_at: dt.datetime | None = None
 
 
 async def create_call(
@@ -212,6 +214,9 @@ def _row(r: Any) -> CallRow:
         turns=r.turns,
         cost_estimate_paise=r.cost_estimate_paise,
         script_id=r.script_id,
+        flagged_for_review=bool(r.flagged_for_review),
+        review_note=r.review_note,
+        flagged_at=r.flagged_at,
     )
 
 
@@ -230,13 +235,59 @@ async def get_call(conn: AsyncConnection, call_id: UUID) -> tuple[CallRow, list[
 
 
 async def list_calls(
-    conn: AsyncConnection, restaurant: Restaurant, *, limit: int, pipeline: str | None = None
+    conn: AsyncConnection,
+    restaurant: Restaurant,
+    *,
+    limit: int,
+    pipeline: str | None = None,
+    flagged: bool | None = None,
 ) -> list[CallRow]:
     query = _query().where(calls.c.restaurant_id == restaurant.id)
     if pipeline is not None:
         query = query.where(calls.c.pipeline == pipeline)
+    if flagged is not None:
+        query = query.where(calls.c.flagged_for_review.is_(flagged))
     rows = (await conn.execute(query.order_by(calls.c.started_at.desc()).limit(limit))).all()
     return [_row(r) for r in rows]
+
+
+async def set_flag(
+    conn: AsyncConnection,
+    call_id: UUID,
+    *,
+    flagged: bool,
+    note: str | None,
+) -> CallRow:
+    await _lock(conn, call_id)
+    await conn.execute(
+        update(calls)
+        .where(calls.c.id == call_id)
+        .values(
+            flagged_for_review=flagged,
+            review_note=note if flagged else None,
+            flagged_at=func.now() if flagged else None,
+        )
+    )
+    row = (await conn.execute(_query().where(calls.c.id == call_id))).first()
+    if row is None:  # pragma: no cover - row was locked above
+        raise NotFoundError("CALL_NOT_FOUND", "no such call", {"call_id": str(call_id)})
+    return _row(row)
+
+
+async def count_calls_today(conn: AsyncConnection, restaurant: Restaurant) -> int:
+    """Count calls started on the restaurant's current local business date."""
+    count: int = (
+        await conn.execute(
+            select(func.count())
+            .select_from(calls)
+            .where(
+                calls.c.restaurant_id == restaurant.id,
+                cast(func.timezone(restaurant.timezone, calls.c.started_at), Date)
+                == cast(func.timezone(restaurant.timezone, func.now()), Date),
+            )
+        )
+    ).scalar_one()
+    return count
 
 
 def stage_durations(marks: Mapping[str, Any]) -> dict[str, float]:

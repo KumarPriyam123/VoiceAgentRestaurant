@@ -18,6 +18,8 @@ class Settings(BaseServiceSettings):
     mcp_url: str = "http://localhost:8002"
     # This service's token for internal calls
     internal_token_voice: InternalToken
+    # Gateway token accepted on GET /internal/recordings/{call_id}/{track} (P10)
+    internal_token_gateway: InternalToken | None = None
 
     # Speech-to-text engine for pipeline A (P02 default: elevenlabs)
     voice_stt: Literal["elevenlabs", "sarvam"] = "elevenlabs"
@@ -55,7 +57,13 @@ class Settings(BaseServiceSettings):
     # Browser origins allowed to open a call (comma-separated)
     voice_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    @field_validator("sarvam_api_key", "elevenlabs_api_key", "openai_api_key", mode="before")
+    @field_validator(
+        "sarvam_api_key",
+        "elevenlabs_api_key",
+        "openai_api_key",
+        "internal_token_gateway",
+        mode="before",
+    )
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         return None if value == "" else value

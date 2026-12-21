@@ -72,6 +72,7 @@ class OrderView:
     totals: Totals
     version: int
     created_at: datetime
+    updated_at: datetime
 
 
 async def get_order(conn: AsyncConnection, order_id: UUID) -> OrderView:
@@ -120,6 +121,135 @@ async def get_order(conn: AsyncConnection, order_id: UUID) -> OrderView:
         ),
         version=row.version,
         created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+async def list_orders(
+    conn: AsyncConnection,
+    restaurant_id: UUID,
+    restaurant_tz: str,
+    *,
+    statuses: tuple[str, ...] | None = None,
+    since: datetime | None = None,
+    today_only: bool = False,
+    limit: int = 200,
+) -> list[OrderView]:
+    """List orders for staff console / kitchen board and SSE reconnect resyncs."""
+    query = (
+        select(orders, tables.c.number.label("table_number"))
+        .outerjoin(tables, tables.c.id == orders.c.table_id)
+        .where(orders.c.restaurant_id == restaurant_id)
+    )
+    if statuses:
+        query = query.where(orders.c.status.in_(statuses))
+    if since is not None:
+        query = query.where(orders.c.updated_at >= since)
+    if today_only:
+        today = cast(func.timezone(restaurant_tz, func.now()), Date)
+        query = query.where(orders.c.business_date == today)
+    if since is not None:
+        query = query.order_by(orders.c.updated_at.asc(), orders.c.id.asc())
+    else:
+        query = query.order_by(orders.c.created_at.desc(), orders.c.id.desc())
+    order_rows = (await conn.execute(query.limit(limit))).all()
+    if not order_rows:
+        return []
+    ids = [r.id for r in order_rows]
+    line_rows = (
+        await conn.execute(
+            select(order_lines)
+            .where(order_lines.c.order_id.in_(ids))
+            .order_by(order_lines.c.order_id, order_lines.c.position)
+        )
+    ).all()
+    by_order: dict[UUID, list[OrderLineView]] = {oid: [] for oid in ids}
+    for line in line_rows:
+        by_order[line.order_id].append(
+            OrderLineView(
+                item_id=line.item_id,
+                position=line.position,
+                name_en=line.name_en,
+                name_hi=line.name_hi,
+                qty=line.qty,
+                unit_price_paise=line.unit_price_paise,
+                options=tuple(line.options),
+                line_total_paise=line.line_total_paise,
+            )
+        )
+    return [
+        OrderView(
+            id=row.id,
+            cart_id=row.cart_id,
+            number=row.number,
+            status=row.status,
+            payment_status=row.payment_status,
+            channel=row.channel,
+            table_number=row.table_number,
+            note=row.note,
+            lines=tuple(by_order[row.id]),
+            totals=Totals(
+                subtotal_paise=row.subtotal_paise,
+                packaging_paise=row.packaging_paise,
+                tax_paise=row.tax_paise,
+                total_paise=row.total_paise,
+                tax_rate_bps=row.tax_rate_bps,
+            ),
+            version=row.version,
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+        )
+        for row in order_rows
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class TodayOrdersSummary:
+    business_date: date
+    orders_today: int
+    by_status: dict[str, int]
+    paid_orders_today: int
+    test_revenue_paise_today: int
+    gross_orders_paise_today: int
+
+
+async def summarize_today(
+    conn: AsyncConnection, restaurant_id: UUID, restaurant_tz: str
+) -> TodayOrdersSummary:
+    """Aggregate today's order counts and test-mode revenue in integer paise (I2, I6)."""
+    business_date: date = (
+        await conn.execute(select(cast(func.timezone(restaurant_tz, func.now()), Date)))
+    ).scalar_one()
+    rows = (
+        await conn.execute(
+            select(
+                orders.c.status,
+                orders.c.payment_status,
+                orders.c.total_paise,
+            ).where(
+                orders.c.restaurant_id == restaurant_id,
+                orders.c.business_date == business_date,
+            )
+        )
+    ).all()
+    by_status: dict[str, int] = {}
+    paid_orders = 0
+    test_revenue = 0
+    gross_orders = 0
+    for r in rows:
+        by_status[r.status] = by_status.get(r.status, 0) + 1
+        if r.status != "cancelled":
+            gross_orders += int(r.total_paise)
+        if r.payment_status == "paid":
+            paid_orders += 1
+            test_revenue += int(r.total_paise)
+    return TodayOrdersSummary(
+        business_date=business_date,
+        orders_today=len(rows),
+        by_status=by_status,
+        paid_orders_today=paid_orders,
+        test_revenue_paise_today=test_revenue,
+        gross_orders_paise_today=gross_orders,
     )
 
 

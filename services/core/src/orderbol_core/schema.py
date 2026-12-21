@@ -316,6 +316,8 @@ orders = Table(
     CheckConstraint("version >= 1", name="version_positive"),
 )
 Index("ix_orders_phone_hash", orders.c.phone_hash)
+Index("ix_orders_business_date", orders.c.restaurant_id, orders.c.business_date)
+Index("ix_orders_updated_at", orders.c.restaurant_id, orders.c.updated_at)
 
 order_lines = Table(
     "order_lines",
@@ -368,6 +370,9 @@ calls = Table(
     Column("outcome", Text, nullable=True),
     Column("recording_path", Text, nullable=True),
     Column("script_id", Text, nullable=True),
+    Column("flagged_for_review", Boolean, nullable=False, server_default=text("false")),
+    Column("review_note", Text, nullable=True),
+    Column("flagged_at", TIMESTAMP(timezone=True), nullable=True),
     _created(),
     CheckConstraint(_in("pipeline", PIPELINES), name="pipeline"),
     CheckConstraint(_in("channel", CHANNELS), name="channel"),

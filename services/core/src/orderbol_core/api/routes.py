@@ -26,6 +26,7 @@ from orderbol_core.api.models import (
     CallCreated,
     CallDetailOut,
     CallEndIn,
+    CallFlagIn,
     CallIn,
     CallLogOut,
     CallMarksIn,
@@ -38,6 +39,7 @@ from orderbol_core.api.models import (
     ContactIn,
     ContactOut,
     CreateCartIn,
+    DashboardSummaryOut,
     ErrorOut,
     InboundWhatsappIn,
     InboundWhatsappOut,
@@ -46,7 +48,10 @@ from orderbol_core.api.models import (
     NotificationIn,
     NotificationOut,
     OrderContactOut,
+    OrderListOut,
     OrderOut,
+    OutboxEventListOut,
+    OutboxEventOut,
     PaymentLinkIn,
     PaymentLinkOut,
     PaymentWebhookIn,
@@ -60,6 +65,7 @@ from orderbol_core.api.models import (
     SearchIn,
     SearchOut,
     SetNoteIn,
+    StaffOrderOut,
     StaffRequestIn,
     StaffRequestOut,
     StageLatency,
@@ -70,11 +76,12 @@ from orderbol_core.api.models import (
 from orderbol_core.domain import policies
 from orderbol_core.domain.confirmation import ConfirmationSigner
 from orderbol_core.domain.phone import PhoneCipher
-from orderbol_core.errors import EngineError, ServiceUnavailableError
+from orderbol_core.errors import EngineError, InvalidError, ServiceUnavailableError
+from orderbol_core.schema import ORDER_STATUSES
 from orderbol_core.search import service as search
 from orderbol_core.search.embedder import Embedder
 from orderbol_core.store import calls, carts, contacts, menu, orders
-from orderbol_core.store.outbox import emit
+from orderbol_core.store.outbox import emit, list_events
 from pycommon.auth import InternalAuth
 
 # Callers per route group. Guest-facing flows reach core through MCP tools, the
@@ -338,6 +345,41 @@ def order_router(deps: CoreDeps) -> APIRouter:
             response.status_code = status.HTTP_200_OK
         return OrderOut.of(order)
 
+    @router.get("", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def list_orders(
+        status: Annotated[str | None, Query(max_length=120)] = None,
+        since: Annotated[dt.datetime | None, Query()] = None,
+        today_only: bool = False,
+        limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    ) -> OrderListOut:
+        """List orders for kitchen board and reconnect resync (staff via gateway)."""
+        statuses: tuple[str, ...] | None = None
+        if status is not None and status.strip():
+            parts = tuple(s.strip() for s in status.split(",") if s.strip())
+            unknown = [s for s in parts if s not in ORDER_STATUSES]
+            if unknown:
+                raise InvalidError(
+                    "INVALID_STATUS_FILTER",
+                    "unknown order status filter",
+                    {"unknown": unknown, "allowed": list(ORDER_STATUSES)},
+                )
+            statuses = parts
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            rows = await orders.list_orders(
+                conn,
+                restaurant.id,
+                restaurant.timezone,
+                statuses=statuses,
+                since=since,
+                today_only=today_only,
+                limit=limit,
+            )
+        return OrderListOut(
+            orders=[StaffOrderOut.of_staff(o) for o in rows],
+            server_time=dt.datetime.now(dt.UTC),
+        )
+
     @router.get("/{order_id}", dependencies=[Depends(deps.auth.require(*READERS))])
     async def get_order(order_id: UUID) -> OrderOut:
         async with deps.engine.connect() as conn:
@@ -345,13 +387,13 @@ def order_router(deps: CoreDeps) -> APIRouter:
         return OrderOut.of(order)
 
     @router.post("/{order_id}/transitions", dependencies=[Depends(deps.auth.require(*STAFF))])
-    async def transition(order_id: UUID, body: TransitionIn) -> OrderOut:
+    async def transition(order_id: UUID, body: TransitionIn) -> StaffOrderOut:
         """Move an order along its lifecycle. 409 if stale or not allowed from its status."""
         async with deps.engine.begin() as conn:
             order = await orders.transition(
                 conn, order_id, to=body.to, expected_version=body.expected_version
             )
-        return OrderOut.of(order)
+        return StaffOrderOut.of_staff(order)
 
     @router.put("/{order_id}/contact", dependencies=[Depends(deps.auth.require(*GUEST_FLOW))])
     async def attach_order_contact(order_id: UUID, body: ContactIn) -> OrderContactOut:
@@ -449,6 +491,51 @@ def staff_request_router(deps: CoreDeps) -> APIRouter:
             )
         return StaffRequestOut(request_id=request_id, status="open")
 
+    @router.get("/events", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def get_events(
+        after_id: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    ) -> OutboxEventListOut:
+        """Outbox events strictly after ``after_id`` for SSE Last-Event-ID replay."""
+        async with deps.engine.connect() as conn:
+            rows, latest_id = await list_events(conn, after_id=after_id, limit=limit)
+        return OutboxEventListOut(
+            events=[
+                OutboxEventOut(
+                    event_id=r.event_id,
+                    aggregate_type=r.aggregate_type,
+                    aggregate_id=r.aggregate_id,
+                    event_type=r.event_type,
+                    payload=r.payload,
+                    created_at=r.created_at,
+                )
+                for r in rows
+            ],
+            latest_event_id=latest_id,
+        )
+
+    @router.get("/dashboard/summary", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def dashboard_summary() -> DashboardSummaryOut:
+        """Owner dashboard metrics: today's orders, test-mode revenue, voice latency (I2, I6)."""
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            today_orders = await orders.summarize_today(conn, restaurant.id, restaurant.timezone)
+            calls_today = await calls.count_calls_today(conn, restaurant)
+            recent_calls = await calls.list_calls(conn, restaurant, limit=200)
+        return DashboardSummaryOut(
+            business_date=today_orders.business_date,
+            orders_today=today_orders.orders_today,
+            by_status=today_orders.by_status,
+            paid_orders_today=today_orders.paid_orders_today,
+            test_revenue_paise_today=today_orders.test_revenue_paise_today,
+            gross_orders_paise_today=today_orders.gross_orders_paise_today,
+            calls_today=calls_today,
+            latency_ms={
+                stage: StageLatency.model_validate(v)
+                for stage, v in calls.latency_summary(recent_calls).items()
+            },
+        )
+
     return router
 
 
@@ -471,6 +558,9 @@ def _summary(row: calls.CallRow) -> CallSummaryOut:
         latency_marks=row.latency_marks,
         cost_estimate_paise=row.cost_estimate_paise,
         script_id=row.script_id,
+        flagged_for_review=row.flagged_for_review,
+        review_note=row.review_note,
+        flagged_at=row.flagged_at,
     )
 
 
@@ -538,11 +628,14 @@ def call_router(deps: CoreDeps) -> APIRouter:
     async def call_log(
         limit: Annotated[int, Query(ge=1, le=500)] = 50,
         pipeline: Annotated[str | None, Query(pattern="^[ABC]$")] = None,
+        flagged: bool | None = None,
     ) -> CallLogOut:
         """Recent calls, newest first, with p50/p95 per stage over the calls listed."""
         async with deps.engine.connect() as conn:
             restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
-            rows = await calls.list_calls(conn, restaurant, limit=limit, pipeline=pipeline)
+            rows = await calls.list_calls(
+                conn, restaurant, limit=limit, pipeline=pipeline, flagged=flagged
+            )
         return CallLogOut(
             calls=[_summary(r) for r in rows],
             latency_ms={
@@ -550,6 +643,13 @@ def call_router(deps: CoreDeps) -> APIRouter:
                 for stage, v in calls.latency_summary(rows).items()
             },
         )
+
+    @router.patch("/calls/{call_id}/flag", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def flag_call(call_id: UUID, body: CallFlagIn) -> CallSummaryOut:
+        """Flag or unflag a call for owner review."""
+        async with deps.engine.begin() as conn:
+            row = await calls.set_flag(conn, call_id, flagged=body.flagged, note=body.note)
+        return _summary(row)
 
     @router.get("/calls/{call_id}", dependencies=[Depends(deps.auth.require("gateway", "voice"))])
     async def call_detail(call_id: UUID) -> CallDetailOut:

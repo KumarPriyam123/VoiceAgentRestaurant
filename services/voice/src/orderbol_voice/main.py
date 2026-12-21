@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import FastAPI, Query, WebSocket
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, status
+from fastapi.responses import FileResponse
 
 from orderbol_ordering.tools import HttpMcp, McpConnector
 from orderbol_voice.base import BaseCall, CallLimits
@@ -23,6 +26,7 @@ from orderbol_voice.session import CallSession, SessionDeps
 from orderbol_voice.settings import Settings
 from orderbol_voice.vad import EnergyVad, SileroVad, Vad, silero_is_valid, silero_path
 from pycommon.app import create_base_app
+from pycommon.auth import InternalAuth
 from pycommon.settings import secret_value
 
 SERVICE = "voice"
@@ -193,5 +197,41 @@ def create_app(
         if await admit(ws, ready=deps is not None) and deps is not None:
             channel = "dine_in" if table is not None else "takeaway"
             await run(RealtimeCall(ws, deps, channel=channel, table_number=table, script_id=script))
+
+    def _resolve_recording(call_id: UUID, track: str) -> Path | None:
+        root = Path(settings.voice_recordings_dir).resolve()
+        target = (root / str(call_id) / f"{track}.wav").resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            return None
+        return target
+
+    @app.get("/internal/recordings/{call_id}/{track}")
+    async def recording(
+        call_id: UUID,
+        track: Literal["guest", "assistant"],
+        request: Request,
+    ) -> FileResponse:
+        """Serve a consented call track strictly to the gateway (P10, I7)."""
+        if settings.internal_token_gateway is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="gateway internal token is not configured",
+            )
+        auth = InternalAuth({"gateway": settings.internal_token_gateway})
+        caller = auth.identify(request.headers.get("authorization"))
+        if caller != "gateway":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="missing or invalid internal token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        target = await asyncio.to_thread(_resolve_recording, call_id, track)
+        if target is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="recording not found")
+        return FileResponse(
+            target,
+            media_type="audio/wav",
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     return app

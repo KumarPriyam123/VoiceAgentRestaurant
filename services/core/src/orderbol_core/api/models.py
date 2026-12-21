@@ -6,7 +6,7 @@ appears in responses, computed by the engine from the database.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -565,6 +565,47 @@ class TransitionIn(_In):
     expected_version: Version
 
 
+class StaffOrderOut(OrderOut):
+    """Order representation for staff console / kitchen board (keeps MCP OrderOut unchanged)."""
+
+    updated_at: datetime
+
+    @classmethod
+    def of_staff(cls, o: OrderView) -> StaffOrderOut:
+        base = OrderOut.of(o)
+        return cls(**base.model_dump(), updated_at=o.updated_at)
+
+
+class OrderListOut(BaseModel):
+    orders: list[StaffOrderOut]
+    server_time: datetime
+
+
+class OutboxEventOut(BaseModel):
+    event_id: int
+    aggregate_type: str
+    aggregate_id: UUID
+    event_type: str
+    payload: dict[str, Any]
+    created_at: datetime
+
+
+class OutboxEventListOut(BaseModel):
+    events: list[OutboxEventOut]
+    latest_event_id: int
+
+
+class DashboardSummaryOut(BaseModel):
+    business_date: date
+    orders_today: int
+    by_status: dict[str, int]
+    paid_orders_today: int
+    test_revenue_paise_today: int
+    gross_orders_paise_today: int
+    calls_today: int
+    latency_ms: dict[str, StageLatency]
+
+
 # ---------- policies ----------
 
 
@@ -663,6 +704,21 @@ class CallSummaryOut(BaseModel):
     latency_marks: list[dict[str, Any]]
     cost_estimate_paise: int | None
     script_id: str | None
+    flagged_for_review: bool = False
+    review_note: str | None = None
+    flagged_at: datetime | None = None
+
+
+class CallFlagIn(_Strict):
+    flagged: bool
+    note: Annotated[str, Field(max_length=500)] | None = None
+
+    @field_validator("note")
+    @classmethod
+    def _no_control_chars(cls, value: str | None) -> str | None:
+        if value is not None and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            raise ValueError("review note must not contain control characters")
+        return value
 
 
 class CallDetailOut(CallSummaryOut):
