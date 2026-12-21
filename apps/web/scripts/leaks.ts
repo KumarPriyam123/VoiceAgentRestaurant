@@ -10,7 +10,7 @@ export function canaries(envExample: string): Record<string, string> {
     .split(/\r?\n/)
     .map((line) => /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1])
     .filter((name): name is string => name !== undefined && SECRET_NAME.test(name));
-  return Object.fromEntries(names.map((name) => [name, `canary-${name.toLowerCase()}-9f3c1b7e`]));
+  return Object.fromEntries(names.map((name) => [name, `canary-${name.toLowerCase()}-9f3c1b7e0123456789ab`]));
 }
 
 /** What leaked into `text`, by name or pattern. Never the value itself. */

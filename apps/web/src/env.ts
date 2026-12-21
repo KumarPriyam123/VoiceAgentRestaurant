@@ -2,12 +2,32 @@
 // Every key here must also appear in the repo-root .env.example (drift test).
 import { z } from "zod";
 
+const optionalString = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z.string().min(1).optional(),
+);
+
+const optionalSecret = z.preprocess(
+  (v) => (v === "" ? undefined : v),
+  z.string().min(32).optional(),
+);
+
 export const envSchema = z.object({
   APP_ENV: z.enum(["dev", "test", "prod"]).default("dev"),
   LOG_LEVEL: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]).default("INFO"),
   GATEWAY_URL: z.url().default("http://127.0.0.1:4000"),
   // The voice service's WebSocket base URL, as the guest's browser reaches it.
   VOICE_WS_URL: z.url({ protocol: /^wss?$/ }).default("ws://127.0.0.1:8004"),
+  // Auth.js v5 + Google OAuth + staff gateway JWT signing (P10).
+  AUTH_SECRET: optionalSecret,
+  AUTH_TRUST_HOST: z.enum(["true", "false"]).default("true"),
+  GOOGLE_CLIENT_ID: optionalString,
+  GOOGLE_CLIENT_SECRET: optionalString,
+  STAFF_JWT_SECRET: optionalSecret,
+  STAFF_JWT_ISSUER: z.string().min(1).default("orderbol-web"),
+  STAFF_JWT_AUDIENCE: z.string().min(1).default("orderbol-gateway"),
+  STAFF_OWNER_EMAILS: z.string().default(""),
+  STAFF_KITCHEN_EMAILS: z.string().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

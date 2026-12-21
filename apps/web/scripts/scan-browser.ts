@@ -10,7 +10,8 @@ import { canaries, findLeaks } from "./leaks";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.join(web, "../..");
-const PAGES = ["/", "/call", "/call?table=3&pipeline=b&script=V01"];
+const PAGES = ["/", "/call", "/call?table=3&pipeline=b&script=V01", "/staff/signin"];
+const REDIRECT_PAGES = ["/kitchen", "/kitchen/menu", "/owner", "/owner/calls"];
 
 const planted = canaries(readFileSync(path.join(root, ".env.example"), "utf8"));
 if (!planted.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not in .env.example");
@@ -43,16 +44,24 @@ async function fetchPages(): Promise<[string, string][]> {
       const headers = JSON.stringify([...response.headers]);
       pages.push([page, `${headers}\n${await response.text()}`]);
     }
+    for (const page of REDIRECT_PAGES) {
+      const response = await get(`http://127.0.0.1:${port}${page}`, "manual");
+      if (response.status < 300 || response.status >= 400) {
+        throw new Error(`${page} should redirect when unauthenticated, got ${response.status}`);
+      }
+      const headers = JSON.stringify([...response.headers]);
+      pages.push([page, `${headers}\n${await response.text()}`]);
+    }
     return pages;
   } finally {
     server.kill();
   }
 }
 
-async function get(url: string): Promise<Response> {
+async function get(url: string, redirect: RequestRedirect = "follow"): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await fetch(url);
+      return await fetch(url, { redirect });
     } catch (error) {
       if (attempt >= 60) throw error; // the server is still starting
       await new Promise((resolve) => setTimeout(resolve, 250));
