@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -10,6 +11,7 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 
 from orderbol_core.domain.confirmation import Clock, ConfirmationSigner, parse_keys
 from orderbol_core.domain.phone import PhoneCipher
+from orderbol_core.store.ops import AlertLimits
 from pycommon.settings import BaseServiceSettings, InternalToken, secret_value
 
 
@@ -71,6 +73,13 @@ class Settings(SearchSettings):
     n8n_webhook_secret: InternalToken | None = None
     n8n_order_status_webhook_url: str | None = None
 
+    # Alerts to the owner (P12): share of failed calls, how long guests wait for an answer
+    # (p95), both over the last ALERT_WINDOW_MINUTES, and the day's estimated spend.
+    alert_window_minutes: Annotated[int, Field(ge=15, le=1440)] = 60
+    alert_error_rate: Annotated[float, Field(ge=0, le=1)] = 0.2
+    alert_voice_p95_ms: Annotated[int, Field(ge=100, le=60_000)] = 3000
+    alert_daily_spend_paise: Annotated[int, Field(ge=0)] = 20_000
+
     @field_validator(
         "phone_hash_secret",
         "phone_encryption_key",
@@ -96,6 +105,14 @@ class Settings(SearchSettings):
         return PhoneCipher(
             hash_secret=secret_value(self.phone_hash_secret),
             encryption_key=secret_value(self.phone_encryption_key),
+        )
+
+    def alert_limits(self) -> AlertLimits:
+        return AlertLimits(
+            window=timedelta(minutes=self.alert_window_minutes),
+            error_rate=self.alert_error_rate,
+            voice_p95_ms=self.alert_voice_p95_ms,
+            daily_spend_paise=self.alert_daily_spend_paise,
         )
 
     def caller_tokens(self) -> dict[str, SecretStr | None]:

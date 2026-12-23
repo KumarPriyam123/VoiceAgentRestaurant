@@ -367,6 +367,8 @@ calls = Table(
     Column("consent_played", Boolean, nullable=False, server_default=text("false")),
     Column("latency_marks", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("cost_estimate_paise", Integer, nullable=True),
+    # What the call used, line by line, and the date of the prices (P12)
+    Column("usage", JSONB, nullable=True),
     Column("outcome", Text, nullable=True),
     Column("recording_path", Text, nullable=True),
     Column("script_id", Text, nullable=True),
@@ -403,6 +405,9 @@ events_outbox = Table(
     Column("aggregate_id", UUID(as_uuid=True), nullable=False),
     Column("event_type", Text, nullable=False),
     Column("payload", JSONB, nullable=False),
+    # The trace and call the change was made in: its delivery belongs to them (P12)
+    Column("traceparent", Text, nullable=True),
+    Column("call_id", Text, nullable=True),
     _created(),
     Column("published_at", TIMESTAMP(timezone=True), nullable=True),
     Column("attempts", Integer, nullable=False, server_default=text("0")),

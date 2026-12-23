@@ -87,12 +87,17 @@ async def test_a_notice_stopped_early_ends_the_call_without_consent(tmp_path: Pa
         ended = await guest.until("ended")
     assert ended["reason"] == "hangup"
     assert calls.calls[call_id].consent is False
-    assert calls.calls[call_id].ended == {
+    ended_with = dict(calls.calls[call_id].ended or {})
+    usage = ended_with.pop("usage")
+    assert ended_with == {
         "outcome": "hangup",
         "cart_id": None,
         "recording_path": None,
         "cost_estimate_paise": None,  # the fake engines have no price
     }
+    used = {line["item"]: line["quantity"] for line in usage["lines"]}
+    assert used["speech_to_text"] == 0  # nothing the guest said was sent anywhere
+    assert used["text_to_speech"] > 0  # the notice itself
     assert not (tmp_path / call_id).exists()
 
 
@@ -192,17 +197,20 @@ async def test_a_turn_reports_every_latency_mark_and_the_order(tmp_path: Path) -
     assert values == sorted(values)
     assert marks["truncated"] is False
     assert ended["outcome"] == "placed"
+    cost = pipeline_a(
+        stt=stt.name,
+        stt_ms=stt.audio_ms[0],
+        tts=tts.name,
+        tts_chars=sum(map(len, tts.texts)),
+        llm={"gpt-6.2-sol": (3000, 200)},
+    )
+    assert cost.paise is not None
     assert calls.calls[call_id].ended == {
         "outcome": "placed",
         "cart_id": cart["id"],
         "recording_path": call_id,
-        "cost_estimate_paise": pipeline_a(
-            stt=stt.name,
-            stt_ms=stt.audio_ms[0],
-            tts=tts.name,
-            tts_chars=sum(map(len, tts.texts)),
-            llm={"gpt-6.2-sol": (3000, 200)},
-        ),
+        "cost_estimate_paise": cost.paise,
+        "usage": cost.usage(),
     }
     assert set(calls.calls[call_id].marks[0]) == {"turn", "truncated", *names}
 
@@ -269,3 +277,31 @@ async def test_audio_beyond_the_frame_queue_drops_the_oldest(tmp_path: Path) -> 
     assert session._frames.get_nowait() == chunks[50]
     await session._on_audio(b"\x00" * (FRAME_BYTES * 9))  # too big for one message
     assert session.stats["frames"] == FRAME_QUEUE + 50
+
+
+async def test_a_call_is_one_trace_without_what_was_said(
+    tmp_path: Path, exported_spans: Any
+) -> None:
+    agent = FakeAgent([reply("Ek masala chai likh liya.")])
+    app = _app(tmp_path, stt=FakeStt(["mera number 98765 43210"]), agent=agent)
+    async with serve(app) as base, Guest.call(base) as guest:
+        await guest.consent()
+        call_id = guest.events[0]["call_id"]
+        await guest.speak()
+        spoken = await guest.until("audio", kind="reply")
+        await guest.played(spoken["seq"])
+        await guest.until("marks", turn=1)
+        await guest.send({"type": "end"})
+        await guest.until("ended")
+
+    [turn] = exported_spans.named("turn")
+    [heard] = exported_spans.named("speech-to-text")
+    assert heard.parent.span_id == turn.context.span_id
+    assert len(exported_spans.named("text-to-speech")) >= 2  # the notice and the reply
+    [whole] = [s for s in exported_spans.spans if "langfuse.trace.name" in s.attributes]
+    assert whole.attributes["end_reason"] == "guest"
+    assert {s.context.trace_id for s in exported_spans.spans} == {whole.context.trace_id}
+    assert all(s.attributes["call_id"] == call_id for s in exported_spans.spans)
+    everything = exported_spans.text().lower()
+    for word in ("43210", "mera number", "masala"):
+        assert word not in everything, word

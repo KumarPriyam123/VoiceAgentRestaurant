@@ -32,6 +32,7 @@ from orderbol_voice.heard import heard_text
 from orderbol_voice.protocol import ClientMessage, Mute
 from orderbol_voice.recording import Recording
 from orderbol_voice.vad import WINDOW_BYTES, Vad
+from pycommon import tracing
 
 log = logging.getLogger("orderbol.voice")
 
@@ -167,7 +168,7 @@ class CallSession(BaseCall):
             tts_chars=self.tts_chars,
             llm=self._llm,
         )
-        fields: dict[str, Any] = {"cost_estimate_paise": cost}
+        fields: dict[str, Any] = {"cost_estimate_paise": cost.paise, "usage": cost.usage()}
         if self._recording is not None:
             await self._recording.close()
             fields["recording_path"] = self._recording.relative
@@ -254,12 +255,25 @@ class CallSession(BaseCall):
 
     async def _respond(self, utterance: Utterance) -> None:
         self._turn += 1
-        turn = self._turn
-        marks: dict[str, float] = {"speech_end": utterance.speech_end_ms}
+        marks = {"speech_end": utterance.speech_end_ms}
+        with tracing.span("turn", {"turn": self._turn}) as span:
+            try:
+                await self._answer(self._turn, utterance, marks)
+            finally:
+                # How long after the guest stopped speaking each step was reached.
+                span.set_attributes(
+                    {f"{k}_ms": round(v - marks["speech_end"], 1) for k, v in marks.items()}
+                )
+
+    async def _answer(self, turn: int, utterance: Utterance, marks: dict[str, float]) -> None:
         await self._state("thinking")
         self._stt_ms += ms_of(len(utterance.audio))
         try:
-            text = await self.deps.stt.transcribe(utterance.audio)
+            with tracing.span(
+                "speech-to-text",
+                {"engine": self.deps.stt.name, "audio_ms": round(ms_of(len(utterance.audio)), 1)},
+            ):
+                text = await self.deps.stt.transcribe(utterance.audio)
         except EngineError:
             log.exception("speech-to-text failed", extra={"call_id": self.call_id})
             await self._say(turn, SORRY)
@@ -330,7 +344,9 @@ class CallSession(BaseCall):
                 elif kind == "done":
                     cart = event.get("cart")
                     if cart:
-                        self._cart_id = str(cart["id"])
+                        self._cart_id, self._order_id = str(cart["id"]), None
+                    elif event.get("order"):
+                        self._order_id = str(event["order"]["id"])
                     await self._send(
                         {"type": "cart_updated", "cart": cart, "stage": event.get("stage")}
                     )

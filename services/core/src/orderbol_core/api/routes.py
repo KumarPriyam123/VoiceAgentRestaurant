@@ -50,6 +50,7 @@ from orderbol_core.api.models import (
     N8nDedupeOut,
     NotificationIn,
     NotificationOut,
+    OpsReportOut,
     OrderContactOut,
     OrderListOut,
     OrderOut,
@@ -84,7 +85,8 @@ from orderbol_core.errors import EngineError, InvalidError, ServiceUnavailableEr
 from orderbol_core.schema import ORDER_STATUSES
 from orderbol_core.search import service as search
 from orderbol_core.search.embedder import Embedder
-from orderbol_core.store import automations, calls, carts, contacts, menu, orders
+from orderbol_core.store import automations, calls, carts, contacts, menu, ops, orders
+from orderbol_core.store.ops import AlertLimits
 from orderbol_core.store.outbox import emit, list_events
 from pycommon.auth import InternalAuth
 
@@ -109,6 +111,7 @@ class CoreDeps:
     signer: ConfirmationSigner
     auth: InternalAuth
     restaurant_slug: str
+    alert_limits: AlertLimits
     embedder: Embedder | None = None
     retention_days: int = 30
     phone_cipher: PhoneCipher | None = None
@@ -625,6 +628,7 @@ def call_router(deps: CoreDeps) -> APIRouter:
                 cart_id=body.cart_id,
                 recording_path=body.recording_path,
                 cost_estimate_paise=body.cost_estimate_paise,
+                usage=body.usage.model_dump(mode="json") if body.usage else None,
             )
         return Response(status_code=204)
 
@@ -659,7 +663,7 @@ def call_router(deps: CoreDeps) -> APIRouter:
     async def call_detail(call_id: UUID) -> CallDetailOut:
         async with deps.engine.connect() as conn:
             row, transcript = await calls.get_call(conn, call_id)
-        return CallDetailOut(**_summary(row).model_dump(), transcript=transcript)
+        return CallDetailOut(**_summary(row).model_dump(), transcript=transcript, usage=row.usage)
 
     @router.post("/calls/retention", dependencies=voice)
     async def retention() -> RetentionOut:
@@ -773,6 +777,15 @@ def automation_router(deps: CoreDeps) -> APIRouter:
                 stage: StageLatency.model_validate(v) for stage, v in report.latency_ms.items()
             },
         )
+
+    @router.get("/reports/ops", dependencies=[Depends(deps.auth.require(*allowed))])
+    async def get_ops_report() -> OpsReportOut:
+        """Recent failures, waiting time and today's spend, and what the owner should be
+        told about now. Alerts keep their ``event_id`` for as long as they are one alert."""
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            report = await ops.ops_report(conn, restaurant, deps.alert_limits)
+        return OpsReportOut.model_validate(report, from_attributes=True)
 
     @router.post("/webhooks/n8n/dedupe", dependencies=[Depends(deps.auth.require(*STAFF))])
     async def dedupe_n8n(body: N8nDedupeIn) -> N8nDedupeOut:

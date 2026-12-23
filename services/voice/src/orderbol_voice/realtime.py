@@ -26,12 +26,15 @@ import contextlib
 import json
 import logging
 import sys
+import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import WebSocket
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind
 
 from orderbol_ordering.cart import (
     RETRY_PLACE,
@@ -61,6 +64,7 @@ from orderbol_voice.realtime_prompt import (
     session_config,
     turn_detection,
 )
+from pycommon import tracing
 
 log = logging.getLogger("orderbol.voice")
 
@@ -190,6 +194,7 @@ class RealtimeCall(BaseCall):
         # the model's side
         self._holding = False  # the model may not answer by itself
         self._response: str | None = None  # id of the response in progress
+        self._response_started_ns = time.time_ns()
         self._response_turns: dict[str, GuestTurn | None] = {}
         self._expecting = False  # a response is due and has not started
         self._ask_again = False  # ask for another response when this one is over
@@ -278,7 +283,7 @@ class RealtimeCall(BaseCall):
             tts=self.deps.tts.name,
             tts_chars=self.tts_chars,
         )
-        return {"cost_estimate_paise": cost}
+        return {"cost_estimate_paise": cost.paise, "usage": cost.usage()}
 
     async def _hang_up(self) -> None:
         if self._creating is None:
@@ -364,6 +369,7 @@ class RealtimeCall(BaseCall):
                 turn.transcribed.set()
         elif kind == "response.created":
             self._response = event["response"]["id"]
+            self._response_started_ns = time.time_ns()
             self._response_turns[event["response"]["id"]] = self._current()
             self._expecting = False
             self._quiet.clear()
@@ -499,6 +505,7 @@ class RealtimeCall(BaseCall):
         self._last_activity = self.now_ms()
         self._response = None
         self.usage.add(response.get("usage"))
+        self._trace_response(response)
         fresh = [
             item
             for item in response.get("output") or []
@@ -527,6 +534,31 @@ class RealtimeCall(BaseCall):
             self._ask_again = False
             await self._ask_model()
         await self._after_speech()
+
+    def _trace_response(self, response: dict[str, Any]) -> None:
+        """One span per answer of the model: when it started, and its tokens."""
+        usage = RealtimeUsage()
+        usage.add(response.get("usage"))
+        model = self.deps.config.model
+        span = trace.get_tracer("orderbol").start_span(
+            f"realtime {model}",
+            kind=SpanKind.CLIENT,
+            start_time=self._response_started_ns,
+            attributes={
+                "langfuse.observation.type": "generation",
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": "openai",
+                "gen_ai.request.model": model,
+                "gen_ai.usage.input_tokens": usage.text_in + usage.audio_in,
+                "gen_ai.usage.output_tokens": usage.text_out + usage.audio_out,
+                "orderbol.audio_input_tokens": usage.audio_in,
+                "orderbol.audio_output_tokens": usage.audio_out,
+                "turn": self._turn,
+            },
+        )
+        if response.get("status") == "failed":
+            tracing.fail(span, "response_failed")
+        span.end()
 
     async def _on_error(self, error: dict[str, Any]) -> None:
         code = str(error.get("code") or "")
@@ -631,7 +663,8 @@ class RealtimeCall(BaseCall):
                 job = await self._queue.get()
                 self._working = True
                 try:
-                    await job()
+                    with tracing.span("realtime job", {"turn": self._turn}):
+                        await job()
                 finally:
                     self._working = False
                 await self._after_speech()
@@ -703,7 +736,8 @@ class RealtimeCall(BaseCall):
             await self._ask_model()
 
     async def _show_cart(self) -> None:
-        self._cart_id = self._cart.cart_id or self._cart_id
+        if self._cart.cart_id:
+            self._cart_id, self._order_id = self._cart.cart_id, None
         await self._send(
             {
                 "type": "cart_updated",
@@ -881,7 +915,7 @@ class RealtimeCall(BaseCall):
             order = result.data
             total = order["totals"]["total_paise"]
             self._placed = True
-            self._cart_id = readback.cart_id
+            self._cart_id, self._order_id = readback.cart_id, str(order["id"])
             self._cart.close()
             await self._send(
                 {"type": "order_placed", "order_number": order["number"], "total_paise": total}

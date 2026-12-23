@@ -85,7 +85,11 @@ class FakeAgent:
         self.received.append((thread_id, text))
         events = self.turns.popleft() if self.turns else reply("Ji, bataiye.")
         sentences = []
+        done: dict[str, Any] = {"stage": "ordering", "cart": None, "order": None}
         for event in events:
+            if event["type"] == "done":  # scripted: what the turn ends with
+                done |= event
+                continue
             if self.delay_s:
                 await asyncio.sleep(self.delay_s)
             if event["type"] == "text":
@@ -95,9 +99,7 @@ class FakeAgent:
             "type": "done",
             "reply": " ".join(sentences),
             "language": "hinglish",
-            "stage": "ordering",
-            "cart": None,
-            "order": None,
+            **done,
         }
 
     async def heard(self, thread_id: str, text: str) -> dict[str, Any]:
@@ -127,6 +129,7 @@ class FakeCalls:
         self.calls: dict[str, FakeCall] = {}
         self.dishes = list(dishes)
         self.retention_paths: list[str] = []
+        self.contact_for: list[tuple[str | None, str | None]] = []
 
     def _open(self, call_id: str, *, needs_consent: bool) -> FakeCall:
         call = self.calls[call_id]
@@ -168,6 +171,7 @@ class FakeCalls:
         cart_id: str | None,
         recording_path: str | None,
         cost_estimate_paise: int | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> None:
         call = self._open(call_id, needs_consent=recording_path is not None)
         call.ended = {
@@ -175,6 +179,7 @@ class FakeCalls:
             "cart_id": cart_id,
             "recording_path": recording_path,
             "cost_estimate_paise": cost_estimate_paise,
+            "usage": usage,
         }
 
     async def dish_names(self) -> list[str]:
@@ -186,7 +191,9 @@ class FakeCalls:
         phone: str,
         whatsapp_consent: bool,
         cart_id: str | None = None,
+        order_id: str | None = None,
     ) -> dict[str, Any]:
+        self.contact_for.append((cart_id, order_id))
         if not whatsapp_consent:
             raise ServiceError("register contact: HTTP 422 CONSENT_REQUIRED")
         digits = "".join(ch for ch in phone if ch.isdigit())

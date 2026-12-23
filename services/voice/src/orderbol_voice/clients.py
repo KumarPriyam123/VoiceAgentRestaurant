@@ -12,6 +12,8 @@ from uuid import UUID
 
 import httpx2
 
+from pycommon.tracing import add_outbound_headers
+
 TIMEOUT_S = 10.0
 TURN_TIMEOUT_S = 60.0  # a whole agent turn, model calls included
 
@@ -65,6 +67,7 @@ class CallsClient(Protocol):
         cart_id: str | None,
         recording_path: str | None,
         cost_estimate_paise: int | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> None: ...
 
     async def dish_names(self) -> list[str]: ...
@@ -75,6 +78,7 @@ class CallsClient(Protocol):
         phone: str,
         whatsapp_consent: bool,
         cart_id: str | None = None,
+        order_id: str | None = None,
     ) -> dict[str, Any]: ...
 
     async def retention(self) -> list[str]: ...
@@ -108,6 +112,7 @@ class HttpAgent:
             headers={"authorization": f"Bearer {token}"},
             timeout=httpx2.Timeout(TIMEOUT_S, read=TURN_TIMEOUT_S),
             transport=transport,
+            event_hooks={"request": [add_outbound_headers]},
         )
 
     async def stream_turn(
@@ -162,6 +167,7 @@ class HttpCalls:
             headers={"authorization": f"Bearer {token}"},
             timeout=TIMEOUT_S,
             transport=transport,
+            event_hooks={"request": [add_outbound_headers]},
         )
 
     async def _post(self, path: str, body: Any, what: str) -> httpx2.Response:
@@ -207,12 +213,14 @@ class HttpCalls:
         cart_id: str | None,
         recording_path: str | None,
         cost_estimate_paise: int | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> None:
         body = {
             "outcome": outcome,
             "cart_id": cart_id,
             "recording_path": recording_path,
             "cost_estimate_paise": cost_estimate_paise,
+            "usage": usage,
         }
         await self._post(f"/calls/{call_id}/end", body, "end call")
 
@@ -228,12 +236,16 @@ class HttpCalls:
         phone: str,
         whatsapp_consent: bool,
         cart_id: str | None = None,
+        order_id: str | None = None,
     ) -> dict[str, Any]:
+        """The guest's number, for the order if it is placed (its cart is closed), else for
+        the open cart, else for whatever they order next."""
         body = {"phone": phone, "whatsapp_consent": whatsapp_consent}
-        if cart_id is not None:
-            with _errors("attach cart contact"):
-                resp = await self._client.put(f"/carts/{cart_id}/contact", json=body)
-            _check(resp, "attach cart contact")
+        if order_id is not None or cart_id is not None:
+            path = f"/orders/{order_id}" if order_id is not None else f"/carts/{cart_id}"
+            with _errors("attach contact"):
+                resp = await self._client.put(f"{path}/contact", json=body)
+            _check(resp, "attach contact")
             data: dict[str, Any] = resp.json()["contact"]
             return data
         resp = await self._post("/contacts", body, "register contact")

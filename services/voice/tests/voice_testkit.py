@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import uvicorn
 from fastapi import FastAPI
@@ -73,8 +74,10 @@ class Guest:
         table: int | None = 3,
         origin: str = ORIGIN,
         path: str = "/ws/call",
+        traceparent: str | None = None,
     ) -> AsyncIterator[Guest]:
-        query = f"?table={table}" if table is not None else ""
+        given = {"table": table, "traceparent": traceparent}
+        query = "?" + urlencode({k: v for k, v in given.items() if v is not None})
         async with connect(f"{base}{path}{query}", origin=Origin(origin)) as ws:
             yield cls(ws)
 

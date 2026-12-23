@@ -233,7 +233,7 @@ describe("staff JWT auth and RBAC", () => {
           suite: "menu_search",
           created_at: "2026-12-09T08:52:05+00:00",
           dataset: { resolve_label: "synthetic-audio hypotheses" },
-          search: [{ config: "hybrid:e5", recall_at_5: 0.961, mrr: 0.974, filter_violations: 0 }],
+          search: [{ config: "hybrid:e5", recall_at_5: 0.961, mrr: 0.974, violations: 0 }],
         }),
       );
 

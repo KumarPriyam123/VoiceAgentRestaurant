@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
+from opentelemetry import trace
 from pydantic import ValidationError
 
 from orderbol_voice.audio import FRAME_MS, SAMPLE_RATE, ms_of
@@ -29,6 +30,7 @@ from orderbol_voice.protocol import (
     End,
     Playback,
 )
+from pycommon import tracing
 
 log = logging.getLogger("orderbol.voice")
 
@@ -103,6 +105,7 @@ class BaseCall:
         self._placed = False
         self._handoff = False
         self._cart_id: str | None = None
+        self._order_id: str | None = None  # set while the last thing done was to place it
         self._phone_hash: str | None = None
         self._masked_phone: str | None = None
         self.tts_chars = 0
@@ -182,7 +185,8 @@ class BaseCall:
 
     async def _synthesize(self, text: str) -> bytes:
         self.tts_chars += len(text)
-        return await self.tts.synthesize(text)
+        with tracing.span("text-to-speech", {"engine": self.tts.name, "characters": len(text)}):
+            return await self.tts.synthesize(text)
 
     async def _emit_segment(
         self, turn: int | None, kind: str, text: str, pcm: bytes, owner: object
@@ -232,6 +236,11 @@ class BaseCall:
             await self._close(1011)
             return "error"
         self.thread_id = f"call:{self.call_id}"
+        # The WebSocket's span lasts as long as the call: it is the call's span.
+        tracing.set_call_id(self.call_id)
+        trace.get_current_span().set_attributes(
+            {tracing.LANGFUSE_ROOT: f"call, pipeline {self.pipeline}", "channel": self.channel}
+        )
         await self._send(
             {
                 "type": "session",
@@ -287,9 +296,11 @@ class BaseCall:
                 "max_length": "timeout",
                 "hangup": "hangup",
             }.get(reason, "no_order")
+        trace.get_current_span().set_attributes({"outcome": outcome, "end_reason": reason})
         fields: dict[str, Any] = {
             "recording_path": None,
             "cost_estimate_paise": None,
+            "usage": None,
             **await self._end_fields(),
         }
         try:
@@ -356,6 +367,7 @@ class BaseCall:
                 phone=message.phone,
                 whatsapp_consent=True,
                 cart_id=self._cart_id,
+                order_id=self._order_id,
             )
         except ServiceError:
             log.warning("whatsapp contact rejected", extra={"call_id": self.call_id})

@@ -22,7 +22,20 @@ interface CallSummary {
   review_note: string | null;
 }
 
+interface CallUsage {
+  prices_as_of: string;
+  usd_inr: number;
+  lines: Array<{
+    item: string;
+    engine: string;
+    quantity: number;
+    unit: string;
+    inr: number | null;
+  }>;
+}
+
 interface CallDetail extends CallSummary {
+  usage: CallUsage | null;
   transcript: Array<{ seq: number; role: string; text: string }>;
   audio_urls: { guest: string; assistant: string; expires_at: string } | null;
 }
@@ -242,6 +255,33 @@ export function CallsView() {
                     <p className="mb-1 text-xs font-semibold text-zinc-400">Assistant track</p>
                     <audio controls preload="none" src={detail.audio_urls.assistant} className="w-full" />
                   </div>
+                </div>
+              )}
+
+              {detail.usage && detail.usage.lines.length > 0 && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+                  <h3 className="text-sm font-bold text-white">What this call used</h3>
+                  <table className="mt-2 w-full text-xs text-zinc-300">
+                    <tbody>
+                      {detail.usage.lines.map((line, i) => (
+                        <tr key={i} className="border-t border-zinc-800">
+                          <td className="py-1.5 pr-3">
+                            {line.item.replaceAll("_", " ")} ({line.engine})
+                          </td>
+                          <td className="py-1.5 pr-3 text-right tabular-nums">
+                            {line.quantity.toLocaleString("en-IN")} {line.unit}
+                          </td>
+                          <td className="py-1.5 text-right tabular-nums">
+                            {line.inr === null ? "no price" : `₹${line.inr.toFixed(4)}`}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Estimate from list prices of {detail.usage.prices_as_of}, $1 = ₹
+                    {detail.usage.usd_inr}. No GST.
+                  </p>
                 </div>
               )}
 

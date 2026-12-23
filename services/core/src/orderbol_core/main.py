@@ -115,6 +115,7 @@ def create_app(
             embedder=embedder,
             retention_days=settings.retention_days,
             phone_cipher=settings.phone_cipher(),
+            alert_limits=settings.alert_limits(),
         ),
     )
     return app

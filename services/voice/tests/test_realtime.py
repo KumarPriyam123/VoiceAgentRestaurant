@@ -182,6 +182,8 @@ async def test_a_call_places_an_order_with_every_tool_on_the_server(
     # five responses (greeting, three with function calls, the thanks) at list price
     # alone are 5 x (40 x 4 + 20 x 32 + 60 x 0.4 + 10 x 24 + 40 x 64) USD per million
     assert stored["cost_estimate_paise"] > 5 * 3624 / 1e6 * 93 * 100
+    used = {line["item"]: line["quantity"] for line in stored["usage"]["lines"]}
+    assert (used["audio_out"], used["cached_in"]) == (5 * 40, 5 * 60)
     said = [(t["role"], t["text"]) for t in stored["transcript"]]
     assert said == [
         ("system", "Recording notice played."),

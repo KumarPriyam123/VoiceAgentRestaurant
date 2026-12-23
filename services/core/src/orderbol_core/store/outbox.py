@@ -13,6 +13,8 @@ from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from orderbol_core.schema import events_outbox
+from pycommon.log import call_id_var
+from pycommon.tracing import current_traceparent
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +51,8 @@ async def emit(
             aggregate_id=aggregate_id,
             event_type=event_type,
             payload=_jsonable(payload),
+            traceparent=current_traceparent(),
+            call_id=call_id_var.get(),
         )
     )
 

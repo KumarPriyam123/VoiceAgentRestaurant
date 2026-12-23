@@ -53,6 +53,7 @@ class CallRow:
     flagged_for_review: bool = False
     review_note: str | None = None
     flagged_at: dt.datetime | None = None
+    usage: dict[str, Any] | None = None
 
 
 async def create_call(
@@ -168,6 +169,7 @@ async def end_call(
     cart_id: UUID | None,
     recording_path: str | None,
     cost_estimate_paise: int | None,
+    usage: dict[str, Any] | None = None,
 ) -> None:
     row = await _lock(conn, call_id)
     _open(row)
@@ -182,6 +184,7 @@ async def end_call(
             cart_id=cart_id,
             recording_path=recording_path,
             cost_estimate_paise=cost_estimate_paise,
+            usage=usage,
         )
     )
 
@@ -217,6 +220,7 @@ def _row(r: Any) -> CallRow:
         flagged_for_review=bool(r.flagged_for_review),
         review_note=r.review_note,
         flagged_at=r.flagged_at,
+        usage=r.usage,
     )
 
 

@@ -6,10 +6,10 @@ from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
 
-from pycommon.settings import BaseServiceSettings, InternalToken
+from pycommon.settings import InternalToken, LangfuseSettings
 
 
-class Settings(BaseServiceSettings):
+class Settings(LangfuseSettings):
     # Agent service base URL
     agent_url: str = "http://localhost:8003"
     # Core API base URL

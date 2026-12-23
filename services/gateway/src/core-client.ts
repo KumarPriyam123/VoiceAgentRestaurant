@@ -1,7 +1,7 @@
 // Gateway's internal HTTP client to services/core (I1: core is the only DB writer).
 import { z } from "zod";
 
-import { requestContext } from "./context.js";
+import { outboundHeaders } from "./tracing.js";
 
 const totalsSchema = z.object({
   subtotal_paise: z.number().int(),
@@ -155,7 +155,22 @@ const callLogSchema = z.object({
   latency_ms: z.record(z.string(), stageLatencySchema),
 });
 
+const callUsageSchema = z.object({
+  prices_as_of: z.string(),
+  usd_inr: z.number(),
+  lines: z.array(
+    z.object({
+      item: z.string(),
+      engine: z.string(),
+      quantity: z.number(),
+      unit: z.string(),
+      inr: z.number().nullable(),
+    }),
+  ),
+});
+
 const callDetailSchema = callSummarySchema.extend({
+  usage: callUsageSchema.nullable().default(null),
   transcript: z.array(
     z.object({
       seq: z.number().int(),
@@ -467,11 +482,10 @@ export class HttpCoreClient implements CoreClient {
     schema: z.ZodType<T>,
     body?: Record<string, unknown>,
   ): Promise<T> {
-    const ctx = requestContext.getStore();
     const headers: Record<string, string> = {
+      ...outboundHeaders(),
       authorization: `Bearer ${this.token}`,
     };
-    if (ctx?.request_id) headers["x-request-id"] = ctx.request_id;
     if (body !== undefined) headers["content-type"] = "application/json";
 
     const res = await this.fetchImpl(`${this.baseUrl}${path}`, {

@@ -679,6 +679,24 @@ class CallMarksIn(_Strict):
     truncated: bool = False
 
 
+class CallUsageLine(_Strict):
+    """One thing a call used. ``inr`` is empty when its price is not known."""
+
+    item: Annotated[str, Field(pattern=r"^[a-z_]{1,40}$")]
+    engine: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")]
+    quantity: Annotated[float, Field(ge=0)]
+    unit: Literal["tokens", "seconds", "characters"]
+    inr: Annotated[float, Field(ge=0)] | None
+
+
+class CallUsage(_Strict):
+    """What ``cost_estimate_paise`` was worked out from (P12)."""
+
+    prices_as_of: date
+    usd_inr: Annotated[float, Field(gt=0)]
+    lines: Annotated[list[CallUsageLine], Field(max_length=40)]
+
+
 class CallEndIn(_Strict):
     outcome: CallOutcome
     cart_id: UUID | None = None
@@ -687,6 +705,7 @@ class CallEndIn(_Strict):
         None, pattern=r"^[A-Za-z0-9._-]{1,64}(/[A-Za-z0-9._-]{1,64}){0,2}$"
     )
     cost_estimate_paise: int | None = Field(None, ge=0)
+    usage: CallUsage | None = None
 
 
 class CallSummaryOut(BaseModel):
@@ -722,6 +741,7 @@ class CallFlagIn(_Strict):
 
 
 class CallDetailOut(CallSummaryOut):
+    usage: CallUsage | None = None
     transcript: list[dict[str, Any]]
 
 
@@ -853,6 +873,23 @@ class DailyReportOut(BaseModel):
     calls_by_outcome: dict[str, int]
     top_items: list[TopItemOut]
     latency_ms: dict[str, StageLatency]
+
+
+class OpsAlertOut(BaseModel):
+    code: str
+    event_id: str
+    text: str
+
+
+class OpsReportOut(BaseModel):
+    window_minutes: int
+    calls: int
+    failed_calls: int
+    turns: int
+    voice_p95_ms: float | None
+    spend_today_paise: int
+    unpriced_calls_today: int
+    alerts: list[OpsAlertOut]
 
 
 class N8nDedupeIn(_In):

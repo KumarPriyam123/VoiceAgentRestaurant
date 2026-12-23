@@ -375,6 +375,14 @@ export class FakeCoreClient implements CoreClient {
         { seq: 1, role: "guest", text: "ek butter chicken" },
         { seq: 2, role: "assistant", text: "Added one Butter Chicken." },
       ],
+      usage: {
+        prices_as_of: "2026-12-16",
+        usd_inr: 93.0431,
+        lines: [
+          { item: "speech_to_text", engine: "scribe_v3", quantity: 42.5, unit: "seconds", inr: 0.275 },
+          { item: "text_to_speech", engine: "new-model", quantity: 310, unit: "characters", inr: null },
+        ],
+      },
     },
   ];
   onListEvents?: (afterId: number) => Promise<CoreOutboxEventList>;

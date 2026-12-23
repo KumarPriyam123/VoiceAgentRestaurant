@@ -24,14 +24,16 @@ from uuid import UUID
 
 import httpx2
 import redis.asyncio as aioredis
+from opentelemetry.trace import SpanKind
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from orderbol_core.db import create_engine
 from orderbol_core.schema import events_outbox
 from orderbol_core.settings import Settings
-from pycommon.log import configure_logging
+from pycommon.log import call_id_var, configure_logging
 from pycommon.settings import secret_value
+from pycommon.tracing import add_outbound_headers, configure_tracing, parent_context, span
 
 log = logging.getLogger("orderbol.core.relay")
 
@@ -63,6 +65,8 @@ class OutboxEvent:
     payload: dict[str, Any]
     created_at: datetime
     attempts: int
+    traceparent: str | None = None
+    call_id: str | None = None
 
     def envelope(self) -> dict[str, Any]:
         return {
@@ -153,6 +157,7 @@ class HttpGatewaySink:
             headers={"authorization": f"Bearer {token}"},
             timeout=GATEWAY_TIMEOUT_S,
             transport=transport,
+            event_hooks={"request": [add_outbound_headers]},
         )
 
     async def deliver(self, envelope: dict[str, Any]) -> None:
@@ -216,17 +221,27 @@ async def relay_once(
                 payload=dict(row.payload),
                 created_at=row.created_at,
                 attempts=row.attempts,
+                traceparent=row.traceparent,
+                call_id=row.call_id,
             )
             envelope = event.envelope()
             encoded = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
             next_attempts = event.attempts + 1
+            call_id_var.set(event.call_id)
             try:
-                if publisher is not None:
-                    await publisher.publish(REDIS_CHANNEL, encoded)
-                if sink is not None and event.event_type in GATEWAY_EVENTS:
-                    await sink.deliver(envelope)
-                if n8n_sink is not None and event.event_type in N8N_EVENTS:
-                    await n8n_sink.deliver(envelope)
+                # The request that made the event is long over; its trace goes on here.
+                with span(
+                    f"deliver {event.event_type}",
+                    {"event_id": event.id, "attempt": next_attempts},
+                    kind=SpanKind.PRODUCER,
+                    context=parent_context(event.traceparent),
+                ):
+                    if publisher is not None:
+                        await publisher.publish(REDIS_CHANNEL, encoded)
+                    if sink is not None and event.event_type in GATEWAY_EVENTS:
+                        await sink.deliver(envelope)
+                    if n8n_sink is not None and event.event_type in N8N_EVENTS:
+                        await n8n_sink.deliver(envelope)
             except Exception as exc:
                 delay = backoff_seconds(next_attempts, base_s=base_backoff_s, max_s=max_backoff_s)
                 retry_at = current + timedelta(seconds=delay)
@@ -327,6 +342,7 @@ class OutboxRelay:
 async def _main() -> None:
     settings = Settings()
     configure_logging("core-relay", settings.log_level)
+    configure_tracing("core-relay", settings)
     engine = create_engine(settings.database_url)
     publisher = AsyncRedisPublisher(settings.redis_url)
     token = secret_value(settings.internal_token_core)

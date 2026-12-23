@@ -1,0 +1,58 @@
+# Provider list prices used to estimate what a call cost (GST, free credit and volume
+# discounts left out). Read them again before quoting a cost, then change `as_of`: it is
+# stored with every call. tests/test_price_drift.py compares them with the evals' files.
+as_of = 2026-12-16 # the latest day any of these was read
+
+# RBI reference rate of 2026-12-04, as in evals/asr/prices.yaml
+usd_inr = 93.0431
+
+# ---------- pipeline A ----------
+
+# Read 2026-12-09, as evals/agent/prices.yaml. Cached input at the full price.
+[[llm_usd_per_million_tokens]]
+model = "gpt-6.2-sol"
+input = 2.00
+output = 10.00
+
+[[llm_usd_per_million_tokens]]
+model = "gpt-6-luna"
+input = 0.10
+output = 0.50
+
+[[llm_usd_per_million_tokens]]
+model = "claude-sonnet-5-5"
+input = 2.00
+output = 10.00
+
+[[llm_usd_per_million_tokens]]
+model = "claude-haiku-5-5"
+input = 0.10
+output = 0.50
+
+# Read 2026-12-07, as evals/asr/prices.yaml
+[[stt_per_minute]]
+engine = "elevenlabs-scribe-v3-menu-hints"
+usd = 0.0041667
+
+[[stt_per_minute]]
+engine = "sarvam-saaras-v4-codemix"
+inr = 0.49
+
+[[tts_per_1000_characters]]
+engine = "sarvam-bulbul-v4-flash"
+inr = 2.0
+
+# ---------- pipeline B ----------
+
+# https://developers.openai.com/api/docs/models/gpt-realtime-2.1, read 2026-12-16
+[[realtime_usd_per_million_tokens]]
+model = "gpt-realtime-2.1"
+text_in = 4.00
+audio_in = 32.00
+cached_in = 0.40
+text_out = 24.00
+audio_out = 64.00
+
+[[realtime_transcription_per_minute]]
+model = "gpt-transcribe"
+usd = 0.0045
