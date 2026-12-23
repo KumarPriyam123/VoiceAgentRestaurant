@@ -10,7 +10,6 @@ WORKFLOWS_DIR = Path(__file__).resolve().parents[1] / "n8n" / "workflows"
 EXPECTED_FILES = {
     "order-status-notify.json",
     "daily-digest.json",
-    "abandoned-cart-nudge.json",
     "error-alerts.json",
     "call-retention.json",
 }
@@ -92,4 +91,4 @@ def test_scheduled_workflows_can_also_be_run_now() -> None:
         manual = by_type.get("n8n-nodes-base.manualTrigger")
         assert manual is not None, name
         assert connections[manual] == connections[schedule], name
-    assert scheduled == 3
+    assert scheduled == 2

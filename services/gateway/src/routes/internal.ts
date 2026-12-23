@@ -29,11 +29,6 @@ const notifyBodySchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     event_id: z.string().min(1).max(256),
-    kind: z.literal("abandoned_cart_nudge"),
-    cart_id: z.uuid(),
-  }),
-  z.object({
-    event_id: z.string().min(1).max(256),
     kind: z.literal("daily_digest"),
     business_date: z.string().min(4).max(32),
     summary_text: z.string().min(1).max(2000),
@@ -98,7 +93,7 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
         return;
       }
       const payload = parsed.data;
-      // A missing provider is reported before the event is used up (deduped or claimed),
+      // A missing provider is reported before the event is used up (deduped),
       // so the retry after the configuration is fixed still sends the message.
       const isProd = deps.env.APP_ENV === "prod";
 
@@ -146,50 +141,6 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
             message_id: sent.messageId,
           },
           "sent order status template on whatsapp",
-        );
-        res.status(200).json({ status: "sent", kind: payload.kind, message_id: sent.messageId });
-        return;
-      }
-
-      if (payload.kind === "abandoned_cart_nudge") {
-        if (isProd && !deps.messenger) {
-          res.status(503).json({ error: "whatsapp_not_configured" });
-          return;
-        }
-        // Core atomically dedupes event_id, verifies consent, and stamps abandoned_nudged_at.
-        const claim = await deps.core.claimCartNudge(payload.cart_id, payload.event_id);
-        if (!claim.claimed || !claim.phone) {
-          res.status(200).json({ status: "skipped", reason: claim.reason, kind: payload.kind });
-          return;
-        }
-        if (!deps.messenger) {
-          deps.logger.info(
-            {
-              kind: payload.kind,
-              event_id: payload.event_id,
-              cart_id: payload.cart_id,
-              item_count: claim.item_count,
-              to: claim.phone,
-            },
-            "dry-run abandoned cart nudge (whatsapp not configured in dev)",
-          );
-          res.status(200).json({ status: "dry_run", kind: payload.kind, cart_id: payload.cart_id });
-          return;
-        }
-        const sent = await deps.messenger.sendAbandonedCartNudge({
-          phone: claim.phone,
-          itemCount: claim.item_count,
-          totalPaise: claim.total_paise,
-        });
-        deps.logger.info(
-          {
-            kind: payload.kind,
-            event_id: payload.event_id,
-            cart_id: payload.cart_id,
-            to: claim.phone,
-            message_id: sent.messageId,
-          },
-          "sent abandoned cart nudge template on whatsapp",
         );
         res.status(200).json({ status: "sent", kind: payload.kind, message_id: sent.messageId });
         return;

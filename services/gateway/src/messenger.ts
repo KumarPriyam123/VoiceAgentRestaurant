@@ -53,7 +53,6 @@ export type MessengerTemplates = {
   orderConfirmation: string;
   paymentReceived: string;
   orderStatus?: string;
-  abandonedCartNudge?: string;
   dailyDigest?: string;
   languageCode: string;
 };
@@ -135,20 +134,6 @@ export class WhatsappMessenger {
       name: this.templates.orderStatus ?? "order_status_update",
       languageCode: this.templates.languageCode,
       bodyParams: [target.order.number, status, locationLabel(target.order)],
-    });
-  }
-
-  /** Abandoned-cart reminder to a consented guest: Meta files cart reminders under marketing. */
-  async sendAbandonedCartNudge(params: {
-    phone: string;
-    itemCount: number;
-    totalPaise: number;
-  }): Promise<SendMessageResult> {
-    return this.client.sendTemplate({
-      to: params.phone,
-      name: this.templates.abandonedCartNudge ?? "abandoned_cart_nudge",
-      languageCode: this.templates.languageCode,
-      bodyParams: [String(params.itemCount), formatInr(params.totalPaise)],
     });
   }
 

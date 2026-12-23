@@ -176,17 +176,6 @@ const dashboardSummarySchema = z.object({
   latency_ms: z.record(z.string(), stageLatencySchema),
 });
 
-const nudgeClaimSchema = z.object({
-  claimed: z.boolean(),
-  reason: z.string(),
-  phone: z.string().nullable().default(null),
-  masked_phone: z.string().nullable().default(null),
-  item_count: z.number().int().default(0),
-  total_paise: z.number().int().default(0),
-  channel: z.string().nullable().default(null),
-  table_number: z.number().int().nullable().default(null),
-});
-
 const n8nDedupeSchema = z.object({
   duplicate: z.boolean(),
 });
@@ -246,7 +235,6 @@ export type CoreCallSummary = z.infer<typeof callSummarySchema>;
 export type CoreCallLog = z.infer<typeof callLogSchema>;
 export type CoreCallDetail = z.infer<typeof callDetailSchema>;
 export type CoreDashboardSummary = z.infer<typeof dashboardSummarySchema>;
-export type CoreNudgeClaim = z.infer<typeof nudgeClaimSchema>;
 export type CoreN8nDedupe = z.infer<typeof n8nDedupeSchema>;
 export type InboundWhatsappResponse = z.infer<typeof inboundWhatsappSchema>;
 export type WhatsappTarget = z.infer<typeof whatsappTargetSchema>;
@@ -302,7 +290,6 @@ export interface CoreClient {
   getCall(callId: string): Promise<CoreCallDetail>;
   flagCall(callId: string, input: { flagged: boolean; note?: string | null }): Promise<CoreCallSummary>;
   getDashboardSummary(): Promise<CoreDashboardSummary>;
-  claimCartNudge(cartId: string, eventId: string): Promise<CoreNudgeClaim>;
   dedupeN8nEvent(eventId: string): Promise<CoreN8nDedupe>;
 }
 
@@ -468,15 +455,6 @@ export class HttpCoreClient implements CoreClient {
 
   getDashboardSummary(): Promise<CoreDashboardSummary> {
     return this.request("GET", "/dashboard/summary", dashboardSummarySchema);
-  }
-
-  claimCartNudge(cartId: string, eventId: string): Promise<CoreNudgeClaim> {
-    return this.request(
-      "POST",
-      `/carts/${encodeURIComponent(cartId)}/nudge-claim`,
-      nudgeClaimSchema,
-      { event_id: eventId },
-    );
   }
 
   dedupeN8nEvent(eventId: string): Promise<CoreN8nDedupe> {

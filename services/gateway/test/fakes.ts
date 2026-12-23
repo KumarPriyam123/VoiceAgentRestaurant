@@ -14,7 +14,6 @@ import {
   type CoreMenu,
   type CoreMenuItem,
   type CoreN8nDedupe,
-  type CoreNudgeClaim,
   type CoreOrder,
   type CoreOrderList,
   type CoreOutboxEventList,
@@ -495,64 +494,6 @@ export class FakeCoreClient implements CoreClient {
       gross_orders_paise_today: 145000,
       calls_today: 1,
       latency_ms: { stt_ms: { n: 1, p50: 320, p95: 320 } },
-    });
-  }
-
-  abandonedCarts = new Map<
-    string,
-    { consented: boolean; phone: string; itemCount: number; totalPaise: number; nudged: boolean }
-  >();
-
-  claimCartNudge(cartId: string, eventId: string): Promise<CoreNudgeClaim> {
-    const key = `n8n:${eventId}`;
-    if (this.seenWebhooks.has(key)) {
-      return Promise.resolve({
-        claimed: false,
-        reason: "duplicate",
-        phone: null,
-        masked_phone: null,
-        item_count: 0,
-        total_paise: 0,
-        channel: null,
-        table_number: null,
-      });
-    }
-    this.seenWebhooks.add(key);
-    const cart = this.abandonedCarts.get(cartId);
-    if (!cart || !cart.consented) {
-      return Promise.resolve({
-        claimed: false,
-        reason: "no_consent",
-        phone: null,
-        masked_phone: null,
-        item_count: 0,
-        total_paise: 0,
-        channel: null,
-        table_number: null,
-      });
-    }
-    if (cart.nudged) {
-      return Promise.resolve({
-        claimed: false,
-        reason: "already_nudged",
-        phone: null,
-        masked_phone: null,
-        item_count: 0,
-        total_paise: 0,
-        channel: null,
-        table_number: null,
-      });
-    }
-    cart.nudged = true;
-    return Promise.resolve({
-      claimed: true,
-      reason: "claimed",
-      phone: cart.phone,
-      masked_phone: `**********${cart.phone.slice(-2)}`,
-      item_count: cart.itemCount,
-      total_paise: cart.totalPaise,
-      channel: "takeaway",
-      table_number: null,
     });
   }
 

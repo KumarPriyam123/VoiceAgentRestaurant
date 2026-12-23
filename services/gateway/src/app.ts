@@ -75,7 +75,6 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
           orderConfirmation: env.WHATSAPP_ORDER_TEMPLATE,
           paymentReceived: env.WHATSAPP_PAID_TEMPLATE,
           orderStatus: env.WHATSAPP_STATUS_TEMPLATE,
-          abandonedCartNudge: env.WHATSAPP_NUDGE_TEMPLATE,
           dailyDigest: env.WHATSAPP_DIGEST_TEMPLATE,
           languageCode: env.WHATSAPP_TEMPLATE_LANG,
         },

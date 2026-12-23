@@ -1,36 +1,27 @@
-"""Core business rules for P11 n8n automations (daily reports, abandoned-cart
-eligibility & consent checks, and idempotent event deduplication).
+"""Core rules for the P11 n8n automations: the daily report and event deduplication.
 
-All eligibility, pricing, consent and dedupe rules live here in Postgres so n8n
-stays a thin scheduler/orchestrator with zero untested business logic.
+They live here, in Postgres, so n8n stays a thin scheduler with no untested logic.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Date, cast, exists, func, select, update
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from orderbol_core.domain.phone import PhoneCipher, mask_phone
-from orderbol_core.errors import NotFoundError
 from orderbol_core.schema import (
     calls,
-    cart_lines,
-    carts,
-    guest_contacts,
     order_lines,
     orders,
     processed_webhooks,
-    tables,
 )
 from orderbol_core.store.calls import CallRow, latency_summary
-from orderbol_core.store.carts import get_cart
 from orderbol_core.store.menu import Restaurant
 
 
@@ -183,165 +174,6 @@ async def daily_report(
         calls_by_outcome=dict(outcome_counts),
         top_items=tuple(top_items),
         latency_ms=latency_summary(wrapped_calls),
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class AbandonedCartCandidate:
-    cart_id: UUID
-    channel: str
-    table_number: int | None
-    item_count: int
-    total_paise: int
-    updated_at: datetime
-    masked_phone: str
-
-
-async def list_abandoned_carts(
-    conn: AsyncConnection,
-    cipher: PhoneCipher,
-    restaurant: Restaurant,
-    *,
-    min_age_minutes: int = 20,
-    limit: int = 50,
-    now: datetime | None = None,
-) -> list[AbandonedCartCandidate]:
-    """Return open carts abandoned >= min_age_minutes with recorded WhatsApp consent,
-    at least one item, no order placed, and not yet nudged (I7)."""
-    cutoff = (now or datetime.now(UTC)) - timedelta(minutes=min_age_minutes)
-    has_lines = exists(select(cart_lines.c.id).where(cart_lines.c.cart_id == carts.c.id))
-    has_order = exists(select(orders.c.id).where(orders.c.cart_id == carts.c.id))
-
-    rows = (
-        await conn.execute(
-            select(
-                carts.c.id,
-                carts.c.channel,
-                carts.c.updated_at,
-                tables.c.number.label("table_number"),
-                guest_contacts.c.phone_encrypted,
-            )
-            .join(guest_contacts, guest_contacts.c.phone_hash == carts.c.phone_hash)
-            .outerjoin(tables, tables.c.id == carts.c.table_id)
-            .where(
-                carts.c.restaurant_id == restaurant.id,
-                carts.c.status == "open",
-                carts.c.abandoned_nudged_at.is_(None),
-                carts.c.updated_at <= cutoff,
-                guest_contacts.c.whatsapp_consent.is_(True),
-                guest_contacts.c.phone_encrypted.is_not(None),
-                has_lines,
-                ~has_order,
-            )
-            .order_by(carts.c.updated_at.asc(), carts.c.id.asc())
-            .limit(limit)
-        )
-    ).all()
-
-    out: list[AbandonedCartCandidate] = []
-    for r in rows:
-        cart = await get_cart(conn, r.id)
-        item_count = sum(line.qty for line in cart.lines)
-        if item_count <= 0:
-            continue
-        digits = cipher.decrypt(r.phone_encrypted)
-        out.append(
-            AbandonedCartCandidate(
-                cart_id=r.id,
-                channel=r.channel,
-                table_number=r.table_number,
-                item_count=item_count,
-                total_paise=cart.totals.total_paise,
-                updated_at=r.updated_at,
-                masked_phone=mask_phone(digits),
-            )
-        )
-    return out
-
-
-@dataclass(frozen=True, slots=True)
-class NudgeClaimResult:
-    claimed: bool
-    reason: str
-    phone: str | None = None
-    masked_phone: str | None = None
-    item_count: int = 0
-    total_paise: int = 0
-    channel: str | None = None
-    table_number: int | None = None
-
-
-async def claim_abandoned_cart_nudge(
-    conn: AsyncConnection,
-    cipher: PhoneCipher,
-    cart_id: UUID,
-    *,
-    event_id: str,
-) -> NudgeClaimResult:
-    """Atomically dedupe ``event_id``, verify consent + eligibility under a cart row lock,
-    and stamp ``abandoned_nudged_at`` so a cart is nudged at most once (I7, I8)."""
-    inserted = (
-        await conn.execute(
-            pg_insert(processed_webhooks)
-            .values(source="n8n", event_id=event_id)
-            .on_conflict_do_nothing(index_elements=["source", "event_id"])
-            .returning(processed_webhooks.c.id)
-        )
-    ).first()
-    if inserted is None:
-        return NudgeClaimResult(claimed=False, reason="duplicate")
-
-    cart_row = (
-        await conn.execute(select(carts).where(carts.c.id == cart_id).with_for_update())
-    ).first()
-    if cart_row is None:
-        raise NotFoundError("CART_NOT_FOUND", "no such cart", {"cart_id": str(cart_id)})
-
-    if cart_row.abandoned_nudged_at is not None:
-        return NudgeClaimResult(claimed=False, reason="already_nudged")
-    if cart_row.status != "open":
-        return NudgeClaimResult(claimed=False, reason="cart_not_open")
-
-    order_exists = (
-        await conn.execute(select(orders.c.id).where(orders.c.cart_id == cart_id).limit(1))
-    ).first()
-    if order_exists is not None:
-        return NudgeClaimResult(claimed=False, reason="already_ordered")
-
-    if not cart_row.phone_hash:
-        return NudgeClaimResult(claimed=False, reason="no_consent")
-
-    contact = (
-        await conn.execute(
-            select(
-                guest_contacts.c.whatsapp_consent,
-                guest_contacts.c.phone_encrypted,
-            ).where(guest_contacts.c.phone_hash == cart_row.phone_hash)
-        )
-    ).first()
-    if contact is None or not contact.whatsapp_consent or not contact.phone_encrypted:
-        return NudgeClaimResult(claimed=False, reason="no_consent")
-
-    cart = await get_cart(conn, cart_id)
-    item_count = sum(line.qty for line in cart.lines)
-    if item_count <= 0:
-        return NudgeClaimResult(claimed=False, reason="empty_cart")
-
-    await conn.execute(
-        update(carts)
-        .where(carts.c.id == cart_id)
-        .values(abandoned_nudged_at=func.now(), updated_at=func.now())
-    )
-    phone = cipher.decrypt(contact.phone_encrypted)
-    return NudgeClaimResult(
-        claimed=True,
-        reason="claimed",
-        phone=phone,
-        masked_phone=mask_phone(phone),
-        item_count=item_count,
-        total_paise=cart.totals.total_paise,
-        channel=cart.channel,
-        table_number=cart.table_number,
     )
 
 

@@ -855,35 +855,6 @@ class DailyReportOut(BaseModel):
     latency_ms: dict[str, StageLatency]
 
 
-class AbandonedCartOut(BaseModel):
-    cart_id: UUID
-    channel: str
-    table_number: int | None
-    item_count: int
-    total_paise: int
-    updated_at: datetime
-    masked_phone: str
-
-
-class AbandonedCartListOut(BaseModel):
-    carts: list[AbandonedCartOut]
-
-
-class NudgeClaimIn(_In):
-    event_id: Annotated[str, Field(min_length=1, max_length=256)]
-
-
-class NudgeClaimOut(BaseModel):
-    claimed: bool
-    reason: str
-    phone: str | None = None
-    masked_phone: str | None = None
-    item_count: int = 0
-    total_paise: int = 0
-    channel: str | None = None
-    table_number: int | None = None
-
-
 class N8nDedupeIn(_In):
     event_id: Annotated[str, Field(min_length=1, max_length=256)]
 
