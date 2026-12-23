@@ -36,7 +36,12 @@ async def _make_cart(
             f"/carts/{cart_id}/contact",
             {"phone": phone, "whatsapp_consent": consent},
         )
-        assert resp.status_code == 200, resp.text
+        if consent:
+            assert resp.status_code == 200, resp.text
+        else:
+            # Core never stores a number without consent, so the cart keeps no contact.
+            assert resp.status_code == 422, resp.text
+            assert resp.json()["error"]["code"] == "CONSENT_REQUIRED"
     if place:
         rb = (await api.confirm(cart_id)).json()
         assert (
