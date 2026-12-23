@@ -2,6 +2,7 @@
 # Start the local stack: docker compose infra (postgres, redis, n8n) plus all six
 # services on the host with reload. Ctrl-C stops the services; infra keeps running.
 #   scripts/dev.sh            start and follow logs
+#   scripts/dev.sh --trace    the same, with every call traced: http://localhost:16686
 #   scripts/dev.sh stop       stop services started by a previous run
 #   scripts/dev.sh down       stop services and the compose infra (volumes kept)
 source "$(dirname "$0")/lib/common.sh"
@@ -33,9 +34,10 @@ stop_services() {
 
 case "${1:-up}" in
   stop) stop_services; exit 0 ;;
-  down) stop_services; ensure_env; dc down; exit 0 ;;
+  down) stop_services; ensure_env; dc --profile trace down; exit 0 ;;
   up) ;;
-  *) die "usage: scripts/dev.sh [up|stop|down]" ;;
+  --trace) TRACE=1; export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:4318" ;;
+  *) die "usage: scripts/dev.sh [up|--trace|stop|down]" ;;
 esac
 
 command -v docker >/dev/null || die "docker is not installed"
@@ -53,6 +55,10 @@ mkdir -p "$LOG_DIR" "$PID_DIR" data
 
 info "starting infra (postgres, redis, n8n)"
 dc up -d --wait postgres redis n8n
+if [[ "${TRACE:-0}" == "1" ]]; then
+  info "starting jaeger: http://localhost:16686"
+  dc --profile trace up -d jaeger
+fi
 
 info "syncing dependencies"
 uv sync --all-packages --frozen --quiet

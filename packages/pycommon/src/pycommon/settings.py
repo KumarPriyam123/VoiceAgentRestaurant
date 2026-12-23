@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, AliasPath, Field, SecretStr
+from pydantic import AliasChoices, AliasPath, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AppEnv = Literal["dev", "test", "prod"]
@@ -38,6 +38,32 @@ class BaseServiceSettings(BaseSettings):
 
     app_env: AppEnv = "dev"
     log_level: LogLevel = "INFO"
+    # Where spans go (OTLP over HTTP, e.g. http://127.0.0.1:4318); empty: tracing is off
+    otel_exporter_otlp_endpoint: str | None = None
+    # Share of traces kept, decided once where the trace starts
+    otel_traces_sampler_arg: Annotated[float, Field(ge=0, le=1)] = 1.0
+
+    @field_validator("otel_exporter_otlp_endpoint", mode="before")
+    @classmethod
+    def _no_endpoint(cls, value: object) -> object:
+        return None if value == "" else value
+
+
+class LangfuseSettings(BaseServiceSettings):
+    """For the services that talk to language models: they also report to Langfuse."""
+
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+    langfuse_project_id: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+
+    @field_validator("langfuse_project_id", "langfuse_secret_key", mode="before")
+    @classmethod
+    def _not_configured(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @property
+    def langfuse_on(self) -> bool:
+        return self.langfuse_project_id is not None and self.langfuse_secret_key is not None
 
 
 def env_var_names(settings_cls: type[BaseSettings]) -> set[str]:

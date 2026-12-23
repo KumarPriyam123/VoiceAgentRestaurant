@@ -14,13 +14,16 @@ class _Aliased(BaseServiceSettings):
     either: str = Field(default="y", validation_alias=AliasChoices("ONE", "TWO"))
 
 
+BASE = {"APP_ENV", "LOG_LEVEL", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_TRACES_SAMPLER_ARG"}
+
+
 def test_env_var_names_plain() -> None:
-    assert env_var_names(BaseServiceSettings) == {"APP_ENV", "LOG_LEVEL"}
+    assert env_var_names(BaseServiceSettings) == BASE
 
 
 def test_env_var_names_prefix() -> None:
-    assert env_var_names(_Prefixed) == {"SVC_APP_ENV", "SVC_LOG_LEVEL", "SVC_PORT"}
+    assert env_var_names(_Prefixed) == {f"SVC_{k}" for k in BASE} | {"SVC_PORT"}
 
 
 def test_env_var_names_aliases() -> None:
-    assert env_var_names(_Aliased) == {"APP_ENV", "LOG_LEVEL", "CORE_URL", "ONE", "TWO"}
+    assert env_var_names(_Aliased) == BASE | {"CORE_URL", "ONE", "TWO"}

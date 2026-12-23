@@ -179,11 +179,18 @@ export function parseScript(value: string | string[] | undefined): string | null
 /** The voice service's WebSocket address for one call. */
 export function callUrl(
   base: string,
-  call: { pipeline: Pipeline; table: number | null; script: string | null },
+  call: {
+    pipeline: Pipeline;
+    table: number | null;
+    script: string | null;
+    traceparent?: string | null;
+  },
 ): string {
   const query = new URLSearchParams();
   if (call.table !== null) query.set("table", String(call.table));
   if (call.script !== null) query.set("script", call.script);
+  // A browser cannot set headers on a WebSocket: the trace goes in the address.
+  if (call.traceparent) query.set("traceparent", call.traceparent);
   const path = call.pipeline === "B" ? "/ws/realtime" : "/ws/call";
   return `${base}${path}${query.size ? `?${query}` : ""}`;
 }

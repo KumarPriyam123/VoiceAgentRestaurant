@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { loadEnv } from "@/env";
+import { traceHeaders } from "@/trace-context";
 
 type Context = { params: Promise<{ id: string; track: string }> };
 
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest, context: Context) {
   }
   const env = loadEnv();
   const base = env.GATEWAY_URL.replace(/\/$/, "");
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = traceHeaders();
   const range = request.headers.get("range");
   if (range) headers.range = range;
 

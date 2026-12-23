@@ -8,10 +8,14 @@ dependencies = [
   "pydantic==2.14.4",
   "pydantic-settings==2.16.4",
   "asyncpg==0.32.0",
+  "opentelemetry-api==1.46.2",
+  "opentelemetry-sdk==1.46.2",
+  "opentelemetry-exporter-otlp-proto-http==1.46.2",
 ]
 
 [project.entry-points.pytest11]
 orderbol_pg = "pycommon.testing.pytest_pg"
+orderbol_traces = "pycommon.testing.pytest_traces"
 
 [build-system]
 requires = ["uv_build==0.12.1"]

@@ -4,6 +4,7 @@ import { createApp } from "./app.js";
 import { EnvError, loadEnv } from "./env.js";
 import { RedisEventsBus } from "./events-bus.js";
 import { createLogger } from "./logger.js";
+import { configureTracing } from "./tracing.js";
 
 const PORT = 4000;
 
@@ -19,6 +20,7 @@ async function main(): Promise<void> {
     throw err;
   }
   const logger = createLogger(env.LOG_LEVEL);
+  const tracing = configureTracing(env);
   const eventsBus = new RedisEventsBus(env.REDIS_URL, logger);
   try {
     await eventsBus.start();
@@ -39,7 +41,9 @@ async function main(): Promise<void> {
   const shutdown = (signal: string): void => {
     logger.info({ signal }, "shutting down");
     server.close(() => {
-      void eventsBus.close().finally(() => process.exit(0));
+      void Promise.allSettled([eventsBus.close(), tracing?.shutdown()]).finally(() =>
+        process.exit(0),
+      );
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };

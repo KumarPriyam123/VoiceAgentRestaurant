@@ -21,6 +21,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import MCPServer
 
+from pycommon.tracing import outbound_headers
+
 MENU_URI = "menu://current"
 ALLERGEN_POLICY_URI = "policy://allergens"
 
@@ -166,7 +168,7 @@ class HttpMcp:
     async def session(self) -> AsyncIterator[Tools]:
         async with (
             httpx2.AsyncClient(
-                headers={"authorization": f"Bearer {self._token}"},
+                headers={"authorization": f"Bearer {self._token}", **outbound_headers()},
                 timeout=httpx2.Timeout(15.0, read=60.0),
             ) as http,
             Client(streamable_http_client(self._url, http_client=http)) as client,

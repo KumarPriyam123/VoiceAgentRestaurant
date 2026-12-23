@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { parsePipeline, parseScript, parseTable } from "@/call/state";
 import { loadEnv } from "@/env";
+import { currentTraceparent } from "@/trace-context";
 
 import { CallPanel } from "./call-panel";
 
@@ -26,6 +27,7 @@ export default async function CallPage({ searchParams }: Props) {
         table={table}
         pipeline={parsePipeline(query.pipeline)}
         script={parseScript(query.script)}
+        traceparent={currentTraceparent()}
       />
       <p className="text-xs text-stone-500">Chulha &amp; Co. is a fictional demo restaurant.</p>
     </main>

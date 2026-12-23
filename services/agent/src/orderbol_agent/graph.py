@@ -21,9 +21,19 @@ from typing import Annotated, Any, Literal, TypedDict
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
+from opentelemetry.trace import SpanKind
 
 from orderbol_agent import prompts
-from orderbol_agent.llm import LLMClient, LLMError, Message, ModelRole, Models, ToolCall
+from orderbol_agent.llm import (
+    LLMClient,
+    LLMError,
+    LLMResponse,
+    Message,
+    ModelRole,
+    Models,
+    TextSink,
+    ToolCall,
+)
 from orderbol_agent.text import (
     INTENTS,
     MAX_INPUT_CHARS,
@@ -53,6 +63,7 @@ from orderbol_ordering.tools import (
     Tools,
     ToolSpec,
 )
+from pycommon import tracing
 
 log = logging.getLogger(__name__)
 
@@ -174,7 +185,8 @@ async def classify[T: str](
     ctx: TurnContext, purpose: str, system: str, text: str, labels: tuple[T, ...], default: T
 ) -> T:
     try:
-        resp = await ctx.llm.generate(
+        resp = await _generate(
+            ctx,
             role=ctx.models.small,
             purpose=purpose,
             system=system,
@@ -183,20 +195,58 @@ async def classify[T: str](
     except LLMError:
         log.warning("classifier failed", extra={"purpose": purpose})
         return default
-    _usage(purpose, ctx.models.small, resp.usage.input_tokens, resp.usage.output_tokens)
     return parse_label(resp.text, labels, default)
 
 
-def _usage(purpose: str, role: ModelRole, input_tokens: int, output_tokens: int) -> None:
+async def _generate(
+    ctx: TurnContext,
+    *,
+    role: ModelRole,
+    purpose: str,
+    system: str,
+    messages: Sequence[Message],
+    tools: Sequence[ToolSpec] = (),
+    on_text: TextSink | None = None,
+) -> LLMResponse:
+    """One model call: its span (which model, why, how many tokens; never the words) and
+    its usage event, from which the voice service works out the call's cost."""
+    with tracing.span(
+        f"chat {role.model}",
+        {
+            "langfuse.observation.type": "generation",
+            "gen_ai.operation.name": "chat",
+            "gen_ai.provider.name": ctx.llm.provider,
+            "gen_ai.request.model": role.model,
+            "gen_ai.request.max_tokens": role.max_output_tokens,
+            "orderbol.purpose": purpose,
+        },
+        kind=SpanKind.CLIENT,
+    ) as span:
+        resp = await ctx.llm.generate(
+            role=role,
+            purpose=purpose,
+            system=system,
+            messages=messages,
+            tools=tools,
+            on_text=on_text,
+        )
+        span.set_attributes(
+            {
+                "gen_ai.usage.input_tokens": resp.usage.input_tokens,
+                "gen_ai.usage.output_tokens": resp.usage.output_tokens,
+                "orderbol.tool_calls": len(resp.tool_calls),
+            }
+        )
     _emit(
         {
             "type": "llm",
             "purpose": purpose,
             "model": role.model,
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
+            "input_tokens": resp.usage.input_tokens,
+            "output_tokens": resp.usage.output_tokens,
         }
     )
+    return resp
 
 
 @dataclass
@@ -242,7 +292,8 @@ async def _tool_steps(
     msgs = list(messages)
     for _ in range(MAX_TOOL_STEPS):
         try:
-            resp = await ctx.llm.generate(
+            resp = await _generate(
+                ctx,
                 role=ctx.models.large,
                 purpose=purpose,
                 system=system,
@@ -255,7 +306,6 @@ async def _tool_steps(
             speaker.flush()
             return LoopResult(speaker.sentences, stuck=True, unsafe=speaker.unsafe)
         speaker.flush()
-        _usage(purpose, ctx.models.large, resp.usage.input_tokens, resp.usage.output_tokens)
         if not resp.tool_calls:
             return LoopResult(speaker.sentences, stuck=False, unsafe=speaker.unsafe)
         msgs.append(

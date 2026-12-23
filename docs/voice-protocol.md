@@ -9,7 +9,7 @@ ws://<voice>/ws/call?table=<1..999>     dine-in at a table
 ws://<voice>/ws/call                    takeaway
 ```
 
-The page takes `/call?table=3`, plus `pipeline=b` for pipeline B and `script=<id>` for a call made from a written test script (`evals/voice/scripts.yaml`); the script id is stored with the call.
+The page takes `/call?table=3`, plus `pipeline=b` for pipeline B and `script=<id>` for a call made from a written test script (`evals/voice/scripts.yaml`); the script id is stored with the call. The page adds `traceparent=<W3C trace context>` when tracing is on (P12): a browser cannot set headers on a WebSocket.
 
 The `Origin` header must be one of `VOICE_ALLOWED_ORIGINS`, or the handshake is refused (HTTP 403). When the service has no speech engines configured or already has `VOICE_MAX_SESSIONS` calls open, it accepts the connection and closes it at once with code **1013** (try again later).
 
@@ -39,6 +39,7 @@ The browser keeps the microphone closed until it has played the notice.
 |---|---|---|
 | `playback` | `seq`, `state` (`started` \| `done` \| `stopped`), `played_ms` | Progress of an audio segment. `started` when its first sample plays; `done` when it played to the end; `stopped` with the milliseconds actually played when playback was cut (barge-in or mute). |
 | `mute` | `muted` | While muted, frames are dropped and the endpointer resets. |
+| `contact` | `phone`, `whatsapp_consent` | The number typed on the page, for order messages on WhatsApp. Answered by `contact_saved`, or by an `error` (`CONSENT_REQUIRED`, `INVALID_PHONE`). |
 | `end` | — | The guest hangs up. |
 
 ## Server → browser (JSON text frames)

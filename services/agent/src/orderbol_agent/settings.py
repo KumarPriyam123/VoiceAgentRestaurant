@@ -10,13 +10,13 @@ from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 
-from pycommon.settings import BaseServiceSettings, InternalToken
+from pycommon.settings import InternalToken, LangfuseSettings
 
 LLMProvider = Literal["openai", "anthropic"]
 Effort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 
-class Settings(BaseServiceSettings):
+class Settings(LangfuseSettings):
     # MCP server base URL (the Streamable HTTP endpoint is <MCP_URL>/mcp)
     mcp_url: str = "http://localhost:8002"
     # Core API base URL

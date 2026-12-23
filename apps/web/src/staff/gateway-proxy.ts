@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { loadEnv } from "@/env";
 import { requireStaffApi } from "@/staff/session";
 import type { StaffRole } from "@/staff/auth-config";
+import { traceHeaders } from "@/trace-context";
 
 export async function proxyStaffJson(input: {
   roles: readonly StaffRole[];
@@ -17,6 +18,7 @@ export async function proxyStaffJson(input: {
   const env = loadEnv();
   const base = env.GATEWAY_URL.replace(/\/$/, "");
   const headers: Record<string, string> = {
+    ...traceHeaders(),
     authorization: `Bearer ${auth.jwt}`,
   };
   let encodedBody: string | undefined;

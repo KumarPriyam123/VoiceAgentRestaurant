@@ -28,9 +28,10 @@ type Props = {
   table: number | null;
   pipeline: Pipeline;
   script: string | null;
+  traceparent: string | null;
 };
 
-export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
+export function CallPanel({ wsUrl, table, pipeline, script, traceparent }: Props) {
   const [view, dispatch] = useReducer(reduce, initialView);
   const [muted, setMuted] = useState(false);
   const [phone, setPhone] = useState("");
@@ -144,7 +145,7 @@ export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
         outputChannelCount: [1],
       });
       playback.connect(ctx.destination);
-      const ws = new WebSocket(callUrl(wsUrl, { pipeline, table, script }));
+      const ws = new WebSocket(callUrl(wsUrl, { pipeline, table, script, traceparent }));
       ws.binaryType = "arraybuffer";
       const call: Live = {
         ws,

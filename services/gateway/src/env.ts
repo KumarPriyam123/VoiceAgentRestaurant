@@ -25,6 +25,9 @@ const optionalRazorpayTestKey = z.preprocess(
 export const envSchema = z.object({
   APP_ENV: z.enum(["dev", "test", "prod"]).default("dev"),
   LOG_LEVEL: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]).default("INFO"),
+  // Traces (P12): where spans go (OTLP over HTTP); empty: off. Share of traces kept.
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+  OTEL_TRACES_SAMPLER_ARG: z.coerce.number().min(0).max(1).default(1),
   CORE_URL: z.url().default("http://127.0.0.1:8001"),
   VOICE_URL: z.url().default("http://127.0.0.1:8004"),
   REDIS_URL: z.url().default("redis://127.0.0.1:46379/0"),

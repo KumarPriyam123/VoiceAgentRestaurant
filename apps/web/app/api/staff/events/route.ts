@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { loadEnv } from "@/env";
 import { requireStaffApi } from "@/staff/session";
+import { traceHeaders } from "@/trace-context";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export async function GET(request: NextRequest) {
   const env = loadEnv();
   const base = env.GATEWAY_URL.replace(/\/$/, "");
   const headers: Record<string, string> = {
+    ...traceHeaders(),
     authorization: `Bearer ${auth.jwt}`,
     accept: "text/event-stream",
   };

@@ -15,6 +15,7 @@ import { createInternalRouter } from "./routes/internal.js";
 import { createStaffRouter } from "./routes/staff.js";
 import { createWebhookRouter } from "./routes/webhooks.js";
 import { HttpTelegramClient, type TelegramClient } from "./telegram.js";
+import { traceRequests } from "./tracing.js";
 import { HttpVoiceClient, type VoiceClient } from "./voice-client.js";
 import { HttpWhatsappClient, type WhatsappClient } from "./whatsapp.js";
 
@@ -103,6 +104,8 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
       next();
     });
   });
+
+  app.use(traceRequests);
 
   app.get("/healthz", (_req, res) => {
     res.json({ status: "ok", service: SERVICE });

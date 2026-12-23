@@ -1,4 +1,6 @@
 // Internal client to services/voice for streaming consented call recordings (P10, I7).
+import { outboundHeaders } from "./tracing.js";
+
 export interface VoiceRecordingResponse {
   status: number;
   contentType: string;
@@ -33,6 +35,7 @@ export class HttpVoiceClient implements VoiceClient {
     rangeHeader?: string,
   ): Promise<VoiceRecordingResponse> {
     const headers: Record<string, string> = {
+      ...outboundHeaders(),
       authorization: `Bearer ${this.token}`,
     };
     if (rangeHeader) headers.range = rangeHeader;

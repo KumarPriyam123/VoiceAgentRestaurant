@@ -84,6 +84,15 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # Trace viewer, only with scripts/dev.sh --trace or scripts/e2e.sh. Keeps traces in memory.
+  # https://www.jaegertracing.io/docs/2.23/getting-started/
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    profiles: ["trace"]
+    ports:
+      - "127.0.0.1:16686:16686" # web page
+      - "127.0.0.1:4318:4318" # OTLP over HTTP
+
 volumes:
   pgdata:
   redisdata:

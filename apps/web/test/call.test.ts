@@ -122,6 +122,11 @@ describe("which call the page makes", () => {
     expect(parseScript("V01&table=9")).toBeNull();
     const base = "ws://127.0.0.1:8004";
     expect(callUrl(base, { pipeline: "A", table: null, script: null })).toBe(`${base}/ws/call`);
+    // The trace the call page started goes on in the voice service.
+    const traceparent = `00-${"ab".repeat(16)}-${"cd".repeat(8)}-01`;
+    expect(callUrl(base, { pipeline: "A", table: null, script: null, traceparent })).toBe(
+      `${base}/ws/call?traceparent=${traceparent}`,
+    );
     expect(callUrl(base, { pipeline: "B", table: 3, script: "V01" })).toBe(
       `${base}/ws/realtime?table=3&script=V01`,
     );
