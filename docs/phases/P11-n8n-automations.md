@@ -10,7 +10,7 @@ Each workflow is exported to `n8n/workflows/*.json`; credentials come from env, 
 
 1. `order-status-notify`: HMAC-signed webhook from the outbox relay → status filter → gateway `/internal/notify` (HMAC) → WhatsApp template.
 2. `daily-digest`: cron 23:00 IST → core `/reports/daily` → message to the owner.
-3. ~~`abandoned-cart-nudge`~~ Dropped on 2026-12-23 (owner's decision): a cart reminder is a marketing message, and guests consent only to their order confirmation and payment link.
+3. ~~`abandoned-cart-nudge`~~ Dropped on 2026-12-23 (owner's decision): a cart reminder is a marketing message, and guests consent only to messages about their own order.
 4. `error-alerts`: Error Trigger → email or Telegram to Kumar.
 5. `scripts/n8n-import.sh` to load workflows into a fresh n8n; `docs/n8n.md` for credentials setup.
 

@@ -37,7 +37,7 @@ In `APP_ENV=dev`, if WhatsApp or Telegram credentials are not configured yet, `g
 1. `order_status_update` (`en`, utility): 3 body variables — `{{1}}` order number, `{{2}}` new status (`accepted`/`preparing`/`ready`/`cancelled`), `{{3}}` location (`Table N` or `Takeaway pickup`).
 2. `daily_digest` (`en`, utility): 2 body variables — `{{1}}` business date, `{{2}}` summary line.
 
-There is no cart reminder: Meta classes one as a [marketing message](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing), and guests agree only to their order confirmation and payment link.
+There is no cart reminder: Meta classes one as a [marketing message](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing), and guests agree only to messages about their own order.
 
 ---
 

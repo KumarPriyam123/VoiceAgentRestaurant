@@ -20,7 +20,7 @@ State on 2026-12-23. Work on branch **`phase/p11-n8n-automations`**: it was cut 
 | P11 n8n automations | Done, run on a real n8n with dry-run messages | Owner: WhatsApp templates and an optional Telegram bot, to see real messages |
 | P12–P15 | Not started | **P12 is next** (see Next) |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 786 passed and 10 skipped with the eval extras installed, web 35, gateway 42 + 1 opt-in live test) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 795 passed and 10 skipped with the eval extras installed, web 36, gateway 42 + 1 opt-in live test) and `scripts/lint.sh`.
 
 ## P11: n8n automations
 
@@ -30,7 +30,8 @@ Built on branch `phase/p11-n8n-automations` (cut from `phase/p10-staff-console`)
 - **Gateway**: `POST /internal/notify` (HMAC over the raw body; consent and provider checks, then dedupe, then send); Telegram client; two new WhatsApp templates. In dev without credentials it logs a dry run.
 - **Voice**: `POST /internal/retention` runs the retention sweep for n8n.
 - **n8n**: four workflows in `n8n/workflows/`, loaded by `scripts/n8n-import.sh`.
-- **Dropped**: the abandoned-cart reminder (built, then removed on 2026-12-23). Meta classes cart reminders as marketing, and guests consent only to their order confirmation and payment link. Reasons in DECISIONS and RETRO.
+- **WhatsApp consent** (the page checkbox, and the voice flow in all three languages) names order confirmation, order updates and payment link. That covers the four guest messages: confirmation, payment link, payment received and status changes (the last two are the order updates). A new kind of guest message needs new wording first; tests in `services/agent/tests/test_text.py` and `apps/web/test/phone.test.ts` pin it.
+- **Dropped**: the abandoned-cart reminder (built, then removed on 2026-12-23). Meta classes cart reminders as marketing, and guests consent only to messages about their own order. Reasons in DECISIONS and RETRO.
 
 | DoD item | Status | Evidence (2026-12-23, a separate compose project with an empty Postgres and n8n 2.50.7, plus core, gateway and voice) |
 |---|---|---|
@@ -371,7 +372,6 @@ Waiting on Kumar for **P11**:
 
 1. To receive the digest and error alerts: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`, or `OWNER_WHATSAPP_PHONE` once WhatsApp works.
 2. To switch the automations on in the dev stack: `scripts/n8n-import.sh --publish`. This also starts the daily deletion of calls and recordings older than `RETENTION_DAYS`.
-3. **Consent wording before real WhatsApp messages**: `/call` and the voice flow ask only about "order confirmation and payment link", but `order-status-notify` also sends accepted / preparing / ready / cancelled. Add "order updates" to both texts, or leave `N8N_ORDER_STATUS_WEBHOOK_URL` empty (its default) so no status message is sent.
 
 Waiting on Kumar for **P10**: Google OAuth client (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), `STAFF_OWNER_EMAILS`, and `STAFF_KITCHEN_EMAILS` in `.env` for a live browser sign-in walkthrough of `/kitchen`, `/kitchen/menu`, `/owner`, and `/owner/calls`.
 
