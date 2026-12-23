@@ -20,10 +20,10 @@ Business rules inside n8n: eligibility, prices and consent checks live in core e
 
 ## Definition of done
 
-- [ ] Each workflow runs against the local stack.
-- [ ] Replaying the same trigger sends one message (test via replay).
-- [ ] No nudge goes to a cart without recorded consent (test on the core endpoint).
-- [ ] Workflows re-import cleanly into an empty n8n.
+- [x] Each workflow runs against the local stack. (Messages were dry runs: no WhatsApp or Telegram credentials yet.)
+- [x] Replaying the same trigger sends one message (test via replay).
+- [ ] No nudge goes to a cart without recorded consent (test on the core endpoint). (The test passes, but the recorded consent covers only the order confirmation and payment link, not reminders; the nudge is off until that is settled.)
+- [x] Workflows re-import cleanly into an empty n8n.
 
 ## Failure mode guarded against
 
