@@ -72,3 +72,24 @@ def test_workflows_use_ist_timezone_and_wire_error_alerts() -> None:
         assert settings.get("timezone") == "Asia/Kolkata", name
         if name != "error-alerts.json":
             assert settings.get("errorWorkflow") == error_id, name
+
+
+def test_scheduled_workflows_can_also_be_run_now() -> None:
+    """``n8n execute`` and the editor's button need a manual trigger: a schedule-only
+    workflow fails with "Missing node to start execution". Both triggers must start
+    the same step, so a manual run proves what the schedule will do."""
+    scheduled = 0
+    for name, wf in _load_workflows().items():
+        nodes = wf["nodes"]
+        connections = wf["connections"]
+        assert isinstance(nodes, list)
+        assert isinstance(connections, dict)
+        by_type = {n["type"]: n["name"] for n in nodes}
+        schedule = by_type.get("n8n-nodes-base.scheduleTrigger")
+        if schedule is None:
+            continue
+        scheduled += 1
+        manual = by_type.get("n8n-nodes-base.manualTrigger")
+        assert manual is not None, name
+        assert connections[manual] == connections[schedule], name
+    assert scheduled == 3

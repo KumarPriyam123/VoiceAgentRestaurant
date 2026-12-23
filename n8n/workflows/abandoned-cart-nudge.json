@@ -21,6 +21,14 @@
       }
     },
     {
+      "id": "c1000001-0000-4000-8000-000000000009",
+      "name": "Run Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 480],
+      "parameters": {}
+    },
+    {
       "id": "c1000001-0000-4000-8000-000000000002",
       "name": "List Eligible Abandoned Carts",
       "type": "n8n-nodes-base.httpRequest",
@@ -82,6 +90,17 @@
     }
   ],
   "connections": {
+    "Run Now": {
+      "main": [
+        [
+          {
+            "node": "List Eligible Abandoned Carts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Every 15 Min Trigger": {
       "main": [
         [

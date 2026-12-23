@@ -21,6 +21,14 @@
       }
     },
     {
+      "id": "d1000001-0000-4000-8000-000000000009",
+      "name": "Run Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 480],
+      "parameters": {}
+    },
+    {
       "id": "d1000001-0000-4000-8000-000000000002",
       "name": "Run Voice Retention Sweep",
       "type": "n8n-nodes-base.httpRequest",
@@ -43,6 +51,17 @@
     }
   ],
   "connections": {
+    "Run Now": {
+      "main": [
+        [
+          {
+            "node": "Run Voice Retention Sweep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "03:30 IST Trigger": {
       "main": [
         [
