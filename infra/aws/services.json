@@ -1,0 +1,48 @@
+{
+  "gateway": {
+    "port": 4000, "cpu": 256, "memory": 512, "image": "gateway",
+    "secrets": [
+      "INTERNAL_TOKEN_GATEWAY", "INTERNAL_TOKEN_CORE", "N8N_WEBHOOK_SECRET",
+      "STAFF_JWT_SECRET", "STAFF_OWNER_EMAILS", "STAFF_KITCHEN_EMAILS",
+      "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN",
+      "OWNER_WHATSAPP_PHONE", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
+      "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"
+    ]
+  },
+  "core": {
+    "port": 8001, "cpu": 512, "memory": 1024, "image": "core",
+    "secrets": [
+      "DATABASE_URL", "INTERNAL_TOKEN_CORE", "INTERNAL_TOKEN_GATEWAY", "INTERNAL_TOKEN_MCP",
+      "INTERNAL_TOKEN_AGENT", "INTERNAL_TOKEN_VOICE", "INTERNAL_TOKEN_N8N",
+      "CONFIRM_TOKEN_KEYS", "CONFIRM_TOKEN_ACTIVE_KID",
+      "PHONE_HASH_SECRET", "PHONE_ENCRYPTION_KEY", "N8N_WEBHOOK_SECRET"
+    ]
+  },
+  "mcp": {
+    "port": 8002, "cpu": 256, "memory": 512, "image": "mcp",
+    "secrets": ["INTERNAL_TOKEN_MCP", "INTERNAL_TOKEN_AGENT", "INTERNAL_TOKEN_VOICE"]
+  },
+  "agent": {
+    "port": 8003, "cpu": 512, "memory": 1024, "image": "agent",
+    "secrets": [
+      "DATABASE_URL", "INTERNAL_TOKEN_AGENT", "INTERNAL_TOKEN_GATEWAY", "INTERNAL_TOKEN_VOICE",
+      "OPENAI_API_KEY", "ANTHROPIC_API_KEY"
+    ]
+  },
+  "voice": {
+    "port": 8004, "cpu": 1024, "memory": 2048, "image": "voice",
+    "secrets": [
+      "INTERNAL_TOKEN_VOICE", "INTERNAL_TOKEN_GATEWAY", "INTERNAL_TOKEN_N8N",
+      "SARVAM_API_KEY", "ELEVENLABS_API_KEY", "OPENAI_API_KEY"
+    ]
+  },
+  "n8n": {
+    "port": 5678, "cpu": 512, "memory": 1024, "image": "n8n",
+    "secrets": ["DB_POSTGRESDB_PASSWORD", "N8N_ENCRYPTION_KEY", "INTERNAL_TOKEN_N8N", "N8N_WEBHOOK_SECRET"]
+  },
+  "redis": {
+    "port": 6379, "cpu": 256, "memory": 512,
+    "image": "public.ecr.aws/docker/library/redis:7.4.12-alpine",
+    "secrets": []
+  }
+}

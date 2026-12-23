@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 LF_PATTERNS = ("*.sh", "*.py", "Dockerfile", "*.yml", "*.yaml")
 SERVICE_DIRS = (
@@ -74,3 +75,13 @@ def test_dockerfile_is_multistage_nonroot_with_healthcheck(repo_root: Path, serv
     assert users[-1] not in {"root", "0", "0:0"}, "final stage runs as root"
     assert re.search(r"^HEALTHCHECK ", text, re.MULTILINE), "no HEALTHCHECK"
     assert not re.search(r"^FROM \S+:latest", text, re.MULTILINE), "unpinned base image"
+
+
+def test_every_workflow_file_is_valid_and_pins_its_actions(repo_root: Path) -> None:
+    files = sorted((repo_root / ".github/workflows").glob("*.yml"))
+    assert files
+    for file in files:
+        text = file.read_text(encoding="utf-8")
+        assert yaml.safe_load(text)["jobs"], file.name
+        for action in re.findall(r"uses: (\S+)", text):
+            assert re.search(r"@[0-9a-f]{40}$", action), f"{file.name}: {action}"

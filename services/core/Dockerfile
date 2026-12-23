@@ -24,6 +24,10 @@ RUN --mount=type=cache,target=/root/.cache/uv     uv sync --frozen --no-dev --no
 
 FROM python:3.12.16-slim-bookworm AS runtime
 RUN groupadd --system --gid 10001 app  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+# Amazon's certificates for databases in Mumbai: with PGSSLMODE=verify-full the server has
+# to prove that it is ours. A changed file stops the build.
+ADD --checksum=sha256:ca4a9dc14e06c3f84274eff3ffed0e5d4d3463141593e1159eb4a0904df6cd74 --chmod=444 \
+  https://truststore.pki.rds.amazonaws.com/ap-south-1/ap-south-1-bundle.pem /etc/ssl/certs/rds-ca.pem
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 # Migrations and the menu seed (read-only, root-owned), for

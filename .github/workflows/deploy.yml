@@ -1,0 +1,84 @@
+# Put one commit on AWS (P13, docs/aws.md): build the images, push them, migrate the
+# database, restart the services. No AWS key is stored: GitHub proves which repository and
+# environment this job runs in, and AWS answers with credentials that last an hour.
+#   https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws
+name: deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy # one at a time, and never stopped half way
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04-arm # the tasks run on ARM: cheaper by the hour
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        include:
+          - { image: core, file: services/core/Dockerfile }
+          - { image: mcp, file: services/mcp/Dockerfile }
+          - { image: agent, file: services/agent/Dockerfile }
+          - { image: voice, file: services/voice/Dockerfile }
+          - { image: gateway, file: services/gateway/Dockerfile }
+          - { image: n8n, file: infra/n8n/Dockerfile }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+        id: ecr
+      # A commit's tag never moves, so a second run uses the image that is there.
+      - id: pushed
+        env:
+          REPOSITORY: orderbol/${{ matrix.image }}
+        run: |
+          if aws ecr describe-images --repository-name "$REPOSITORY" \
+              --image-ids "imageTag=$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.pushed.outputs.yes != 'true'
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.pushed.outputs.yes != 'true'
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          push: true
+          provenance: false # one plain manifest, which `live` is then pointed at
+          tags: ${{ steps.ecr.outputs.registry }}/orderbol/${{ matrix.image }}:${{ github.sha }}
+          cache-from: type=gha,scope=arm-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=arm-${{ matrix.image }}
+
+  release:
+    needs: images
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.1"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      # Migration first; if it fails, nothing changes. Paused: the images just wait.
+      - run: uv run --no-project --python 3.12 --with boto3==1.45.8 python scripts/lib/aws_stack.py release "$GITHUB_SHA"

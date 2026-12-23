@@ -52,3 +52,11 @@ Thumbs.db
 
 # Written by `next dev` on every run (framework output, not project docs)
 apps/web/AGENTS.md
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.auto.tfvars.json
+*.tfplan

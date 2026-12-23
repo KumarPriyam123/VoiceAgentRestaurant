@@ -83,19 +83,42 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: bash scripts/test.sh
 
-  docker:
+  infra:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/infra-check.sh
+
+  docker:
+    runs-on: ubuntu-24.04-arm # as on AWS (infra/aws)
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        dockerfile:
-          - services/core/Dockerfile
-          - services/mcp/Dockerfile
-          - services/agent/Dockerfile
-          - services/voice/Dockerfile
-          - services/gateway/Dockerfile
-          - apps/web/Dockerfile
+        # check: the image's own user can read what was built into it
+        include:
+          - dockerfile: services/core/Dockerfile
+            check: >-
+              python -c "import ssl, orderbol_core.provision; ssl.create_default_context(cafile='/etc/ssl/certs/rds-ca.pem')"
+          - dockerfile: services/mcp/Dockerfile
+            check: >-
+              python -c "import orderbol_mcp.main"
+          - dockerfile: services/agent/Dockerfile
+            check: >-
+              python -c "import ssl, orderbol_agent.main; ssl.create_default_context(cafile='/etc/ssl/certs/rds-ca.pem')"
+          - dockerfile: services/voice/Dockerfile
+            check: >-
+              python -c "from pathlib import Path; from orderbol_voice.vad import SileroVad, silero_path; SileroVad.load_session(silero_path(Path('/app/models')))"
+          - dockerfile: services/gateway/Dockerfile
+            check: >-
+              node -e "process.exit(require('fs').readdirSync('/app/evals/results/asr').length ? 0 : 1)"
+          - dockerfile: apps/web/Dockerfile
+            check: >-
+              node -e "process.exit(require('fs').existsSync('/app/apps/web/server.js') ? 0 : 1)"
+          - dockerfile: infra/n8n/Dockerfile
+            check: >-
+              sh -c "cat /workflows/*.json /etc/ssl/certs/rds-ca.pem > /dev/null"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -104,5 +127,8 @@ jobs:
           context: .
           file: ${{ matrix.dockerfile }}
           push: false
+          load: true
+          tags: orderbol-check
           cache-from: type=gha,scope=${{ matrix.dockerfile }}
           cache-to: type=gha,mode=max,scope=${{ matrix.dockerfile }}
+      - run: docker run --rm --entrypoint "" orderbol-check ${{ matrix.check }}

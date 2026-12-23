@@ -1,0 +1,7 @@
+# Copy to owner.auto.tfvars (not in git) and fill in. variables.tf explains each one.
+api_domain  = "api.example.com"
+web_origin  = "https://orderbol.vercel.app"
+alert_email = "you@example.com"
+
+# Choices that are not secret, per service. Leave out what should keep its default.
+# settings = { voice = { VOICE_STT = "sarvam" } }

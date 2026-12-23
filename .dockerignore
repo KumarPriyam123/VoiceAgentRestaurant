@@ -7,9 +7,10 @@
 !.env.example
 data
 docs
-evals/results
+evals/results/raw
 ml
-n8n
+n8n/*
+!n8n/workflows
 **/node_modules
 **/.venv
 **/__pycache__

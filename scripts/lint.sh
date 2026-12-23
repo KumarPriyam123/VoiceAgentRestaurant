@@ -3,7 +3,7 @@
 source "$(dirname "$0")/lib/common.sh"
 
 GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v8.30.1"
-PY_SRC=(packages/pycommon/src packages/ordering/src services/core/src services/mcp/src services/agent/src services/voice/src evals/src)
+PY_SRC=(packages/pycommon/src packages/ordering/src services/core/src services/mcp/src services/agent/src services/voice/src evals/src scripts/lib)
 
 info "ruff"
 uv run --frozen ruff check .
