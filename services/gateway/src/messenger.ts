@@ -52,6 +52,9 @@ export function locationLabel(order: Pick<CoreOrder, "channel" | "table_number">
 export type MessengerTemplates = {
   orderConfirmation: string;
   paymentReceived: string;
+  orderStatus?: string;
+  abandonedCartNudge?: string;
+  dailyDigest?: string;
   languageCode: string;
 };
 
@@ -117,5 +120,49 @@ export class WhatsappMessenger {
       bodyParams: [target.order.number, total],
     });
     return { mode: "template", result };
+  }
+
+  /** Business-initiated order lifecycle update (accepted/preparing/ready/cancelled): template only. */
+  async sendOrderStatusUpdate(
+    target: Pick<WhatsappTarget, "order" | "phone">,
+    status: string,
+  ): Promise<SendMessageResult> {
+    if (!target.phone) {
+      throw new Error("cannot send order status update without a consented phone");
+    }
+    return this.client.sendTemplate({
+      to: target.phone,
+      name: this.templates.orderStatus ?? "order_status_update",
+      languageCode: this.templates.languageCode,
+      bodyParams: [target.order.number, status, locationLabel(target.order)],
+    });
+  }
+
+  /** Abandoned-cart reminder to a consented guest: approved utility template only. */
+  async sendAbandonedCartNudge(params: {
+    phone: string;
+    itemCount: number;
+    totalPaise: number;
+  }): Promise<SendMessageResult> {
+    return this.client.sendTemplate({
+      to: params.phone,
+      name: this.templates.abandonedCartNudge ?? "abandoned_cart_nudge",
+      languageCode: this.templates.languageCode,
+      bodyParams: [String(params.itemCount), formatInr(params.totalPaise)],
+    });
+  }
+
+  /** Daily digest template to the configured owner WhatsApp number. */
+  async sendDailyDigest(params: {
+    phone: string;
+    businessDate: string;
+    summaryText: string;
+  }): Promise<SendMessageResult> {
+    return this.client.sendTemplate({
+      to: params.phone,
+      name: this.templates.dailyDigest ?? "daily_digest",
+      languageCode: this.templates.languageCode,
+      bodyParams: [params.businessDate, params.summaryText],
+    });
   }
 }

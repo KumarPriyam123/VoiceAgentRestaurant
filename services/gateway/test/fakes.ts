@@ -13,6 +13,8 @@ import {
   type CoreDashboardSummary,
   type CoreMenu,
   type CoreMenuItem,
+  type CoreN8nDedupe,
+  type CoreNudgeClaim,
   type CoreOrder,
   type CoreOrderList,
   type CoreOutboxEventList,
@@ -32,6 +34,7 @@ import type {
   CreatePaymentLinkRequest,
   RazorpayClient,
 } from "../src/razorpay.js";
+import type { TelegramClient, TelegramSendResult } from "../src/telegram.js";
 import type { VoiceClient, VoiceRecordingResponse } from "../src/voice-client.js";
 import type {
   SendMessageResult,
@@ -46,8 +49,20 @@ export const WA_APP_SECRET = "wa-app-secret-for-tests-1234567890";
 export const WA_VERIFY_TOKEN = "wa-verify-token-for-tests-12345678";
 export const RZP_WEBHOOK_SECRET = "rzp-webhook-secret-for-tests-12345";
 export const STAFF_JWT_SECRET = "j".repeat(48);
+export const N8N_WEBHOOK_SECRET = "n".repeat(48);
 export const OWNER_EMAIL = "owner@chulha.example";
 export const KITCHEN_EMAIL = "chef@chulha.example";
+
+export class FakeTelegramClient implements TelegramClient {
+  messages: string[] = [];
+  private seq = 0;
+
+  sendMessage(text: string): Promise<TelegramSendResult> {
+    this.messages.push(text);
+    this.seq += 1;
+    return Promise.resolve({ messageId: this.seq });
+  }
+}
 
 export function sampleStaffOrder(overrides: Partial<CoreStaffOrder> = {}): CoreStaffOrder {
   const base = sampleOrder(overrides);
@@ -482,6 +497,71 @@ export class FakeCoreClient implements CoreClient {
       latency_ms: { stt_ms: { n: 1, p50: 320, p95: 320 } },
     });
   }
+
+  abandonedCarts = new Map<
+    string,
+    { consented: boolean; phone: string; itemCount: number; totalPaise: number; nudged: boolean }
+  >();
+
+  claimCartNudge(cartId: string, eventId: string): Promise<CoreNudgeClaim> {
+    const key = `n8n:${eventId}`;
+    if (this.seenWebhooks.has(key)) {
+      return Promise.resolve({
+        claimed: false,
+        reason: "duplicate",
+        phone: null,
+        masked_phone: null,
+        item_count: 0,
+        total_paise: 0,
+        channel: null,
+        table_number: null,
+      });
+    }
+    this.seenWebhooks.add(key);
+    const cart = this.abandonedCarts.get(cartId);
+    if (!cart || !cart.consented) {
+      return Promise.resolve({
+        claimed: false,
+        reason: "no_consent",
+        phone: null,
+        masked_phone: null,
+        item_count: 0,
+        total_paise: 0,
+        channel: null,
+        table_number: null,
+      });
+    }
+    if (cart.nudged) {
+      return Promise.resolve({
+        claimed: false,
+        reason: "already_nudged",
+        phone: null,
+        masked_phone: null,
+        item_count: 0,
+        total_paise: 0,
+        channel: null,
+        table_number: null,
+      });
+    }
+    cart.nudged = true;
+    return Promise.resolve({
+      claimed: true,
+      reason: "claimed",
+      phone: cart.phone,
+      masked_phone: `**********${cart.phone.slice(-2)}`,
+      item_count: cart.itemCount,
+      total_paise: cart.totalPaise,
+      channel: "takeaway",
+      table_number: null,
+    });
+  }
+
+  dedupeN8nEvent(eventId: string): Promise<CoreN8nDedupe> {
+    const key = `n8n:${eventId}`;
+    if (this.seenWebhooks.has(key)) return Promise.resolve({ duplicate: true });
+    this.seenWebhooks.add(key);
+    return Promise.resolve({ duplicate: false });
+  }
 }
 
 export function makeTestGateway(overrides: {
@@ -493,6 +573,7 @@ export function makeTestGateway(overrides: {
   core: FakeCoreClient;
   whatsapp: FakeWhatsappClient;
   razorpay: FakeRazorpayClient;
+  telegram: FakeTelegramClient;
   lines: Record<string, unknown>[];
   rawLines: string[];
 } {
@@ -516,6 +597,7 @@ export function makeTestGateway(overrides: {
     WHATSAPP_VERIFY_TOKEN: WA_VERIFY_TOKEN,
     RAZORPAY_WEBHOOK_SECRET: RZP_WEBHOOK_SECRET,
     STAFF_JWT_SECRET,
+    N8N_WEBHOOK_SECRET,
     STAFF_OWNER_EMAILS: OWNER_EMAIL,
     STAFF_KITCHEN_EMAILS: KITCHEN_EMAIL,
     ...overrides.env,
@@ -523,12 +605,14 @@ export function makeTestGateway(overrides: {
   const core = new FakeCoreClient();
   const whatsapp = new FakeWhatsappClient();
   const razorpay = new FakeRazorpayClient();
+  const telegram = new FakeTelegramClient();
   const app = createApp(env, createLogger("INFO", sink), {
     core,
     whatsapp,
     razorpay,
+    telegram,
     now: () => new Date("2026-12-21T10:00:00Z"),
     ...overrides.deps,
   });
-  return { app, env, core, whatsapp, razorpay, lines, rawLines };
+  return { app, env, core, whatsapp, razorpay, telegram, lines, rawLines };
 }

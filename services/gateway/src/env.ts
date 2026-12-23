@@ -52,7 +52,16 @@ export const envSchema = z.object({
   WHATSAPP_VERIFY_TOKEN: optionalString,
   WHATSAPP_ORDER_TEMPLATE: z.string().min(1).default("order_confirmation"),
   WHATSAPP_PAID_TEMPLATE: z.string().min(1).default("payment_received"),
+  WHATSAPP_STATUS_TEMPLATE: z.string().min(1).default("order_status_update"),
+  WHATSAPP_NUDGE_TEMPLATE: z.string().min(1).default("abandoned_cart_nudge"),
+  WHATSAPP_DIGEST_TEMPLATE: z.string().min(1).default("daily_digest"),
   WHATSAPP_TEMPLATE_LANG: z.string().min(2).default("en"),
+
+  // n8n automations (P11): shared HMAC secret + optional owner alert targets.
+  N8N_WEBHOOK_SECRET: optionalSecret,
+  OWNER_WHATSAPP_PHONE: optionalString,
+  TELEGRAM_BOT_TOKEN: optionalString,
+  TELEGRAM_CHAT_ID: optionalString,
 
   // Razorpay test mode ONLY (I6).
   RAZORPAY_KEY_ID: optionalRazorpayTestKey,

@@ -14,6 +14,7 @@ import { HttpRazorpayClient, type RazorpayClient } from "./razorpay.js";
 import { createInternalRouter } from "./routes/internal.js";
 import { createStaffRouter } from "./routes/staff.js";
 import { createWebhookRouter } from "./routes/webhooks.js";
+import { HttpTelegramClient, type TelegramClient } from "./telegram.js";
 import { HttpVoiceClient, type VoiceClient } from "./voice-client.js";
 import { HttpWhatsappClient, type WhatsappClient } from "./whatsapp.js";
 
@@ -23,11 +24,17 @@ export type GatewayDeps = {
   core?: CoreClient;
   whatsapp?: WhatsappClient | null;
   razorpay?: RazorpayClient | null;
+  telegram?: TelegramClient | null;
   voice?: VoiceClient | null;
   eventsBus?: EventsBus;
   evalsDir?: string;
   now?: () => Date;
 };
+
+function buildTelegramClient(env: Env): TelegramClient | null {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return null;
+  return new HttpTelegramClient(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID);
+}
 
 function buildWhatsappClient(env: Env): WhatsappClient | null {
   if (!env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_ACCESS_TOKEN) return null;
@@ -54,6 +61,7 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
   const core = deps.core ?? new HttpCoreClient(env.CORE_URL, env.INTERNAL_TOKEN_GATEWAY);
   const whatsapp = deps.whatsapp !== undefined ? deps.whatsapp : buildWhatsappClient(env);
   const razorpay = deps.razorpay !== undefined ? deps.razorpay : buildRazorpayClient(env);
+  const telegram = deps.telegram !== undefined ? deps.telegram : buildTelegramClient(env);
   const voice =
     deps.voice !== undefined
       ? deps.voice
@@ -66,6 +74,9 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
         {
           orderConfirmation: env.WHATSAPP_ORDER_TEMPLATE,
           paymentReceived: env.WHATSAPP_PAID_TEMPLATE,
+          orderStatus: env.WHATSAPP_STATUS_TEMPLATE,
+          abandonedCartNudge: env.WHATSAPP_NUDGE_TEMPLATE,
+          dailyDigest: env.WHATSAPP_DIGEST_TEMPLATE,
           languageCode: env.WHATSAPP_TEMPLATE_LANG,
         },
         now,
@@ -99,7 +110,7 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
   });
 
   app.use("/webhooks", createWebhookRouter({ env, logger, core, messenger, now }));
-  app.use("/internal", createInternalRouter({ env, logger, core, messenger, razorpay, now }));
+  app.use("/internal", createInternalRouter({ env, logger, core, messenger, razorpay, telegram, now }));
   app.use("/staff", createStaffRouter({ env, logger, core, eventsBus, voice, evalsDir, now }));
 
   app.use((_req, res) => {
