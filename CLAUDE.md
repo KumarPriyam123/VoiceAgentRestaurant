@@ -99,6 +99,7 @@ Order status: `placed → accepted → preparing → ready → completed`; `plac
 |---|---|
 | `scripts/dev.sh` | Start docker compose (postgres, redis, n8n) and all services |
 | `scripts/test.sh` | Unit + integration tests; sets `REQUIRE_PG=1` so DB tests **fail** instead of skipping |
+| `scripts/e2e.sh` | One spoken order through all six real services with a scripted model and fake speech; checks its trace |
 | `scripts/lint.sh` | ruff, mypy, eslint, tsc, gitleaks |
 | `scripts/db-reset.sh` | Drop and recreate the local DB; **refuses** any non-localhost DSN |
 | `scripts/eval.sh <suite>` | Run an eval suite; writes `evals/results/<suite>/<timestamp>.json` |

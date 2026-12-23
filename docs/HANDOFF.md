@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-23. Work on branch **`phase/p11-n8n-automations`**: it was cut from `phase/p10-staff-console` and contains every earlier phase (P00–P07, P09–P11, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10 → P11), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-24. Work on branch **`phase/p12-observability-evals`**: it was cut from `phase/p11-n8n-automations` and contains every earlier phase (P00–P07, P09–P12, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10 → P11 → P12), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -18,9 +18,33 @@ State on 2026-12-23. Work on branch **`phase/p11-n8n-automations`**: it was cut 
 | P09 WhatsApp & payment links | Built, tested with fakes + real Postgres & Redis | Owner: WhatsApp Business test number + templates, Razorpay test keys, stable tunnel (DoD box 1) |
 | P10 staff console & live kitchen screen | Built, tested with fakes + real Postgres & Redis | Owner: Google OAuth client + staff email allowlists for live sign-in check in a browser |
 | P11 n8n automations | Done, run on a real n8n with dry-run messages | Owner: WhatsApp templates and an optional Telegram bot, to see real messages |
-| P12–P15 | Not started | **P12 is next** (see Next) |
+| P12 tracing, cost and eval reports | Built and tested | Owner, optional: Langfuse keys for a hosted view of the calls |
+| P13–P15 | Not started | **P13 is next** (see Next) |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 795 passed and 10 skipped with the eval extras installed, web 36, gateway 42 + 1 opt-in live test) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 818 passed and 10 skipped with the eval extras installed, web 38, gateway 47 + 1 opt-in live test) and `scripts/lint.sh`.
+
+## P12: tracing, cost per call, eval reports, alerts
+
+Built on branch `phase/p12-observability-evals` (cut from `phase/p11-n8n-automations`).
+
+- **Tracing** (OpenTelemetry): web → voice → agent → mcp → core → outbox relay → gateway, `call_id` on the spans of a call. Off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `scripts/dev.sh --trace` starts Jaeger and sets it. Python: `packages/pycommon/src/pycommon/tracing.py`; gateway and web: their `src/tracing.ts`. Every exporter masks phone numbers and drops exception text; no span holds what was said.
+- **Langfuse** (optional): `LANGFUSE_SECRET_KEY` and `LANGFUSE_PROJECT_ID` in `.env` send the voice and agent spans there, one session per call. Never tried against the real service.
+- **Cost per call**: `prices.toml` (dated) × what the call used; the lines are stored on the call (migration `0006`) and shown in the owner's call log.
+- **Reports**: `scripts/eval.sh all [--offline]`; `scripts/report.sh [--check]` writes the README tables from `evals/results`.
+- **Alerts**: core's `GET /reports/ops` decides (error rate, voice p95, spend today; limits are the `ALERT_*` keys); the n8n workflow `ops-alerts.json` forwards them to Telegram.
+- **`scripts/e2e.sh`**: one spoken order through all six real processes with a scripted model and fake speech, in its own database. It needs ports 4000, 3100 and 8101–8104 free. The nightly workflow runs it with the offline evals.
+- **Fixed on the way**: a WhatsApp number typed after the order was placed is now attached to the order (it was refused as invalid).
+
+| DoD item | Status | Evidence (2026-12-24) |
+|---|---|---|
+| One trace covers a full voice turn across all services, screenshot in `docs/` | Done, with scripted model and fake speech | `docs/images/trace-one-call.png`; `scripts/e2e.sh` checks it on every run |
+| `scripts/report.sh` twice gives identical tables | Done | `evals/tests/test_readme_report.py`; two real runs gave the same bytes |
+| Cost per call in the call log, matching a hand calculation | Done | `services/voice/tests/test_costs.py` (worked out by hand: 430 paise); `scripts/e2e.sh` reads the lines through the owner's call log; seen in a browser: `docs/images/owner-call-log.png` |
+| No phone number in any exported span | Done | `packages/pycommon/tests/test_tracing.py`, `services/agent/tests/test_traces.py`, `services/gateway/test/tracing.test.ts`, `apps/web/test/tracing.test.ts`, and the whole trace in `scripts/e2e.sh` |
+
+The new n8n workflow was run in a throwaway n8n 2.50.7 against a stand-in for core and gateway that checked its token and signature: two alerts, two signed messages.
+
+Not verified for P12: Langfuse with a real account; the 15-minute schedule firing by itself; real Telegram alerts; costs of a real call against a provider's bill.
 
 ## P11: n8n automations
 
@@ -62,7 +86,7 @@ Built on branch `phase/p10-staff-console` (cut from `phase/p09-whatsapp-payments
 
 Not verified for P10:
 - Live Google OAuth sign-in flow against real Google Cloud Console credentials (no `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `.env` yet).
-- Manual browser/tablet walkthrough of the authenticated `/kitchen`, `/kitchen/menu`, `/owner`, and `/owner/calls` UI and `<audio>` playback in a real browser.
+- Manual browser/tablet walkthrough of the authenticated `/kitchen`, `/kitchen/menu` and `/owner`, and `<audio>` playback in a real browser. (`/owner/calls` was seen working in P12, in a `scripts/e2e.sh --keep` run.)
 - Gateway running standalone under `scripts/dev.sh` connected end-to-end with core's outbox relay and live Redis.
 
 To finish live verification for P10 (owner):
@@ -255,8 +279,10 @@ Read with care:
 ```bash
 scripts/dev.sh            # creates/extends .env, starts infra, migrates + seeds, starts services
 DEV_DETACH=1 scripts/dev.sh   # same, but return instead of following logs
+scripts/dev.sh --trace    # same, traced in Jaeger at http://127.0.0.1:16686
 scripts/dev.sh stop       # stop services;  scripts/dev.sh down  also stops infra
 scripts/test.sh           # compose Postgres + pytest (REQUIRE_PG=1) + vitest; ~2.5 min
+scripts/e2e.sh [--keep]   # one spoken order through all six services; ~1 min after the builds
 scripts/lint.sh           # ruff, mypy strict, eslint, tsc, CRLF, exec bit, gitleaks
 scripts/db-reset.sh       # drop + recreate local DB, migrate, seed; refuses non-loopback hosts
 uv run python -m orderbol_core.seed            # re-apply the seed (DATABASE_URL)
@@ -364,9 +390,12 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 - **The outbox relay delivers one event at a time**: a slow gateway or n8n answer (up to 10 s each) also delays the kitchen screen's next event.
 - **Core tests force `EMBEDDING_PROVIDER=none`**: a test that needs vectors injects `HashEmbedder`. Do not let tests depend on the downloaded model.
 
+- **Traces cross service borders by header, and by database column for the outbox.** A new HTTP client must send `outbound_headers()` (Python) or `outboundHeaders()` / `traceHeaders()` (TypeScript), or its calls start a new trace.
+- **Putting a value on a span**: numbers, ids and names of things only. Words of a guest or a model do not belong there, even masked.
+
 ## Next
 
-**P12 (observability, cost and eval reports)** is next. P08 remains blocked until P02's real recordings exist.
+**P13 (AWS deployment)** is next. P08 remains blocked until P02's real recordings exist.
 
 Waiting on Kumar for **P11**:
 

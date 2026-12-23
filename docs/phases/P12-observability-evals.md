@@ -18,10 +18,10 @@ AWS-specific monitoring (P13).
 
 ## Definition of done
 
-- [ ] A screenshot of one trace covering a full voice turn across all services, in `docs/`.
-- [ ] `scripts/report.sh` run twice on the same results produces identical README tables (test).
-- [ ] Cost per call shown in the call log and matches a hand calculation for one call.
-- [ ] No phone number in any exported span (test).
+- [x] A screenshot of one trace covering a full voice turn across all services, in `docs/`.
+- [x] `scripts/report.sh` run twice on the same results produces identical README tables (test).
+- [x] Cost per call shown in the call log and matches a hand calculation for one call.
+- [x] No phone number in any exported span (test).
 
 ## Failure mode guarded against
 
