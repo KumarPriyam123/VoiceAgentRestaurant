@@ -30,7 +30,8 @@ def _take_the_order(request: FakeRequest) -> LLMResponse:
 
 
 def agent_app() -> FastAPI:
-    llm = FakeLLM({"router": say("order"), "order": _take_the_order})
+    summary = say("Wanted two butter naan. The order was placed.")
+    llm = FakeLLM({"router": say("order"), "order": _take_the_order, "summary": summary})
     return agent_main.create_app(llm=llm)
 
 

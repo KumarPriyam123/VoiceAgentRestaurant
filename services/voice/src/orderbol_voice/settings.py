@@ -44,6 +44,10 @@ class Settings(LangfuseSettings):
 
     # Recordings (gitignored) and the VAD model, relative to the repo root
     voice_recordings_dir: str = "data/recordings"
+    # Finished recordings move to this S3 bucket (P13); unset: they stay in the folder
+    recordings_bucket: str | None = None
+    # SQS queue for the work after a call (P13); unset: it runs in this process
+    post_call_queue_url: str | None = None
     voice_model_dir: str = "data/models"
     retention_days: Annotated[int, Field(ge=1, le=365)] = 30
 
@@ -65,6 +69,8 @@ class Settings(LangfuseSettings):
         "openai_api_key",
         "internal_token_gateway",
         "internal_token_n8n",
+        "recordings_bucket",
+        "post_call_queue_url",
         mode="before",
     )
     @classmethod

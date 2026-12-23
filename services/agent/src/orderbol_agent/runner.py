@@ -8,6 +8,7 @@ Events (dicts with a ``type``): ``text`` (a finished, guarded sentence),
 from __future__ import annotations
 
 import asyncio
+import json
 import weakref
 from collections.abc import AsyncIterator
 from typing import Any, Literal, cast
@@ -15,8 +16,9 @@ from typing import Any, Literal, cast
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
-from orderbol_agent.graph import HEARD, ChatState, TurnContext, build_graph
-from orderbol_agent.llm import LLMClient, Models
+from orderbol_agent import prompts
+from orderbol_agent.graph import HEARD, ChatState, TurnContext, build_graph, generate
+from orderbol_agent.llm import LLMClient, LLMResponse, Models
 from orderbol_ordering.cart import cart_view
 from orderbol_ordering.tools import McpConnector
 
@@ -114,6 +116,17 @@ class Agent:
             config: Any = {"configurable": {"thread_id": thread_id}}
             await self.graph.aupdate_state(config, update, as_node="respond")
         return {"truncated": True, "readback_voided": voided}
+
+    async def summarise(self, turns: list[dict[str, str]]) -> LLMResponse:
+        """What happened in a finished call, for the owner's call log."""
+        transcript = json.dumps(turns, ensure_ascii=False)
+        return await generate(
+            self.llm,
+            role=self.models.small,
+            purpose="summary",
+            system=prompts.SUMMARY,
+            messages=[{"role": "user", "content": transcript}],
+        )
 
     async def run(self, thread_id: str, text: str, **kwargs: Any) -> dict[str, Any]:
         """A whole turn: the ``done`` event plus every other event in ``events``."""

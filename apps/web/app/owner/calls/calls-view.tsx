@@ -36,6 +36,7 @@ interface CallUsage {
 
 interface CallDetail extends CallSummary {
   usage: CallUsage | null;
+  summary: string | null;
   transcript: Array<{ seq: number; role: string; text: string }>;
   audio_urls: { guest: string; assistant: string; expires_at: string } | null;
 }
@@ -244,6 +245,16 @@ export function CallsView() {
                   </button>
                 )}
               </div>
+
+              {detail.summary && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+                  <h3 className="text-sm font-bold text-white">Summary</h3>
+                  <p className="mt-1 text-sm text-zinc-300">{detail.summary}</p>
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Written by a language model from the transcript below.
+                  </p>
+                </div>
+              )}
 
               {detail.audio_urls && (
                 <div className="grid grid-cols-1 gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 sm:grid-cols-2">

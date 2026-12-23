@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import time
+import uuid
 from pathlib import Path
 
 import httpx2
@@ -19,8 +20,9 @@ from orderbol_voice.engines import (
 )
 from orderbol_voice.fakes import FakeCalls
 from orderbol_voice.heard import Segment, heard_text
-from orderbol_voice.recording import Recording, sweep
+from orderbol_voice.recording import Recording
 from orderbol_voice.retention import run_retention
+from orderbol_voice.storage import RecordingStore, folder_name
 from orderbol_voice.vad import WINDOW_BYTES, EnergyVad, git_blob_sha1, silero_is_valid
 
 
@@ -186,17 +188,55 @@ def _names(folder: Path) -> list[str]:
 
 
 async def test_retention_deletes_what_core_expired_and_old_folders(tmp_path: Path) -> None:
-    for name in ("expired", "old", "fresh"):
+    expired, old, fresh = (str(uuid.uuid4()) for _ in range(3))
+    for name in (expired, old, fresh, "not-a-call"):
         (tmp_path / name).mkdir()
         (tmp_path / name / "guest.wav").write_bytes(b"x")
     month_ago = time.time() - 31 * 86_400
-    os.utime(tmp_path / "old", (month_ago, month_ago))
+    os.utime(tmp_path / old, (month_ago, month_ago))
+    os.utime(tmp_path / "not-a-call", (month_ago, month_ago))
 
     class Expired(FakeCalls):
         async def retention(self) -> list[str]:
-            return ["expired/guest.wav", "../escape"]
+            return [f"{expired}/guest.wav", "../escape"]
 
-    result = await run_retention(Expired(), tmp_path, 30)
+    result = await run_retention(Expired(), RecordingStore(tmp_path), 30)
     assert result == {"calls_deleted": 2, "recordings_deleted": 1, "folders_swept": 1}
-    assert _names(tmp_path) == ["fresh"]
-    assert await sweep(tmp_path / "missing", 30) == []
+    assert _names(tmp_path) == sorted([fresh, "not-a-call"])  # only call folders are touched
+    assert await RecordingStore(tmp_path / "missing").sweep(30) == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        ".",
+        "..",
+        "/",
+        "\\",
+        "/x",
+        "\\x",
+        "../x",
+        "..\\x",
+        "./x",
+        "C:",
+        "C:/x",
+        "C:\\x",
+        "//host/x",
+    ],
+)
+def test_a_path_that_does_not_start_with_a_call_folder_names_none(path: str) -> None:
+    # Strings only: nothing here may ever reach a delete (RETRO, P13).
+    assert folder_name(path) is None
+
+
+def test_the_call_folder_of_a_stored_path() -> None:
+    call_id = str(uuid.uuid4())
+    assert folder_name(call_id) == folder_name(f"{call_id}/guest.wav") == call_id
+
+
+def test_a_store_refuses_a_folder_that_is_not_directly_under_its_root(tmp_path: Path) -> None:
+    store = RecordingStore(tmp_path / "recordings")
+    for name in (".", "..", "a/b"):
+        with pytest.raises(ValueError, match="not a call folder"):
+            store._folder(name)

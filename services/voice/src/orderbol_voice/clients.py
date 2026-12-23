@@ -38,6 +38,8 @@ class AgentClient(Protocol):
 
     async def heard(self, thread_id: str, text: str) -> dict[str, Any]: ...
 
+    async def summary(self, turns: list[dict[str, str]]) -> dict[str, Any] | None: ...
+
     async def aclose(self) -> None: ...
 
 
@@ -82,6 +84,17 @@ class CallsClient(Protocol):
     ) -> dict[str, Any]: ...
 
     async def retention(self) -> list[str]: ...
+
+    async def detail(self, call_id: str) -> dict[str, Any]: ...
+
+    async def save_summary(
+        self,
+        call_id: str,
+        *,
+        summary: str,
+        usage: dict[str, Any],
+        cost_estimate_paise: int | None,
+    ) -> None: ...
 
     async def aclose(self) -> None: ...
 
@@ -153,6 +166,16 @@ class HttpAgent:
         _check(resp, "agent heard")
         result: dict[str, Any] = resp.json()
         return result
+
+    async def summary(self, turns: list[dict[str, str]]) -> dict[str, Any] | None:
+        """A short summary of a finished call, or None if the agent has no model."""
+        with _errors("summary"):
+            resp = await self._client.post("/internal/summary", json={"turns": turns})
+        if resp.status_code == 503:
+            return None
+        _check(resp, "summary")
+        made: dict[str, Any] = resp.json()
+        return made
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -255,6 +278,26 @@ class HttpCalls:
     async def retention(self) -> list[str]:
         resp = await self._post("/calls/retention", {}, "retention")
         return list(resp.json()["recording_paths"])
+
+    async def detail(self, call_id: str) -> dict[str, Any]:
+        with _errors("call"):
+            resp = await self._client.get(f"/calls/{call_id}")
+        _check(resp, "call")
+        found: dict[str, Any] = resp.json()
+        return found
+
+    async def save_summary(
+        self,
+        call_id: str,
+        *,
+        summary: str,
+        usage: dict[str, Any],
+        cost_estimate_paise: int | None,
+    ) -> None:
+        body = {"summary": summary, "usage": usage, "cost_estimate_paise": cost_estimate_paise}
+        with _errors("summary"):
+            resp = await self._client.put(f"/calls/{call_id}/summary", json=body)
+        _check(resp, "summary")
 
     async def aclose(self) -> None:
         await self._client.aclose()

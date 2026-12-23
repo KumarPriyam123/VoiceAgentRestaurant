@@ -198,8 +198,8 @@ async def classify[T: str](
     return parse_label(resp.text, labels, default)
 
 
-async def _generate(
-    ctx: TurnContext,
+async def generate(
+    llm: LLMClient,
     *,
     role: ModelRole,
     purpose: str,
@@ -208,21 +208,20 @@ async def _generate(
     tools: Sequence[ToolSpec] = (),
     on_text: TextSink | None = None,
 ) -> LLMResponse:
-    """One model call: its span (which model, why, how many tokens; never the words) and
-    its usage event, from which the voice service works out the call's cost."""
+    """One model call and its span (which model, why, how many tokens; never the words)."""
     with tracing.span(
         f"chat {role.model}",
         {
             "langfuse.observation.type": "generation",
             "gen_ai.operation.name": "chat",
-            "gen_ai.provider.name": ctx.llm.provider,
+            "gen_ai.provider.name": llm.provider,
             "gen_ai.request.model": role.model,
             "gen_ai.request.max_tokens": role.max_output_tokens,
             "orderbol.purpose": purpose,
         },
         kind=SpanKind.CLIENT,
     ) as span:
-        resp = await ctx.llm.generate(
+        resp = await llm.generate(
             role=role,
             purpose=purpose,
             system=system,
@@ -237,6 +236,15 @@ async def _generate(
                 "orderbol.tool_calls": len(resp.tool_calls),
             }
         )
+    return resp
+
+
+async def _generate(
+    ctx: TurnContext, *, role: ModelRole, purpose: str, **kwargs: Any
+) -> LLMResponse:
+    """A model call inside a turn, with its usage event: from these the voice service works
+    out the call's cost."""
+    resp = await generate(ctx.llm, role=role, purpose=purpose, **kwargs)
     _emit(
         {
             "type": "llm",

@@ -131,6 +131,11 @@ class BaseCall:
     def _on_contact_saved(self, phone_hash: str) -> None:
         """Called once a consented WhatsApp number has been stored in core."""
 
+    @property
+    def consented(self) -> bool:
+        """The guest heard the notice, so the call has a transcript."""
+        return self._consented
+
     async def _on_consented(self) -> None:
         raise NotImplementedError
 

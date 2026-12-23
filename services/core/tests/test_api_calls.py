@@ -179,3 +179,36 @@ async def test_retention_deletes_old_calls_and_their_transcripts(api: Api, db: s
     finally:
         await engine.dispose()
     assert (await api.get(f"/calls/{old}", "gateway")).status_code == 404
+
+
+async def test_a_finished_call_gets_one_summary(api: Api) -> None:
+    line = {"item": "summary_in", "engine": "gpt-6-luna", "quantity": 10, "unit": "tokens"}
+    body = {
+        "summary": "Wanted two butter naan; the order was placed.",
+        "usage": {"prices_as_of": "2026-12-16", "usd_inr": 93.0, "lines": [{**line, "inr": 0.1}]},
+        "cost_estimate_paise": 11,
+    }
+    call_id = await _call(api)
+    await api.post(f"/calls/{call_id}/consent", {}, "voice")
+    path = f"/calls/{call_id}/summary"
+    early = await api.put(path, body, "voice")
+    assert (early.status_code, early.json()["error"]["code"]) == (409, "CALL_NOT_ENDED")
+
+    await api.post(f"/calls/{call_id}/end", {"outcome": "placed"}, "voice")
+    assert (await api.put(path, body, "gateway")).status_code == 403
+    assert (await api.put(path, body, "voice")).status_code == 204
+    again = {**body, "summary": "something else", "cost_estimate_paise": 99}
+    assert (await api.put(path, again, "voice")).status_code == 204
+
+    call = (await api.get(f"/calls/{call_id}", "gateway")).json()
+    assert call["summary"] == body["summary"]
+    assert call["cost_estimate_paise"] == 11
+    assert call["usage"]["lines"] == [{**line, "inr": 0.1}]
+
+
+async def test_a_call_without_consent_gets_no_summary(api: Api) -> None:
+    call_id = await _call(api)
+    await api.post(f"/calls/{call_id}/end", {"outcome": "hangup"}, "voice")
+    usage = {"prices_as_of": "2026-12-16", "usd_inr": 93.0, "lines": []}
+    refused = await api.put(f"/calls/{call_id}/summary", {"summary": "x", "usage": usage}, "voice")
+    assert refused.json()["error"]["code"] == "CONSENT_REQUIRED"

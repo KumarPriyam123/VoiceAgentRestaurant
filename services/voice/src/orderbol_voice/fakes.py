@@ -72,6 +72,7 @@ class FakeAgent:
         self.delay_s = delay_s
         self.received: list[tuple[str, str]] = []
         self.heard_calls: list[tuple[str, str]] = []
+        self.summaries: list[dict[str, Any]] = []
 
     async def stream_turn(
         self,
@@ -106,6 +107,9 @@ class FakeAgent:
         self.heard_calls.append((thread_id, text))
         return {"truncated": True, "readback_voided": False}
 
+    async def summary(self, turns: list[dict[str, str]]) -> dict[str, Any] | None:
+        return self.summaries.pop(0) if self.summaries else None
+
     async def aclose(self) -> None:
         pass
 
@@ -120,6 +124,7 @@ class FakeCall:
     turns: list[tuple[str, str]] = field(default_factory=list)
     marks: list[dict[str, Any]] = field(default_factory=list)
     ended: dict[str, Any] | None = None
+    summary: str | None = None
 
 
 class FakeCalls:
@@ -207,6 +212,29 @@ class FakeCalls:
 
     async def retention(self) -> list[str]:
         return list(self.retention_paths)
+
+    async def detail(self, call_id: str) -> dict[str, Any]:
+        call = self.calls[call_id]
+        return {
+            "summary": call.summary,
+            "usage": (call.ended or {}).get("usage"),
+            "transcript": [
+                {"seq": i, "role": role, "text": text} for i, (role, text) in enumerate(call.turns)
+            ],
+        }
+
+    async def save_summary(
+        self,
+        call_id: str,
+        *,
+        summary: str,
+        usage: dict[str, Any],
+        cost_estimate_paise: int | None,
+    ) -> None:
+        call = self.calls[call_id]
+        assert call.ended is not None
+        call.summary = summary
+        call.ended |= {"usage": usage, "cost_estimate_paise": cost_estimate_paise}
 
     async def aclose(self) -> None:
         pass

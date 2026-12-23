@@ -708,6 +708,12 @@ class CallEndIn(_Strict):
     usage: CallUsage | None = None
 
 
+class CallSummaryIn(_Strict):
+    summary: Annotated[str, Field(min_length=1, max_length=600)]
+    usage: CallUsage
+    cost_estimate_paise: int | None = Field(None, ge=0)
+
+
 class CallSummaryOut(BaseModel):
     id: UUID
     pipeline: str
@@ -742,6 +748,7 @@ class CallFlagIn(_Strict):
 
 class CallDetailOut(CallSummaryOut):
     usage: CallUsage | None = None
+    summary: str | None = None
     transcript: list[dict[str, Any]]
 
 

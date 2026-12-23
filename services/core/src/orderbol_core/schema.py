@@ -369,6 +369,8 @@ calls = Table(
     Column("cost_estimate_paise", Integer, nullable=True),
     # What the call used, line by line, and the date of the prices (P12)
     Column("usage", JSONB, nullable=True),
+    # What happened, in a sentence or two, written by a model after the call (P13)
+    Column("summary", Text, nullable=True),
     Column("outcome", Text, nullable=True),
     Column("recording_path", Text, nullable=True),
     Column("script_id", Text, nullable=True),

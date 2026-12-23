@@ -367,6 +367,7 @@ export class FakeCoreClient implements CoreClient {
       turns: 2,
       latency_marks: [{ turn: 1, speech_end: 1000, stt_final: 1320 }],
       cost_estimate_paise: 150,
+      summary: "Wanted one butter chicken. The order was placed.",
       script_id: null,
       flagged_for_review: false,
       review_note: null,

@@ -2,29 +2,31 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, status
-from fastapi.responses import FileResponse
+from starlette.responses import Response
 
 from orderbol_ordering.tools import HttpMcp, McpConnector
 from orderbol_voice.base import BaseCall, CallLimits
 from orderbol_voice.clients import AgentClient, CallsClient, HttpAgent, HttpCalls, ServiceError
 from orderbol_voice.endpoint import EndpointConfig
 from orderbol_voice.engines import ElevenLabsStt, SarvamStt, SarvamTts, Stt, Tts
+from orderbol_voice.jobs import LocalJobs, SqsJobs
 from orderbol_voice.lag import LagMonitor
 from orderbol_voice.realtime import RealtimeCall, RealtimeDeps
 from orderbol_voice.realtime_client import RealtimeClient
 from orderbol_voice.realtime_prompt import RealtimeConfig
-from orderbol_voice.retention import run_retention
+from orderbol_voice.retention import build_store, run_retention
 from orderbol_voice.session import CallSession, SessionDeps
 from orderbol_voice.settings import Settings
+from orderbol_voice.summary import summarise
 from orderbol_voice.vad import EnergyVad, SileroVad, Vad, silero_is_valid, silero_path
 from pycommon.app import create_base_app
 from pycommon.auth import InternalAuth
@@ -81,6 +83,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()  # values come from the environment
     token = secret_value(settings.internal_token_voice)
+    store = build_store(settings)
     lag = LagMonitor()
     open_calls: set[BaseCall] = set()
 
@@ -115,6 +118,14 @@ def create_app(
                 retention_days=settings.retention_days,
             )
             app.state.core_calls = core
+            after_call = partial(summarise, core, brain)
+            if settings.post_call_queue_url is None:
+                app.state.jobs = LocalJobs(after_call)
+            else:
+                from orderbol_voice.aws import client
+
+                app.state.jobs = SqsJobs(after_call, client("sqs"), settings.post_call_queue_url)
+            stack.push_async_callback(app.state.jobs.aclose)
             app.state.deps = app.state.realtime_deps = None
             if speech_out is not None and model is not None:
                 app.state.realtime_deps = RealtimeDeps(
@@ -140,7 +151,7 @@ def create_app(
                     agent=brain,
                     calls=core,
                     vad=vad or build_vad(settings),
-                    recordings=Path(settings.voice_recordings_dir),
+                    recordings=store,
                     endpoint=EndpointConfig(
                         threshold=settings.vad_threshold,
                         min_speech_ms=settings.vad_min_speech_ms,
@@ -175,6 +186,8 @@ def create_app(
             await session.run()
         finally:
             open_calls.discard(session)
+        if session.consented:
+            await app.state.jobs.put(session.call_id)
 
     @app.websocket("/ws/call")
     async def call(
@@ -200,19 +213,12 @@ def create_app(
             channel = "dine_in" if table is not None else "takeaway"
             await run(RealtimeCall(ws, deps, channel=channel, table_number=table, script_id=script))
 
-    def _resolve_recording(call_id: UUID, track: str) -> Path | None:
-        root = Path(settings.voice_recordings_dir).resolve()
-        target = (root / str(call_id) / f"{track}.wav").resolve()
-        if not target.is_relative_to(root) or not target.is_file():
-            return None
-        return target
-
     @app.get("/internal/recordings/{call_id}/{track}")
     async def recording(
         call_id: UUID,
         track: Literal["guest", "assistant"],
         request: Request,
-    ) -> FileResponse:
+    ) -> Response:
         """Serve a consented call track strictly to the gateway (P10, I7)."""
         if settings.internal_token_gateway is None:
             raise HTTPException(
@@ -227,14 +233,10 @@ def create_app(
                 detail="missing or invalid internal token",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        target = await asyncio.to_thread(_resolve_recording, call_id, track)
-        if target is None:
+        found = await store.serve(str(call_id), track, request.headers.get("range"))
+        if found is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="recording not found")
-        return FileResponse(
-            target,
-            media_type="audio/wav",
-            headers={"Cache-Control": "private, no-store"},
-        )
+        return found
 
     @app.post("/internal/retention")
     async def trigger_retention(request: Request) -> dict[str, int]:
@@ -260,8 +262,6 @@ def create_app(
                 headers={"WWW-Authenticate": "Bearer"},
             )
         core_calls: CallsClient = app.state.core_calls
-        return await run_retention(
-            core_calls, Path(settings.voice_recordings_dir), settings.retention_days
-        )
+        return await run_retention(core_calls, store, settings.retention_days)
 
     return app

@@ -125,6 +125,22 @@ class CallCost:
         }
 
 
+def with_summary(
+    usage: dict[str, Any] | None, model: str, tokens_in: int, tokens_out: int
+) -> tuple[dict[str, Any], int | None]:
+    """A stored call's usage and cost once the model that summed it up is counted too."""
+    price_in, price_out = LLM_USD_PER_M.get(model, (None, None))
+    before = [CostLine(**line) for line in (usage or {}).get("lines", [])]
+    cost = CallCost(
+        (
+            *before,
+            _tokens("summary_in", model, tokens_in, price_in),
+            _tokens("summary_out", model, tokens_out, price_out),
+        )
+    )
+    return cost.usage(), cost.paise
+
+
 def paise(inr: float) -> int:
     """Rounded up to a whole paisa."""
     return math.ceil(round(inr * 100, 6))

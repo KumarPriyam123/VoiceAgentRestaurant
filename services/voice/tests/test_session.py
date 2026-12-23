@@ -17,6 +17,7 @@ from orderbol_voice.endpoint import EndpointConfig
 from orderbol_voice.fakes import FakeAgent, FakeCalls, FakeStt, FakeTts, reply
 from orderbol_voice.main import create_app
 from orderbol_voice.session import FRAME_QUEUE, CallSession, SessionDeps
+from orderbol_voice.storage import RecordingStore
 from orderbol_voice.vad import EnergyVad
 
 
@@ -263,7 +264,7 @@ async def test_audio_beyond_the_frame_queue_drops_the_oldest(tmp_path: Path) -> 
         agent=FakeAgent(),
         calls=FakeCalls(),
         vad=EnergyVad,
-        recordings=tmp_path,
+        recordings=RecordingStore(tmp_path),
         endpoint=EndpointConfig(),
         limits=CallLimits(max_call_s=60, idle_s=60, retention_days=30),
     )

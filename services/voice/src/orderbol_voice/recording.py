@@ -1,13 +1,10 @@
 """Per-call recordings (I7): opened only after the recording notice has played
 and core has stored the consent. Raw PCM is appended off the event loop and
-turned into WAV files when the call ends. Recordings older than RETENTION_DAYS
-are deleted by ``sweep``."""
+turned into WAV files when the call ends. ``storage.py`` keeps them from there on."""
 
 from __future__ import annotations
 
 import asyncio
-import shutil
-import time
 from pathlib import Path
 
 from orderbol_voice.audio import wav_bytes
@@ -60,20 +57,3 @@ class Recording:
             await self._flush(track)
         async with self._lock:
             await asyncio.to_thread(self._finish)
-
-
-def _sweep(root: Path, older_than_s: float) -> list[str]:
-    if not root.is_dir():
-        return []
-    cutoff = time.time() - older_than_s
-    removed = []
-    for child in root.iterdir():
-        if child.is_dir() and child.stat().st_mtime < cutoff:
-            shutil.rmtree(child)
-            removed.append(child.name)
-    return removed
-
-
-async def sweep(root: Path, retention_days: int) -> list[str]:
-    """Delete call folders not modified for ``retention_days``."""
-    return await asyncio.to_thread(_sweep, root, retention_days * 86_400)

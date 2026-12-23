@@ -171,6 +171,7 @@ const callUsageSchema = z.object({
 
 const callDetailSchema = callSummarySchema.extend({
   usage: callUsageSchema.nullable().default(null),
+  summary: z.string().nullable().default(null),
   transcript: z.array(
     z.object({
       seq: z.number().int(),

@@ -54,6 +54,7 @@ class CallRow:
     review_note: str | None = None
     flagged_at: dt.datetime | None = None
     usage: dict[str, Any] | None = None
+    summary: str | None = None
 
 
 async def create_call(
@@ -189,6 +190,29 @@ async def end_call(
     )
 
 
+async def set_summary(
+    conn: AsyncConnection,
+    call_id: UUID,
+    *,
+    summary: str,
+    usage: dict[str, Any],
+    cost_estimate_paise: int | None,
+) -> None:
+    """Store a finished call's summary, and its usage and cost with the summary counted
+    in. The first one stays: the job that writes it can run twice."""
+    row = await _lock(conn, call_id)
+    if row.ended_at is None:
+        raise ConflictError("CALL_NOT_ENDED", "the call is still going on")
+    _consented(row)
+    if row.summary is not None:
+        return
+    await conn.execute(
+        update(calls)
+        .where(calls.c.id == call_id)
+        .values(summary=summary, usage=usage, cost_estimate_paise=cost_estimate_paise)
+    )
+
+
 def _query() -> Any:
     turns = (
         select(func.count())
@@ -221,6 +245,7 @@ def _row(r: Any) -> CallRow:
         review_note=r.review_note,
         flagged_at=r.flagged_at,
         usage=r.usage,
+        summary=r.summary,
     )
 
 

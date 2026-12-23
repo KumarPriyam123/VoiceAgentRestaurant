@@ -246,11 +246,16 @@ async def scenario(env: dict[str, str], processes: Processes, session: str) -> s
         call_id = await make_the_call(found.group(0))
 
         headers = {"Authorization": f"Bearer {env['INTERNAL_TOKEN_GATEWAY']}"}
-        detail = (await client.get(f"{URL['core']}/calls/{call_id}", headers=headers)).json()
+        for _ in range(20):  # the summary is written after the guest has hung up
+            detail = (await client.get(f"{URL['core']}/calls/{call_id}", headers=headers)).json()
+            if detail["summary"]:
+                break
+            await asyncio.sleep(0.25)
         check(detail["outcome"] == "placed", "the call placed an order")
         said = tuple(t["text"] for t in detail["transcript"] if t["role"] == "guest")
         check(said == SAID, "the transcript has what the guest said")
         check(len(detail["usage"]["lines"]) >= 3, "what the call used is stored")
+        check("butter naan" in str(detail["summary"]), "so is a summary of the call")
         orders = (await client.get(f"{URL['core']}/orders", headers=headers)).json()["orders"]
         check(len(orders) == 1, "there is one order")
         [line] = orders[0]["lines"]

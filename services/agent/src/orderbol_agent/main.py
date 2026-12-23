@@ -7,6 +7,7 @@ API:
 - ``POST /chat/{thread_id}``: one guest turn, streamed as server-sent events
   (``text`` per finished sentence, then ``done``). Callers: gateway.
 - ``POST /internal/turn``: the same turn as one JSON response. Callers: voice, gateway.
+- ``POST /internal/summary``: two sentences about a finished call. Callers: voice.
 """
 
 # No ``from __future__ import annotations`` here: FastAPI must resolve the route
@@ -24,12 +25,13 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field
 
 from orderbol_agent.checkpoint import open_checkpointer
-from orderbol_agent.llm import LLMClient, ModelRole, Models
+from orderbol_agent.llm import LLMClient, LLMError, ModelRole, Models
 from orderbol_agent.runner import Agent
 from orderbol_agent.settings import Settings
 from orderbol_ordering.tools import HttpMcp, McpConnector
 from pycommon.app import create_base_app
 from pycommon.auth import InternalAuth
+from pycommon.log import mask_phones
 from pycommon.settings import secret_value
 
 SERVICE = "agent"
@@ -91,6 +93,23 @@ class HeardOut(BaseModel):
     readback_voided: bool
 
 
+class SummaryTurn(_In):
+    role: Literal["guest", "assistant", "system"]
+    text: Annotated[str, Field(max_length=4000)]
+
+
+class SummaryIn(_In):
+    turns: Annotated[list[SummaryTurn], Field(min_length=1, max_length=400)]
+
+
+class SummaryOut(BaseModel):
+    summary: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+
+
+MAX_SUMMARY = 500  # characters; core refuses more
 CHAT_EVENTS = frozenset({"text", "done"})
 VOICE_EVENTS = frozenset({"text", "readback", "placed", "handoff", "contact_saved", "llm", "done"})
 
@@ -223,6 +242,25 @@ def create_app(
     ) -> HeardOut:
         """Barge-in: cut the last reply in the thread's memory to what was played."""
         return HeardOut.model_validate(await agent().heard(thread_id, body.text))
+
+    @app.post("/internal/summary", tags=["calls"])
+    async def summary(
+        body: SummaryIn, _caller: Annotated[str, Depends(auth.require("voice"))]
+    ) -> SummaryOut:
+        runner = agent()
+        try:
+            made = await runner.summarise([t.model_dump() for t in body.turns])
+        except LLMError as err:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the model failed") from err
+        text = mask_phones(" ".join(made.text.split()))
+        if not text:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the model wrote nothing")
+        return SummaryOut(
+            summary=text[:MAX_SUMMARY],
+            model=runner.models.small.model,
+            input_tokens=made.usage.input_tokens,
+            output_tokens=made.usage.output_tokens,
+        )
 
     @app.post("/internal/turn", tags=["chat"])
     async def turn(

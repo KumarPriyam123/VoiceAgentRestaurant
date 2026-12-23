@@ -16,7 +16,6 @@ import contextlib
 import logging
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from fastapi import WebSocket
@@ -31,6 +30,7 @@ from orderbol_voice.heard import Segment as HeardSegment
 from orderbol_voice.heard import heard_text
 from orderbol_voice.protocol import ClientMessage, Mute
 from orderbol_voice.recording import Recording
+from orderbol_voice.storage import RecordingStore
 from orderbol_voice.vad import WINDOW_BYTES, Vad
 from pycommon import tracing
 
@@ -77,7 +77,7 @@ class SessionDeps:
     agent: AgentClient
     calls: CallsClient
     vad: Callable[[], Vad]
-    recordings: Path
+    recordings: RecordingStore
     endpoint: EndpointConfig
     limits: CallLimits
 
@@ -171,11 +171,12 @@ class CallSession(BaseCall):
         fields: dict[str, Any] = {"cost_estimate_paise": cost.paise, "usage": cost.usage()}
         if self._recording is not None:
             await self._recording.close()
-            fields["recording_path"] = self._recording.relative
+            if await self.deps.recordings.save(self.call_id):
+                fields["recording_path"] = self._recording.relative
         return fields
 
     async def _before_consent(self) -> bool:
-        self._recording = await Recording.open(self.deps.recordings, self.call_id)
+        self._recording = await Recording.open(self.deps.recordings.root, self.call_id)
         return True
 
     async def _on_consented(self) -> None:

@@ -30,6 +30,7 @@ from orderbol_core.api.models import (
     CallIn,
     CallLogOut,
     CallMarksIn,
+    CallSummaryIn,
     CallSummaryOut,
     CallTurnIn,
     CallTurnOut,
@@ -632,6 +633,19 @@ def call_router(deps: CoreDeps) -> APIRouter:
             )
         return Response(status_code=204)
 
+    @router.put("/calls/{call_id}/summary", status_code=204, dependencies=voice)
+    async def save_summary(call_id: UUID, body: CallSummaryIn) -> Response:
+        """What happened in a finished call, in a sentence or two. The first one stays."""
+        async with deps.engine.begin() as conn:
+            await calls.set_summary(
+                conn,
+                call_id,
+                summary=body.summary,
+                usage=body.usage.model_dump(mode="json"),
+                cost_estimate_paise=body.cost_estimate_paise,
+            )
+        return Response(status_code=204)
+
     @router.get("/calls", dependencies=[Depends(deps.auth.require("gateway", "voice"))])
     async def call_log(
         limit: Annotated[int, Query(ge=1, le=500)] = 50,
@@ -663,7 +677,12 @@ def call_router(deps: CoreDeps) -> APIRouter:
     async def call_detail(call_id: UUID) -> CallDetailOut:
         async with deps.engine.connect() as conn:
             row, transcript = await calls.get_call(conn, call_id)
-        return CallDetailOut(**_summary(row).model_dump(), transcript=transcript, usage=row.usage)
+        return CallDetailOut(
+            **_summary(row).model_dump(),
+            transcript=transcript,
+            usage=row.usage,
+            summary=row.summary,
+        )
 
     @router.post("/calls/retention", dependencies=voice)
     async def retention() -> RetentionOut:

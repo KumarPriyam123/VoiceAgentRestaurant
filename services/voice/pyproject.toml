@@ -5,6 +5,7 @@ description = "OrderBol voice service: pipelines A and B, latency marks, recordi
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "pycommon",
+  "boto3==1.45.8",
   "httpx2==2.18.0",
   "numpy==2.5.5",
   "onnxruntime==1.32.0",
