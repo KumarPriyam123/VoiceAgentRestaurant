@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-24. Work on branch **`phase/p12-observability-evals`**: it was cut from `phase/p11-n8n-automations` and contains every earlier phase (P00–P07, P09–P12, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10 → P11 → P12), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-24. Work on branch **`phase/p13-aws-deployment`**: it was cut from `phase/p12-observability-evals` and contains every earlier phase (P00–P07, P09–P13, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10 → P11 → P12 → P13), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -19,9 +19,34 @@ State on 2026-12-24. Work on branch **`phase/p12-observability-evals`**: it was 
 | P10 staff console & live kitchen screen | Built, tested with fakes + real Postgres & Redis | Owner: Google OAuth client + staff email allowlists for live sign-in check in a browser |
 | P11 n8n automations | Done, run on a real n8n with dry-run messages | Owner: WhatsApp templates and an optional Telegram bot, to see real messages |
 | P12 tracing, cost and eval reports | Built and tested | Owner, optional: Langfuse keys for a hosted view of the calls |
-| P13–P15 | Not started | **P13 is next** (see Next) |
+| P13 AWS deployment | Written and checked without an AWS account | Owner: an AWS account, a domain, an OK for about $0.18 an hour; then the first run in `docs/aws.md` |
+| P14, P15 | Not started | **P14 is next** (see Next) |
 
 To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 818 passed and 10 skipped with the eval extras installed, web 38, gateway 47 + 1 opt-in live test) and `scripts/lint.sh`.
+
+## P13: AWS deployment
+
+Built on branch `phase/p13-aws-deployment` (cut from `phase/p12-observability-evals`). **Nothing has been created on AWS.** The procedure, the costs and the checks to do on the real stack: `docs/aws.md`.
+
+- **`infra/aws`** (Terraform 1.17.3, provider 6.75.0): network without NAT gateway, private RDS, S3 recordings with lifecycle deletion, SQS with a dead-letter queue, seven ARM tasks on Fargate, HTTPS load balancer, alarms, budget, GitHub's deploy role. `paused` is on by default: then there is no service and no load balancer.
+- **`scripts/infra-check.sh`**: format, provider schema, and four plans against a pretend AWS with assertions (private database, no open port except 80 and 443, no secret as a plain value, nothing billed by the hour when paused except a database that is stopped daily).
+- **`scripts/aws-setup.sh`, `aws-secrets.sh`, `aws-up.sh`, `aws-down.sh`** call `scripts/lib/aws_stack.py`; tests in `tests/test_aws_stack.py` use moto. Every step that costs or removes something asks first.
+- **`.github/workflows/deploy.yml`**: by hand, environment `production`, no stored key. Images → migration → services; a failed migration changes nothing.
+- **Voice**: finished recordings move to S3 when `RECORDINGS_BUCKET` is set. After each call a job (SQS when `POST_CALL_QUEUE_URL` is set, else in-process) has the agent's small model write a short summary, shown in the owner's call log (`calls.summary`, migration `0007`). Its tokens are added to the call's cost.
+- **`orderbol_core.provision`**: roles, databases and extensions on an empty managed Postgres.
+- **Left when paused**: about $6.72 a month (secrets $2.80, database disk $2.62, DNS zones $1.00, images $0.30).
+
+| DoD item | Status | Evidence (2026-12-24) |
+|---|---|---|
+| A full voice order on the AWS stack | **Not done** | Needs the owner's AWS account and provider keys |
+| Budget alarm fires in a test | **Not done** | Needs the account; steps in `docs/aws.md` |
+| `aws-down.sh` leaves only cheap resources, listed here with cost | Written, **not run** | The list above; `test_the_cost_of_an_hour_and_of_a_paused_month` |
+| RDS has no public endpoint; no secret as a plain value in a task definition | Holds in the plan, **not checked on AWS** | `infra/aws/tests/stack.tftest.hcl`; planting a public database, a plain secret, a short idle timeout and a service left on while paused made it fail |
+| Deploy from a clean GitHub runner without stored keys | Written, **not run** | `.github/workflows/deploy.yml` |
+
+Verified on this machine: core and the agent connect over TLS with `verify-full` and refuse a server whose certificate comes from another authority; the n8n image starts against a TLS Postgres, imports and publishes all five workflows; `scripts/e2e.sh` stores a summary of its call.
+
+Not verified: anything on AWS; the summary's wording from a real model.
 
 ## P12: tracing, cost per call, eval reports, alerts
 
@@ -390,12 +415,17 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 - **The outbox relay delivers one event at a time**: a slow gateway or n8n answer (up to 10 s each) also delays the kitchen screen's next event.
 - **Core tests force `EMBEDDING_PROVIDER=none`**: a test that needs vectors injects `HashEmbedder`. Do not let tests depend on the downloaded model.
 
+- **Never delete a folder named by stored data without `RecordingStore`.** It accepts only a call's UUID directly under the recordings folder. On Windows `Path("/x").is_absolute()` is False (RETRO, P13).
+- **`infra/aws/services.json` is read by Terraform, by the scripts and by tests.** A new secret of a service goes there and in `.env.example`; then `scripts/aws-secrets.sh`. A task does not start if a key is missing in its secret.
+- **Migrations on AWS run while the old version still serves**: add first, remove in a later release.
 - **Traces cross service borders by header, and by database column for the outbox.** A new HTTP client must send `outbound_headers()` (Python) or `outboundHeaders()` / `traceHeaders()` (TypeScript), or its calls start a new trace.
 - **Putting a value on a span**: numbers, ids and names of things only. Words of a guest or a model do not belong there, even masked.
 
 ## Next
 
-**P13 (AWS deployment)** is next. P08 remains blocked until P02's real recordings exist.
+**P14 (demo hardening and portfolio)** is next. P08 remains blocked until P02's real recordings exist.
+
+Waiting on Kumar for **P13**: an AWS account, a domain whose DNS can be edited, a Vercel account, and an OK for the cost. Then follow "First time" in `docs/aws.md`.
 
 Waiting on Kumar for **P11**:
 
@@ -437,7 +467,7 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - Menu search: compound words heard without a space ("फिशकरी", "बटनान") are not split; consider a joined-term trigram match with new dev examples. Generic aliases (`lassi` → sweet lassi) decide short fragments; revisit with the restaurant. Cross-encoder rerank only if a future eval shows a gain.
 - Cart `abandoned` status is in the schema but nothing sets it yet (needs a scheduled job in n8n, not an in-process scheduler).
 - Notifications (P11): a provider error after the event is recorded loses that message. If that matters for "ready", let the gateway release the event on a definite failure.
-- n8n webhook (P13): every unsigned request to a reachable webhook raises an error alert; keep n8n off the public edge or rate-limit it.
+- n8n webhook: every unsigned request to a reachable webhook raises an error alert; keep n8n off the public edge or rate-limit it.
 - Outbox relay: publish to Redis first for the whole batch, so slow deliveries cannot delay the kitchen screen.
 - Faster DB tests: the per-test reset (truncate, seed upsert, fresh engines) dominates core test time.
 - shadcn/ui and Auth.js (P10); mypy over test code; shellcheck in `lint.sh`; deliberate upgrades (pnpm 12, uv 0.13, TypeScript 7).

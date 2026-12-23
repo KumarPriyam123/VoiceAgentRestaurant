@@ -27,7 +27,9 @@ FROM python:3.12.16-slim-bookworm AS runtime
 RUN groupadd --system --gid 10001 app  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 # The voice activity model, at the path that VOICE_MODEL_DIR=/app/models expects. The
-# service checks the file again when it starts.
+# service checks the file again when it starts. The folder is made first: --chmod would
+# also apply to folders that ADD makes, and nobody could enter them.
+RUN mkdir -p /app/models/silero-vad/v6.3
 ADD --checksum=sha256:f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31 --chmod=444 \
   https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/silero_vad.onnx /app/models/silero-vad/v6.3/silero_vad.onnx
 COPY --from=builder --chown=app:app /app/.venv /app/.venv

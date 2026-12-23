@@ -4,7 +4,7 @@ A Hinglish voice agent that takes restaurant orders: guests speak their order fr
 
 The demo restaurant, **Chulha & Co.**, is fictional. Payments run in Razorpay test mode only.
 
-> Status: ordering by voice, WhatsApp confirmation, payment links, the kitchen screen and the automations are built and tested with fakes. Live calls with paid providers have not been made yet. What is verified and what is not: [`docs/HANDOFF.md`](docs/HANDOFF.md).
+> Status: ordering by voice, WhatsApp confirmation, payment links, the kitchen screen and the automations are built and tested with fakes. Live calls with paid providers have not been made yet, and the AWS stack is described and tested but not running. What is verified and what is not: [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 ## Architecture
 
@@ -30,10 +30,11 @@ scripts/dev.sh stop     # stop the services (infra keeps running)
 scripts/test.sh         # unit + integration tests against a real Postgres
 scripts/e2e.sh          # one spoken order through all six services, no keys needed
 scripts/lint.sh         # ruff, mypy, eslint, tsc, line endings, gitleaks
+scripts/infra-check.sh  # the AWS stack, planned against a pretend AWS
 scripts/db-reset.sh     # drop and recreate the local database (refuses non-local DSNs)
 ```
 
-The first run creates `.env` from `.env.example` with fresh random secrets.
+The first run creates `.env` from `.env.example` with fresh random secrets. To run it on AWS (about $0.18 an hour, paused between demos): [`docs/aws.md`](docs/aws.md).
 
 ## One call, one trace
 

@@ -26,6 +26,8 @@ Multi-region, autoscaling beyond basic rules.
 
 ## Definition of done
 
+The code is written and checked without an account (HANDOFF, P13). The boxes wait for the first run on a real account (`docs/aws.md`).
+
 - [ ] A full voice order end to end on the AWS stack.
 - [ ] Budget alarm fires in a test (lower the threshold temporarily).
 - [ ] `aws-down.sh` leaves only cheap resources, listed in HANDOFF with their monthly cost.

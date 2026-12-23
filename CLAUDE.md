@@ -103,6 +103,8 @@ Order status: `placed → accepted → preparing → ready → completed`; `plac
 | `scripts/lint.sh` | ruff, mypy, eslint, tsc, gitleaks |
 | `scripts/db-reset.sh` | Drop and recreate the local DB; **refuses** any non-localhost DSN |
 | `scripts/eval.sh <suite>` | Run an eval suite; writes `evals/results/<suite>/<timestamp>.json` |
+| `scripts/infra-check.sh` | Check `infra/aws` without an AWS account: format, schema, plan tests |
+| `scripts/aws-{setup,secrets,up,down}.sh` | Create, fill, start and pause the AWS stack; asks before it costs or removes anything (`docs/aws.md`) |
 | `scripts/report.sh` | Regenerate README tables from the latest eval results |
 
 ---
