@@ -17,26 +17,27 @@ State on 2026-12-23. Work on branch **`phase/p11-n8n-automations`**: it was cut 
 | P08 Whisper fine-tune | Not started | Blocked: needs P02's recordings |
 | P09 WhatsApp & payment links | Built, tested with fakes + real Postgres & Redis | Owner: WhatsApp Business test number + templates, Razorpay test keys, stable tunnel (DoD box 1) |
 | P10 staff console & live kitchen screen | Built, tested with fakes + real Postgres & Redis | Owner: Google OAuth client + staff email allowlists for live sign-in check in a browser |
-| P11 n8n automations | Built, run on a real n8n with dry-run messages | Owner: the consent decision for cart reminders (DoD box 3), WhatsApp templates, optional Telegram bot |
+| P11 n8n automations | Done, run on a real n8n with dry-run messages | Owner: WhatsApp templates and an optional Telegram bot, to see real messages |
 | P12–P15 | Not started | **P12 is next** (see Next) |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 788 passed and 10 skipped with the eval extras installed, web 35, gateway 43 + 1 opt-in live test) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 786 passed and 10 skipped with the eval extras installed, web 35, gateway 42 + 1 opt-in live test) and `scripts/lint.sh`.
 
 ## P11: n8n automations
 
 Built on branch `phase/p11-n8n-automations` (cut from `phase/p10-staff-console`). Setup, commands and failure behaviour: `docs/n8n.md`.
 
-- **Core**: migration `0006` (`carts.abandoned_nudged_at`); `GET /reports/daily`, `GET /carts/abandoned`, `POST /carts/{id}/nudge-claim`, `POST /webhooks/n8n/dedupe`; the outbox relay sends `order.status_changed` to n8n, signed. n8n has its own caller token and gets 403 on carts, orders and phone numbers.
-- **Gateway**: `POST /internal/notify` (HMAC over the raw body; consent and provider checks, then dedupe, then send); Telegram client; three new WhatsApp templates. In dev without credentials it logs a dry run.
+- **Core** (no migration): `GET /reports/daily`, `POST /webhooks/n8n/dedupe`; the outbox relay sends `order.status_changed` to n8n, signed. n8n has its own caller token and gets 403 on carts, orders and phone numbers.
+- **Gateway**: `POST /internal/notify` (HMAC over the raw body; consent and provider checks, then dedupe, then send); Telegram client; two new WhatsApp templates. In dev without credentials it logs a dry run.
 - **Voice**: `POST /internal/retention` runs the retention sweep for n8n.
-- **n8n**: five workflows in `n8n/workflows/`, loaded by `scripts/n8n-import.sh`.
+- **n8n**: four workflows in `n8n/workflows/`, loaded by `scripts/n8n-import.sh`.
+- **Dropped**: the abandoned-cart reminder (built, then removed on 2026-12-23). Meta classes cart reminders as marketing, and guests consent only to their order confirmation and payment link. Reasons in DECISIONS and RETRO.
 
 | DoD item | Status | Evidence (2026-12-23, a separate compose project with an empty Postgres and n8n 2.50.7, plus core, gateway and voice) |
 |---|---|---|
-| Each workflow runs against the local stack | Done, dry run | Order status through the relay and webhook; digest, nudge and retention through `n8n execute`; error alerts fired by two rejected signatures; the nudge also fired on its own 15-minute schedule. Retention deleted a 40-day-old call with its recording and kept a 1-day-old one |
-| Replaying the same trigger sends one message | Done, dry run | Status event delivered twice, digest and nudge run twice: one dry-run send each. With real sends only against fakes: `services/gateway/test/internal-notify.test.ts` |
-| No nudge goes to a cart without recorded consent | **Open** | The rule holds (`services/core/tests/test_automations_api.py`; in the live run a cart with withdrawn consent and one with no contact were skipped). But guests consent only to their order confirmation and payment link, and Meta classes cart reminders as marketing, so the nudge stays unpublished |
-| Workflows re-import cleanly into an empty n8n | Done | `scripts/n8n-import.sh --publish`: 5 imported into an empty n8n; a second run updated the same 5 |
+| Each workflow runs against the local stack | Done, dry run | Order status through the relay and webhook; digest and retention through `n8n execute`; error alerts fired by two rejected signatures. The schedule trigger was seen firing by itself on the since-removed 15-minute workflow. Retention deleted a 40-day-old call with its recording and kept a 1-day-old one |
+| Replaying the same trigger sends one message | Done, dry run | Status event delivered twice, digest run twice: one dry-run send each. With real sends only against fakes: `services/gateway/test/internal-notify.test.ts` |
+| No nudge goes to a cart without recorded consent | No longer applies | The nudge was dropped, so no such message exists |
+| Workflows re-import cleanly into an empty n8n | Done | `scripts/n8n-import.sh --publish`: 4 imported into an empty n8n; a second run updated the same 4 |
 
 Also seen: with n8n stopped during a status change, the relay retried and the message went out once after n8n came back.
 
@@ -368,9 +369,9 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 
 Waiting on Kumar for **P11**:
 
-1. **Cart reminders (DoD box 3)**: either ask guests separately whether they want reminders (a second checkbox on `/call`, a question in the voice flow, a stored answer that core checks), or drop the nudge. Until then leave out `--with-nudges`.
-2. To receive the digest and error alerts: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`, or `OWNER_WHATSAPP_PHONE` once WhatsApp works.
-3. To switch the automations on in the dev stack: `scripts/n8n-import.sh --publish`. This also starts the daily deletion of calls and recordings older than `RETENTION_DAYS`.
+1. To receive the digest and error alerts: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env`, or `OWNER_WHATSAPP_PHONE` once WhatsApp works.
+2. To switch the automations on in the dev stack: `scripts/n8n-import.sh --publish`. This also starts the daily deletion of calls and recordings older than `RETENTION_DAYS`.
+3. **Consent wording before real WhatsApp messages**: `/call` and the voice flow ask only about "order confirmation and payment link", but `order-status-notify` also sends accepted / preparing / ready / cancelled. Add "order updates" to both texts, or leave `N8N_ORDER_STATUS_WEBHOOK_URL` empty (its default) so no status message is sent.
 
 Waiting on Kumar for **P10**: Google OAuth client (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), `STAFF_OWNER_EMAILS`, and `STAFF_KITCHEN_EMAILS` in `.env` for a live browser sign-in walkthrough of `/kitchen`, `/kitchen/menu`, `/owner`, and `/owner/calls`.
 
@@ -405,7 +406,7 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - Tighten cart/order callers to the services that really call them now that the agent graph is fixed (the agent reaches core only through MCP; voice and gateway call the agent).
 - Agent replies stream per sentence; if P06 latency needs it, stream the first sentence's tokens to TTS.
 - Menu search: compound words heard without a space ("फिशकरी", "बटनान") are not split; consider a joined-term trigram match with new dev examples. Generic aliases (`lassi` → sweet lassi) decide short fragments; revisit with the restaurant. Cross-encoder rerank only if a future eval shows a gain.
-- Cart `abandoned` status is in the schema but nothing sets it yet (needs a scheduled job in n8n, not an in-process scheduler; the P11 nudge only stamps `abandoned_nudged_at`).
+- Cart `abandoned` status is in the schema but nothing sets it yet (needs a scheduled job in n8n, not an in-process scheduler).
 - Notifications (P11): a provider error after the event is recorded loses that message. If that matters for "ready", let the gateway release the event on a definite failure.
 - n8n webhook (P13): every unsigned request to a reachable webhook raises an error alert; keep n8n off the public edge or rate-limit it.
 - Outbox relay: publish to Redis first for the whole batch, so slow deliveries cannot delay the kitchen screen.

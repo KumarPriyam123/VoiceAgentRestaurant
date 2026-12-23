@@ -17,7 +17,7 @@ Sixteen phases, each ending in something that runs and a test that proves its fa
 | P08 | Whisper fine-tune | LoRA-tuned Whisper for Hinglish dish names, served in pipeline A | P02, P06 |
 | P09 | WhatsApp and payment links | Template confirmations, Razorpay test links, verified webhooks | P01, P05 |
 | P10 | Staff console and kitchen screen | Google sign-in, live kitchen board, availability toggle, call log | P09 |
-| P11 | n8n automations | Status messages, daily digest, abandoned-cart nudge, error alerts | P09, P10 |
+| P11 | n8n automations | Status messages, daily digest, call retention, error alerts | P09, P10 |
 | P12 | Observability, cost and eval reports | Traces across services, cost per call, README tables from scripts | P07, P11 |
 | P13 | AWS deployment | Terraform, ECS Fargate, RDS, S3, SQS, OIDC deploys, cost controls | P12 |
 | P14 | Demo hardening and portfolio | Public demo with spend caps, privacy page, README, video, case study | P13 |
