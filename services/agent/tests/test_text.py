@@ -2,7 +2,7 @@
 
 import pytest
 
-from orderbol_agent.text import Speaker, detect_language, route_by_rules
+from orderbol_agent.text import Language, Speaker, detect_language, route_by_rules, template
 from orderbol_core.domain.readback import format_inr
 from orderbol_ordering.rules import gate_by_rules, inr, unsafe_allergen_claim
 
@@ -110,3 +110,21 @@ def test_speaker_streams_two_guarded_sentences() -> None:
 @pytest.mark.parametrize("paise", [0, 5, 6000, 29050, 123456789, 100000000])
 def test_money_matches_core(paise: int) -> None:
     assert inr(paise) == format_inr(paise)
+
+
+@pytest.mark.parametrize("key", ["phone_ask", "phone_readback", "phone_saved"])
+@pytest.mark.parametrize(
+    ("language", "messages"),
+    [
+        ("en", ("order confirmation", "order updates", "payment link")),
+        ("hinglish", ("order confirmation", "order updates", "payment link")),
+        ("hi", ("ऑर्डर कन्फ़र्मेशन", "ऑर्डर अपडेट", "पेमेंट लिंक")),
+    ],
+)
+def test_whatsapp_consent_names_every_message_we_send(
+    key: str, language: Language, messages: tuple[str, ...]
+) -> None:
+    """A yes covers only what the guest was told: confirmation, status updates, link (I7)."""
+    spoken = template(key, language, digits="9 8 7 6 5, 4 3 2 1 0")
+    for message in messages:
+        assert message in spoken

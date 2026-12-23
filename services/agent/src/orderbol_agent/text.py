@@ -233,31 +233,40 @@ _TEMPLATES: dict[str, dict[Language, str]] = {
         "hinglish": "Maaf kijiye, abhi kuch dikkat aa rahi hai.",
         "hi": "माफ़ कीजिए, अभी कुछ दिक्कत आ रही है।",
     },
+    # The guest agrees to exactly what these name (I7): keep them in step with the
+    # messages the gateway sends, and with WHATSAPP_CONSENT_TEXT in apps/web.
     "phone_ask": {
         "en": (
             "Please tell me your 10-digit WhatsApp number so I can send your order "
-            "confirmation and payment link."
+            "confirmation, order updates and payment link."
         ),
         "hinglish": (
-            "WhatsApp confirmation aur payment link ke liye apna 10-digit number bataiye."
+            "WhatsApp par order confirmation, order updates aur payment link ke liye "
+            "apna 10-digit number bataiye."
         ),
-        "hi": "व्हाट्सएप कन्फ़र्मेशन और पेमेंट लिंक के लिए अपना 10 अंकों का नंबर बताइए।",
+        "hi": ("व्हाट्सएप पर ऑर्डर कन्फ़र्मेशन, ऑर्डर अपडेट और पेमेंट लिंक के लिए अपना 10 अंकों का नंबर बताइए।"),
     },
     "phone_readback": {
         "en": (
-            "Your WhatsApp number is {digits}. Should I send your order confirmation "
-            "and payment link there?"
+            "Your WhatsApp number is {digits}. Should I send your order confirmation, "
+            "order updates and payment link there?"
         ),
         "hinglish": (
-            "Aapka WhatsApp number {digits} hai. Kya main is par order confirmation "
-            "aur payment link bhej doon?"
+            "Aapka WhatsApp number {digits} hai. Kya main is par order confirmation, "
+            "order updates aur payment link bhej doon?"
         ),
-        "hi": ("आपका व्हाट्सएप नंबर {digits} है। क्या मैं इस पर ऑर्डर कन्फ़र्मेशन और पेमेंट लिंक भेज दूँ?"),
+        "hi": ("आपका व्हाट्सएप नंबर {digits} है। क्या मैं इस पर ऑर्डर कन्फ़र्मेशन, ऑर्डर अपडेट और पेमेंट लिंक भेज दूँ?"),
     },
     "phone_saved": {
-        "en": "Got it, we will send your order confirmation and payment link on WhatsApp.",
-        "hinglish": "Theek hai, aapko WhatsApp par order confirmation aur payment link mil jayega.",
-        "hi": "ठीक है, आपको व्हाट्सएप पर ऑर्डर कन्फ़र्मेशन और पेमेंट लिंक मिल जाएगा।",
+        "en": (
+            "Got it, we will send your order confirmation, order updates and payment link "
+            "on WhatsApp."
+        ),
+        "hinglish": (
+            "Theek hai, aapko WhatsApp par order confirmation, order updates aur payment "
+            "link mil jayenge."
+        ),
+        "hi": ("ठीक है, आपको व्हाट्सएप पर ऑर्डर कन्फ़र्मेशन, ऑर्डर अपडेट और पेमेंट लिंक मिल जाएँगे।"),
     },
     "phone_cancelled": {
         "en": (

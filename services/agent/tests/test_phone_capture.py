@@ -36,6 +36,7 @@ async def test_voice_phone_capture_reads_digits_back_and_saves_only_after_yes(
     # Guest speaks the right number, then says "haan" -> saved hashed + encrypted.
     r4 = await agent.run(tid, "98111 22233")
     assert "9 8 1 1 1, 2 2 2 3 3" in r4["reply"]
+    assert "order updates" in r4["reply"]
     assert await fetch_all(db, select(guest_contacts)) == []
 
     r5 = await agent.run(tid, "haan")

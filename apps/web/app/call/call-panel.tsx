@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { upsample, type PlaybackEvent } from "../../public/worklets/pcm.js";
-import { canSubmitWhatsappContact, normalizeWhatsappPhone } from "@/call/phone";
+import { canSubmitWhatsappContact, normalizeWhatsappPhone, WHATSAPP_CONSENT_TEXT } from "@/call/phone";
 import { parseServerMessage, type AudioHeader, type ClientMessage } from "@/call/protocol";
 import { offerCall, type RealtimePeer } from "@/call/realtime";
 import { callUrl, initialView, reduce, rupees, type Pipeline } from "@/call/state";
@@ -254,7 +254,7 @@ export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
           Your microphone turns on after this notice has played.
         </div>
         <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
-          <p className="font-medium text-stone-900">WhatsApp confirmation &amp; payment link (optional)</p>
+          <p className="font-medium text-stone-900">WhatsApp updates &amp; payment link (optional)</p>
           <div className="mt-2 flex flex-col gap-2">
             <input
               type="tel"
@@ -279,9 +279,7 @@ export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
                 }}
                 className="mt-1"
               />
-              <span>
-                Send my order confirmation and test-mode payment link on WhatsApp (stored encrypted).
-              </span>
+              <span>{WHATSAPP_CONSENT_TEXT}</span>
             </label>
             {active ? (
               <div>
@@ -297,7 +295,7 @@ export function CallPanel({ wsUrl, table, pipeline, script }: Props) {
             {phoneError ? <p className="text-xs text-red-700">{phoneError}</p> : null}
             {view.contactMasked ? (
               <p className="text-xs text-green-800">
-                WhatsApp confirmation enabled for {view.contactMasked}.
+                WhatsApp updates enabled for {view.contactMasked}.
               </p>
             ) : null}
           </div>

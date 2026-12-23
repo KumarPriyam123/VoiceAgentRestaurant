@@ -3,6 +3,13 @@
 const INDIAN_10 = /^[6-9]\d{9}$/;
 const E164_DIGITS = /^[1-9]\d{10,14}$/;
 
+/**
+ * What the guest agrees to by ticking the box. It must name every WhatsApp message the
+ * gateway sends; the voice flow says the same (services/agent, text.py).
+ */
+export const WHATSAPP_CONSENT_TEXT =
+  "Send my order confirmation, order updates and test-mode payment link on WhatsApp (stored encrypted).";
+
 /** Return normalized digits (e.g. "919876543210") or null if invalid. */
 export function normalizeWhatsappPhone(raw: string): string | null {
   const cleaned = raw.trim();

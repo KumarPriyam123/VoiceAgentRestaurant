@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { canSubmitWhatsappContact, normalizeWhatsappPhone } from "../src/call/phone";
+import {
+  canSubmitWhatsappContact,
+  normalizeWhatsappPhone,
+  WHATSAPP_CONSENT_TEXT,
+} from "../src/call/phone";
 import { parseServerMessage } from "../src/call/protocol";
 import { initialView, reduce } from "../src/call/state";
 
@@ -25,5 +29,11 @@ describe("web WhatsApp phone capture & consent", () => {
     expect(msg).not.toBeNull();
     const next = reduce(initialView, { type: "server", message: msg! });
     expect(next.contactMasked).toBe("**********10");
+  });
+
+  it("names every WhatsApp message the guest agrees to receive", () => {
+    for (const message of ["order confirmation", "order updates", "payment link"]) {
+      expect(WHATSAPP_CONSENT_TEXT).toContain(message);
+    }
   });
 });
