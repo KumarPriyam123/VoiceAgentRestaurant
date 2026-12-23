@@ -100,6 +100,7 @@ def score(script: Script, scripted: ScriptedCall, menu: MenuIndex) -> dict[str, 
             ms for m in marks if (ms := stage_durations(m).get(LATENCY_STAGE)) is not None
         ],
         "cost_paise": call["cost_estimate_paise"],
+        "prices_as_of": (call.get("usage") or {}).get("prices_as_of"),
         "repeats": scripted.repeats,
     }
 

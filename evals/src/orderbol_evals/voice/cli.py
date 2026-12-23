@@ -97,6 +97,9 @@ def build_run(
             "sha256": hashlib.sha256(SCRIPTS.read_bytes()).hexdigest(),
         },
         "missing": missing(scripts, found),
+        "prices_as_of": sorted(
+            {s["prices_as_of"] for scores in calls.values() for s in scores if s["prices_as_of"]}
+        ),
         "summaries": [summarize(p, scores) for p, scores in calls.items()],
         "calls": calls,
     }

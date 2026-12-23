@@ -58,17 +58,48 @@ const menuSearchSchema = z.object({
         config: z.string(),
         recall_at_5: z.number().nullable().optional(),
         mrr: z.number().nullable().optional(),
-        filter_violations: z.number().nullable().optional(),
+        violations: z.number().nullable().optional(),
       }),
     )
     .optional(),
 });
 
-const genericSuiteSchema = z.object({
-  suite: z.string(),
+const quantilesSchema = z.object({ p50: z.number().nullable(), p95: z.number().nullable() });
+
+const agentSchema = z.object({
+  suite: z.literal("agent"),
   created_at: z.string(),
-  summary: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).optional(),
+  summaries: z
+    .array(
+      z.object({
+        models: z.object({ large: z.string() }),
+        exact_cart_match: z.number().nullable(),
+        readback_compliance: z.number().nullable(),
+        unsafe_claims_spoken: z.number(),
+        turn_ms: quantilesSchema,
+      }),
+    )
+    .min(1),
 });
+
+const voiceSchema = z.object({
+  suite: z.literal("voice"),
+  created_at: z.string(),
+  summaries: z
+    .array(
+      z.object({
+        pipeline: z.string(),
+        calls: z.number(),
+        cart_match: z.number(),
+        latency_ms: quantilesSchema,
+        mean_cost_paise: z.number().nullable(),
+      }),
+    )
+    .min(1),
+});
+
+const pct = (rate: number | null): number | null =>
+  rate === null ? null : Math.round(rate * 1000) / 10;
 
 async function allJsonFiles(dir: string): Promise<Array<{ name: string; content: unknown }>> {
   let entries: string[];
@@ -161,35 +192,53 @@ export async function readLatestEvals(resultsRoot: string): Promise<LatestEvalsS
                   ? Math.round(hybrid.recall_at_5 * 1000) / 10
                   : null,
               mrr: hybrid.mrr ?? null,
-              filter_violations: hybrid.filter_violations ?? null,
+              filter_violations: hybrid.violations ?? null,
             }
           : {},
       };
     }
   }
 
-  const readGeneric = (
-    files: Array<{ name: string; content: unknown }>,
-    suite: string,
-    label: string,
-  ): SuiteHeadline | null => {
-    const latest = files.at(-1);
-    if (!latest) return null;
-    const parsed = genericSuiteSchema.safeParse(latest.content);
-    if (!parsed.success) return null;
-    return {
-      suite,
-      file: latest.name,
-      created_at: parsed.data.created_at,
-      audio_label: label,
-      metrics: parsed.data.summary ?? {},
+  // One set of figures per compared model or pipeline, each named after it.
+  let agent: SuiteHeadline | null = null;
+  const latestAgent = agentFiles.at(-1);
+  const agentRun = agentSchema.safeParse(latestAgent?.content);
+  if (latestAgent && agentRun.success) {
+    agent = {
+      suite: "agent",
+      file: latestAgent.name,
+      created_at: agentRun.data.created_at,
+      audio_label: "scripted text conversations",
+      metrics: Object.fromEntries(
+        agentRun.data.summaries.flatMap((m) => [
+          [`${m.models.large} exact_cart_pct`, pct(m.exact_cart_match)],
+          [`${m.models.large} readback_pct`, pct(m.readback_compliance)],
+          [`${m.models.large} unsafe_allergy_claims`, m.unsafe_claims_spoken],
+          [`${m.models.large} turn_p95_ms`, m.turn_ms.p95],
+        ]),
+      ),
     };
-  };
+  }
 
-  return {
-    asr,
-    menu_search: menuSearch,
-    agent: readGeneric(agentFiles, "agent", "scripted text conversations"),
-    voice: readGeneric(voiceFiles, "voice", "live voice calls"),
-  };
+  let voice: SuiteHeadline | null = null;
+  const latestVoice = voiceFiles.at(-1);
+  const voiceRun = voiceSchema.safeParse(latestVoice?.content);
+  if (latestVoice && voiceRun.success) {
+    voice = {
+      suite: "voice",
+      file: latestVoice.name,
+      created_at: voiceRun.data.created_at,
+      audio_label: "live calls spoken by a person",
+      metrics: Object.fromEntries(
+        voiceRun.data.summaries.flatMap((v): [string, number | string | null][] => [
+          [`${v.pipeline} cart_match`, `${String(v.cart_match)}/${String(v.calls)}`],
+          [`${v.pipeline} p50_ms`, v.latency_ms.p50],
+          [`${v.pipeline} p95_ms`, v.latency_ms.p95],
+          [`${v.pipeline} mean_cost_paise`, v.mean_cost_paise],
+        ]),
+      ),
+    };
+  }
+
+  return { asr, menu_search: menuSearch, agent, voice };
 }

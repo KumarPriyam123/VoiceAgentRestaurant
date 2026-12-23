@@ -12,7 +12,7 @@ from orderbol_evals.asr import cli as asr_cli
 from orderbol_evals.asr.manifest import read_manifest, write_manifest
 from orderbol_evals.asr.paths import ASR_DIR, REPO_ROOT
 from orderbol_evals.asr.speakers import add_test_speaker, load_consent_text, record_consent
-from orderbol_evals.cli import EXIT_NOT_IMPLEMENTED, build_parser, main
+from orderbol_evals.cli import build_parser, main
 from orderbol_evals.settings import Settings
 
 
@@ -142,8 +142,3 @@ def test_real_audio_never_reaches_elevenlabs_before_training_is_off(
     )
     assert code == asr_cli.EXIT_FAILED
     assert len(asked) == 1
-
-
-@pytest.mark.parametrize("suite", ["all"])
-def test_other_suites_still_unbuilt(suite: str) -> None:
-    assert main(["run", suite]) == EXIT_NOT_IMPLEMENTED
