@@ -1,0 +1,148 @@
+{
+  "id": "orderbolOpsAlerts01",
+  "name": "ops-alerts",
+  "active": false,
+  "nodes": [
+    {
+      "id": "a1000001-0000-4000-8000-000000000001",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1000001-0000-4000-8000-000000000009",
+      "name": "Run Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 480],
+      "parameters": {}
+    },
+    {
+      "id": "a1000001-0000-4000-8000-000000000002",
+      "name": "Fetch Ops Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.N8N_CORE_URL + '/reports/ops' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "={{ 'Bearer ' + $env.INTERNAL_TOKEN_N8N }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000001-0000-4000-8000-000000000003",
+      "name": "Sign Each Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET;\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not set');\nconst report = $input.first().json;\n// Core decides what is worth an alert. No alerts: no items, and nothing is sent.\nreturn (report.alerts || []).map((alert) => {\n  const raw_body = JSON.stringify({ event_id: alert.event_id, kind: 'ops_alert', code: alert.code, text: alert.text });\n  const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw_body, 'utf8').digest('hex');\n  return { json: { raw_body, signature } };\n});"
+      }
+    },
+    {
+      "id": "a1000001-0000-4000-8000-000000000004",
+      "name": "Send Alert via Gateway",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_GATEWAY_URL + '/internal/notify' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-orderbol-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw_body }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run Now": {
+      "main": [
+        [
+          {
+            "node": "Fetch Ops Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Fetch Ops Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Ops Report": {
+      "main": [
+        [
+          {
+            "node": "Sign Each Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Each Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert via Gateway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "orderbolErrorAlerts01"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000005",
+  "meta": {
+    "instanceId": "orderbol-local"
+  },
+  "tags": []
+}

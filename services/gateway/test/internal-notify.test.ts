@@ -107,6 +107,18 @@ describe("POST /internal/notify (HMAC-signed n8n notifications, I8)", () => {
     expect(((await postSigned(app, alert)).body as { status: string }).status).toBe("duplicate");
     expect(telegram.messages).toHaveLength(2);
 
+    // A health alert (P12) keeps its event_id while it stays true: one message, not many.
+    const slow = {
+      event_id: "ops:voice_latency:2026-12-24T09",
+      kind: "ops_alert",
+      code: "voice_latency",
+      text: "Guests wait up to 5.0 s for an answer.",
+    };
+    expect(((await postSigned(app, slow)).body as { status: string }).status).toBe("sent");
+    expect(((await postSigned(app, slow)).body as { status: string }).status).toBe("duplicate");
+    expect(telegram.messages).toHaveLength(3);
+    expect(telegram.messages[2]).toContain("Guests wait up to 5.0 s");
+
     // Local dev dry-run when neither Telegram nor WhatsApp is configured.
     const dry = makeTestGateway({ deps: { whatsapp: null, telegram: null } });
     const dryRes = await postSigned(dry.app, alert);

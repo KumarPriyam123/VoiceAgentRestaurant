@@ -14,6 +14,7 @@ Workflow JSON files in `n8n/workflows/` contain **zero secrets or credentials**.
 | `daily-digest.json` | `orderbolDailyDigest01` | Cron `0 23 * * *` (`Asia/Kolkata`) | `core GET /reports/daily` (`INTERNAL_TOKEN_N8N`) → formats summary → signs + POSTs `gateway /internal/notify` |
 | `error-alerts.json` | `orderbolErrorAlerts01` | `Error Trigger` (set as `errorWorkflow` on the other workflows) | Formats error details (no phone numbers) → signs + POSTs `gateway /internal/notify` |
 | `call-retention.json` | `orderbolCallRetain001` | Cron `30 3 * * *` (`Asia/Kolkata`) | `voice POST /internal/retention` (`INTERNAL_TOKEN_N8N`) to enforce `RETENTION_DAYS` (I7) |
+| `ops-alerts.json` | `orderbolOpsAlerts01` | Every 15 minutes | `core GET /reports/ops` (`INTERNAL_TOKEN_N8N`) → signs + POSTs each alert to `gateway /internal/notify` (Telegram). The rules and limits (`ALERT_*`) are in core; an alert that stays true is one message per hour, or per day for spend |
 
 ---
 
@@ -23,7 +24,7 @@ Workflow JSON files in `n8n/workflows/` contain **zero secrets or credentials**.
 
 | Key | Purpose | Required for local dry-run? |
 |---|---|---|
-| `INTERNAL_TOKEN_N8N` | Least-privilege bearer token for n8n → core (`/reports/daily`) and voice (`/internal/retention`) | Auto-generated |
+| `INTERNAL_TOKEN_N8N` | Least-privilege bearer token for n8n → core (`/reports/daily`, `/reports/ops`) and voice (`/internal/retention`) | Auto-generated |
 | `N8N_WEBHOOK_SECRET` | Shared HMAC-SHA256 secret for `X-OrderBol-Signature` on core → n8n and n8n → gateway `/internal/notify` | Auto-generated |
 | `N8N_ORDER_STATUS_WEBHOOK_URL` | Lets core's outbox relay push status transitions to n8n. Write the port out, for example `http://127.0.0.1:5678/webhook/order-status-notify` (use your `N8N_HOST_PORT`): the scripts do not expand `${...}` in `.env` | Optional |
 | `N8N_CORE_URL` / `N8N_GATEWAY_URL` / `N8N_VOICE_URL` | Host URLs reached from inside the n8n container (defaults use `host.docker.internal`) | Pre-filled |
@@ -51,7 +52,7 @@ There is no cart reminder: Meta classes one as a [marketing message](https://dev
    ```bash
    scripts/n8n-import.sh --publish
    ```
-   Publishing turns on the schedules, including `call-retention`, which **deletes** calls and recordings older than `RETENTION_DAYS`. Without `--publish` the workflows are only loaded. Running the script again updates the same four workflows.
+   Publishing turns on the schedules, including `call-retention`, which **deletes** calls and recordings older than `RETENTION_DAYS`. Without `--publish` the workflows are only loaded. Running the script again updates the same five workflows.
 3. To send order status changes from core's outbox relay, set `N8N_ORDER_STATUS_WEBHOOK_URL` in `.env` (see the table above) and restart `core`.
 4. To run a scheduled workflow now, press **Execute workflow** in the editor (it starts from the `Run Now` node), or use the CLI. The running n8n already holds the default task-broker port, so the CLI needs another one:
    ```bash

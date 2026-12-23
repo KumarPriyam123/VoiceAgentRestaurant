@@ -41,7 +41,8 @@ grep -q "Successfully imported ${expected} workflow" <<<"$import_log" \
 if [[ "$PUBLISH" == "1" ]]; then
   info "publishing workflows"
   # Publish error-alerts first so workflows referencing it as errorWorkflow resolve cleanly.
-  for id in orderbolErrorAlerts01 orderbolStatusNotify1 orderbolDailyDigest01 orderbolCallRetain001; do
+  for id in orderbolErrorAlerts01 orderbolStatusNotify1 orderbolDailyDigest01 orderbolCallRetain001 \
+    orderbolOpsAlerts01; do
     dc exec -T n8n n8n publish:workflow --id="$id"
   done
 fi

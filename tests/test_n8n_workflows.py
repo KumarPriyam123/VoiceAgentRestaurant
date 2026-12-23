@@ -12,6 +12,7 @@ EXPECTED_FILES = {
     "daily-digest.json",
     "error-alerts.json",
     "call-retention.json",
+    "ops-alerts.json",
 }
 ENV_REF_RE = re.compile(r"\$env\.([A-Z][A-Z0-9_]*)")
 FORBIDDEN_SECRET_PATTERNS = (
@@ -91,4 +92,4 @@ def test_scheduled_workflows_can_also_be_run_now() -> None:
         manual = by_type.get("n8n-nodes-base.manualTrigger")
         assert manual is not None, name
         assert connections[manual] == connections[schedule], name
-    assert scheduled == 2
+    assert scheduled == 3

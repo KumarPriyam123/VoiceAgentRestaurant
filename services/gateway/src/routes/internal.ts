@@ -41,6 +41,12 @@ const notifyBodySchema = z.discriminatedUnion("kind", [
     node_name: z.string().max(200).optional(),
     message: z.string().min(1).max(1000),
   }),
+  z.object({
+    event_id: z.string().min(1).max(256),
+    kind: z.literal("ops_alert"),
+    code: z.string().min(1).max(64),
+    text: z.string().min(1).max(1000),
+  }),
 ]);
 
 export type InternalEventsDeps = {
@@ -193,7 +199,7 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
         return;
       }
 
-      // error_alert
+      // error_alert and ops_alert: to the owner, on Telegram
       if (isProd && !deps.telegram) {
         res.status(503).json({ error: "telegram_not_configured" });
         return;
@@ -203,22 +209,27 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
         res.status(200).json({ status: "duplicate", kind: payload.kind });
         return;
       }
-      const alertText = [
-        `OrderBol n8n workflow error: ${payload.workflow_name}`,
-        `Execution: ${payload.execution_id}`,
-        ...(payload.node_name ? [`Node: ${payload.node_name}`] : []),
-        `Message: ${payload.message}`,
-      ].join("\n");
+      const alertText =
+        payload.kind === "ops_alert"
+          ? `OrderBol alert: ${payload.text}`
+          : [
+              `OrderBol n8n workflow error: ${payload.workflow_name}`,
+              `Execution: ${payload.execution_id}`,
+              ...(payload.node_name ? [`Node: ${payload.node_name}`] : []),
+              `Message: ${payload.message}`,
+            ].join("\n");
+      const about =
+        payload.kind === "ops_alert"
+          ? { code: payload.code }
+          : {
+              workflow_name: payload.workflow_name,
+              execution_id: payload.execution_id,
+              node_name: payload.node_name,
+            };
       if (!deps.telegram) {
         deps.logger.error(
-          {
-            kind: payload.kind,
-            event_id: payload.event_id,
-            workflow_name: payload.workflow_name,
-            execution_id: payload.execution_id,
-            node_name: payload.node_name,
-          },
-          "dry-run n8n error alert (telegram not configured in dev)",
+          { kind: payload.kind, event_id: payload.event_id, ...about },
+          "dry-run owner alert (telegram not configured in dev)",
         );
         res.status(200).json({ status: "dry_run", kind: payload.kind });
         return;
@@ -228,10 +239,10 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
         {
           kind: payload.kind,
           event_id: payload.event_id,
-          workflow_name: payload.workflow_name,
+          ...about,
           message_id: sent.messageId,
         },
-        "sent n8n error alert to telegram",
+        "sent owner alert to telegram",
       );
       res.status(200).json({ status: "sent", kind: payload.kind, message_id: sent.messageId });
     } catch (err) {
