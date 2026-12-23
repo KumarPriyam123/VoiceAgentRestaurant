@@ -1,0 +1,45 @@
+"""The agent and voice services as they run in production, but with a scripted language
+model and fake speech engines: a whole call without a key, a microphone or a rupee.
+
+Started by ``tests/e2e/run.py`` with uvicorn; every other service runs unchanged.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from fastapi import FastAPI
+
+from orderbol_agent import main as agent_main
+from orderbol_agent.llm import FakeLLM, FakeRequest, LLMResponse, call, say
+from orderbol_core.seed import build_rows, load_menu
+from orderbol_voice import main as voice_main
+from orderbol_voice.fakes import FakeStt, FakeTts
+from orderbol_voice.vad import EnergyVad
+
+# What the guest says, turn by turn; the guest in run.py speaks this many times.
+SAID = ("do butter naan dena", "bas itna", "haan")
+MANY_CALLS = 200
+
+
+def _take_the_order(request: FakeRequest) -> LLMResponse:
+    if request.messages[-1]["role"] == "tool":
+        return say("Do butter naan likh liye. Aur kuch?")
+    [naan] = [r["id"] for r in build_rows(load_menu()).items if r["slug"] == "butter-naan"]
+    return call("add_to_cart", item_id=str(naan), qty=2)
+
+
+def agent_app() -> FastAPI:
+    llm = FakeLLM({"router": say("order"), "order": _take_the_order})
+    return agent_main.create_app(llm=llm)
+
+
+def _said() -> Iterator[str]:
+    for _ in range(MANY_CALLS):
+        yield from SAID
+
+
+def voice_app() -> FastAPI:
+    # Delays of the size the real engines have, so that the trace looks like a call.
+    stt, tts = FakeStt(_said(), delay_s=0.25), FakeTts(delay_s=0.15)
+    return voice_main.create_app(stt=stt, tts=tts, vad=EnergyVad)
