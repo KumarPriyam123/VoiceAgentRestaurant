@@ -138,7 +138,7 @@ export class WhatsappMessenger {
     });
   }
 
-  /** Abandoned-cart reminder to a consented guest: approved utility template only. */
+  /** Abandoned-cart reminder to a consented guest: Meta files cart reminders under marketing. */
   async sendAbandonedCartNudge(params: {
     phone: string;
     itemCount: number;

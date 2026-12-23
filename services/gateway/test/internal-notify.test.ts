@@ -157,4 +157,57 @@ describe("POST /internal/notify (HMAC-signed n8n notifications, I8)", () => {
     expect(dryRes.status).toBe(200);
     expect((dryRes.body as { status: string }).status).toBe("dry_run");
   });
+
+  it("in prod, a missing provider answers 503 without using up the event or the cart's one nudge", async () => {
+    const { app, core } = makeTestGateway({
+      env: { APP_ENV: "prod" },
+      deps: { whatsapp: null, telegram: null },
+    });
+    core.setTarget(ORDER_ID, {
+      order: sampleOrder({ id: ORDER_ID, status: "ready" }),
+      consented: true,
+      phone: "919876543210",
+      last_inbound_at: null,
+      payment_link_id: null,
+      payment_link_url: null,
+      payment_link_expires_at: null,
+      placed_notified_at: null,
+      paid_notified_at: null,
+    });
+    core.abandonedCarts.set(CART_ID, {
+      consented: true,
+      phone: "919876543210",
+      itemCount: 2,
+      totalPaise: 52500,
+      nudged: false,
+    });
+    const bodies = [
+      {
+        event_id: `order-status:${ORDER_ID}:ready:3`,
+        kind: "order_status",
+        order_id: ORDER_ID,
+        status: "ready",
+      },
+      { event_id: `abandoned-cart:${CART_ID}`, kind: "abandoned_cart_nudge", cart_id: CART_ID },
+      {
+        event_id: "daily-digest:2026-12-22",
+        kind: "daily_digest",
+        business_date: "2026-12-22",
+        summary_text: "3 orders",
+      },
+      {
+        event_id: "error-alert:exec-7",
+        kind: "error_alert",
+        workflow_name: "daily-digest",
+        execution_id: "exec-7",
+        message: "HTTP 500",
+      },
+    ];
+    for (const body of bodies) {
+      expect((await postSigned(app, body)).status, body.kind).toBe(503);
+    }
+    // Nothing was consumed, so the retry after the configuration is fixed still sends.
+    expect([...core.seenWebhooks]).toEqual([]);
+    expect(core.abandonedCarts.get(CART_ID)?.nudged).toBe(false);
+  });
 });

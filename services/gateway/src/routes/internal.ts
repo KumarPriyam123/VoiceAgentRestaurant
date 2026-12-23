@@ -98,23 +98,26 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
         return;
       }
       const payload = parsed.data;
+      // A missing provider is reported before the event is used up (deduped or claimed),
+      // so the retry after the configuration is fixed still sends the message.
+      const isProd = deps.env.APP_ENV === "prod";
 
       if (payload.kind === "order_status") {
-        const dedupe = await deps.core.dedupeN8nEvent(payload.event_id);
-        if (dedupe.duplicate) {
-          res.status(200).json({ status: "duplicate", kind: payload.kind });
-          return;
-        }
         const target = await deps.core.getWhatsappTarget(payload.order_id);
         if (!target.consented || !target.phone) {
           res.status(200).json({ status: "skipped", reason: "no_whatsapp_consent" });
           return;
         }
+        if (isProd && !deps.messenger) {
+          res.status(503).json({ error: "whatsapp_not_configured" });
+          return;
+        }
+        const dedupe = await deps.core.dedupeN8nEvent(payload.event_id);
+        if (dedupe.duplicate) {
+          res.status(200).json({ status: "duplicate", kind: payload.kind });
+          return;
+        }
         if (!deps.messenger) {
-          if (deps.env.APP_ENV === "prod") {
-            res.status(503).json({ error: "whatsapp_not_configured" });
-            return;
-          }
           deps.logger.info(
             {
               kind: payload.kind,
@@ -149,6 +152,10 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
       }
 
       if (payload.kind === "abandoned_cart_nudge") {
+        if (isProd && !deps.messenger) {
+          res.status(503).json({ error: "whatsapp_not_configured" });
+          return;
+        }
         // Core atomically dedupes event_id, verifies consent, and stamps abandoned_nudged_at.
         const claim = await deps.core.claimCartNudge(payload.cart_id, payload.event_id);
         if (!claim.claimed || !claim.phone) {
@@ -156,10 +163,6 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
           return;
         }
         if (!deps.messenger) {
-          if (deps.env.APP_ENV === "prod") {
-            res.status(503).json({ error: "whatsapp_not_configured" });
-            return;
-          }
           deps.logger.info(
             {
               kind: payload.kind,
@@ -193,6 +196,11 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
       }
 
       if (payload.kind === "daily_digest") {
+        const ownerWhatsapp = deps.messenger !== null && Boolean(deps.env.OWNER_WHATSAPP_PHONE);
+        if (isProd && !deps.telegram && !ownerWhatsapp) {
+          res.status(503).json({ error: "owner_channel_not_configured" });
+          return;
+        }
         const dedupe = await deps.core.dedupeN8nEvent(payload.event_id);
         if (dedupe.duplicate) {
           res.status(200).json({ status: "duplicate", kind: payload.kind });
@@ -214,10 +222,6 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
           channels.push("whatsapp");
         }
         if (channels.length === 0) {
-          if (deps.env.APP_ENV === "prod") {
-            res.status(503).json({ error: "owner_channel_not_configured" });
-            return;
-          }
           deps.logger.info(
             { kind: payload.kind, event_id: payload.event_id, business_date: payload.business_date },
             "dry-run daily digest (no owner channel configured in dev)",
@@ -239,6 +243,10 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
       }
 
       // error_alert
+      if (isProd && !deps.telegram) {
+        res.status(503).json({ error: "telegram_not_configured" });
+        return;
+      }
       const dedupe = await deps.core.dedupeN8nEvent(payload.event_id);
       if (dedupe.duplicate) {
         res.status(200).json({ status: "duplicate", kind: payload.kind });
@@ -251,10 +259,6 @@ export function createInternalRouter(deps: InternalEventsDeps): Router {
         `Message: ${payload.message}`,
       ].join("\n");
       if (!deps.telegram) {
-        if (deps.env.APP_ENV === "prod") {
-          res.status(503).json({ error: "telegram_not_configured" });
-          return;
-        }
         deps.logger.error(
           {
             kind: payload.kind,
