@@ -21,6 +21,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from orderbol_core.api.models import (
+    AbandonedCartListOut,
+    AbandonedCartOut,
     AddLineIn,
     AvailabilityIn,
     CallCreated,
@@ -39,14 +41,19 @@ from orderbol_core.api.models import (
     ContactIn,
     ContactOut,
     CreateCartIn,
+    DailyReportOut,
     DashboardSummaryOut,
     ErrorOut,
     InboundWhatsappIn,
     InboundWhatsappOut,
     MenuItemOut,
     MenuOut,
+    N8nDedupeIn,
+    N8nDedupeOut,
     NotificationIn,
     NotificationOut,
+    NudgeClaimIn,
+    NudgeClaimOut,
     OrderContactOut,
     OrderListOut,
     OrderOut,
@@ -69,6 +76,7 @@ from orderbol_core.api.models import (
     StaffRequestIn,
     StaffRequestOut,
     StageLatency,
+    TopItemOut,
     TransitionIn,
     UpdateLineIn,
     WhatsappTargetOut,
@@ -80,7 +88,7 @@ from orderbol_core.errors import EngineError, InvalidError, ServiceUnavailableEr
 from orderbol_core.schema import ORDER_STATUSES
 from orderbol_core.search import service as search
 from orderbol_core.search.embedder import Embedder
-from orderbol_core.store import calls, carts, contacts, menu, orders
+from orderbol_core.store import automations, calls, carts, contacts, menu, orders
 from orderbol_core.store.outbox import emit, list_events
 from pycommon.auth import InternalAuth
 
@@ -738,9 +746,102 @@ def contact_webhook_router(deps: CoreDeps) -> APIRouter:
     return router
 
 
+def automation_router(deps: CoreDeps) -> APIRouter:
+    """Endpoints for n8n scheduled automations and gateway idempotency (P11)."""
+    router = APIRouter(tags=["automations"], responses=ERRORS)
+    allowed = ("gateway", "n8n") if "n8n" in deps.auth.callers else ("gateway",)
+
+    @router.get("/reports/daily", dependencies=[Depends(deps.auth.require(*allowed))])
+    async def get_daily_report(
+        report_date: Annotated[dt.date | None, Query(alias="date")] = None,
+    ) -> DailyReportOut:
+        """Daily owner digest data (orders, test-mode revenue, calls, top items)."""
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            report = await automations.daily_report(conn, restaurant, report_date=report_date)
+        return DailyReportOut(
+            business_date=report.business_date,
+            orders_count=report.orders_count,
+            by_status=report.by_status,
+            paid_orders=report.paid_orders,
+            cancelled_orders=report.cancelled_orders,
+            test_revenue_paise=report.test_revenue_paise,
+            gross_orders_paise=report.gross_orders_paise,
+            calls_count=report.calls_count,
+            calls_by_outcome=report.calls_by_outcome,
+            top_items=[
+                TopItemOut(name_en=t.name_en, qty=t.qty, revenue_paise=t.revenue_paise)
+                for t in report.top_items
+            ],
+            latency_ms={
+                stage: StageLatency.model_validate(v) for stage, v in report.latency_ms.items()
+            },
+        )
+
+    @router.get("/carts/abandoned", dependencies=[Depends(deps.auth.require(*allowed))])
+    async def get_abandoned_carts(
+        min_age_minutes: Annotated[int, Query(ge=1, le=1440)] = 20,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    ) -> AbandonedCartListOut:
+        """List open carts abandoned >= min_age_minutes with recorded WhatsApp consent (I7)."""
+        cipher = _require_cipher(deps)
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            rows = await automations.list_abandoned_carts(
+                conn, cipher, restaurant, min_age_minutes=min_age_minutes, limit=limit
+            )
+        return AbandonedCartListOut(
+            carts=[
+                AbandonedCartOut(
+                    cart_id=r.cart_id,
+                    channel=r.channel,
+                    table_number=r.table_number,
+                    item_count=r.item_count,
+                    total_paise=r.total_paise,
+                    updated_at=r.updated_at,
+                    masked_phone=r.masked_phone,
+                )
+                for r in rows
+            ]
+        )
+
+    @router.post(
+        "/carts/{cart_id}/nudge-claim",
+        dependencies=[Depends(deps.auth.require(*STAFF))],
+    )
+    async def claim_cart_nudge(cart_id: UUID, body: NudgeClaimIn) -> NudgeClaimOut:
+        """Atomically dedupe + verify consent + stamp abandoned_nudged_at (gateway only)."""
+        cipher = _require_cipher(deps)
+        async with deps.engine.begin() as conn:
+            result = await automations.claim_abandoned_cart_nudge(
+                conn, cipher, cart_id, event_id=body.event_id
+            )
+        return NudgeClaimOut(
+            claimed=result.claimed,
+            reason=result.reason,
+            phone=result.phone,
+            masked_phone=result.masked_phone,
+            item_count=result.item_count,
+            total_paise=result.total_paise,
+            channel=result.channel,
+            table_number=result.table_number,
+        )
+
+    @router.post("/webhooks/n8n/dedupe", dependencies=[Depends(deps.auth.require(*STAFF))])
+    async def dedupe_n8n(body: N8nDedupeIn) -> N8nDedupeOut:
+        """Deduplicate an n8n notification trigger event_id in processed_webhooks (I8)."""
+        async with deps.engine.begin() as conn:
+            duplicate = await automations.dedupe_n8n_event(conn, event_id=body.event_id)
+        return N8nDedupeOut(duplicate=duplicate)
+
+    return router
+
+
 def install_routes(app: FastAPI, deps: CoreDeps) -> None:
     install_error_handlers(app)
     app.include_router(menu_router(deps))
+    # Mount automation_router before cart_router so GET /carts/abandoned wins over /carts/{cart_id}.
+    app.include_router(automation_router(deps))
     app.include_router(cart_router(deps))
     app.include_router(order_router(deps))
     app.include_router(staff_request_router(deps))

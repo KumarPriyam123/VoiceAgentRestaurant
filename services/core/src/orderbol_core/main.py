@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI
 from orderbol_core.api.routes import CoreDeps, install_routes
 from orderbol_core.db import create_engine, ping
 from orderbol_core.domain.confirmation import Clock
-from orderbol_core.relay import AsyncRedisPublisher, HttpGatewaySink, OutboxRelay
+from orderbol_core.relay import AsyncRedisPublisher, HttpGatewaySink, HttpN8nSink, OutboxRelay
 from orderbol_core.search.embedder import E5OnnxEmbedder, Embedder, OpenAIEmbedder
 from orderbol_core.settings import SearchSettings, Settings
 from pycommon.app import create_base_app
@@ -66,10 +66,17 @@ def create_app(
         relay: OutboxRelay | None = None
         if settings.outbox_relay_enabled:
             core_token = secret_value(settings.internal_token_core)
+            n8n_secret = secret_value(settings.n8n_webhook_secret)
+            n8n_sink = (
+                HttpN8nSink(settings.n8n_order_status_webhook_url, n8n_secret)
+                if settings.n8n_order_status_webhook_url and n8n_secret
+                else None
+            )
             relay = OutboxRelay(
                 engine,
                 publisher=AsyncRedisPublisher(settings.redis_url),
                 sink=HttpGatewaySink(settings.gateway_url, core_token) if core_token else None,
+                n8n_sink=n8n_sink,
                 poll_interval_s=settings.outbox_poll_ms / 1000.0,
             )
             relay.start()

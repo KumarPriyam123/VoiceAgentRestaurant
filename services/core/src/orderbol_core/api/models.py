@@ -830,3 +830,63 @@ class PaymentWebhookOut(BaseModel):
     duplicate: bool
     changed: bool
     order: OrderOut | None
+
+
+# ---------- n8n automations (P11) ----------
+
+
+class TopItemOut(BaseModel):
+    name_en: str
+    qty: int
+    revenue_paise: int
+
+
+class DailyReportOut(BaseModel):
+    business_date: date
+    orders_count: int
+    by_status: dict[str, int]
+    paid_orders: int
+    cancelled_orders: int
+    test_revenue_paise: int
+    gross_orders_paise: int
+    calls_count: int
+    calls_by_outcome: dict[str, int]
+    top_items: list[TopItemOut]
+    latency_ms: dict[str, StageLatency]
+
+
+class AbandonedCartOut(BaseModel):
+    cart_id: UUID
+    channel: str
+    table_number: int | None
+    item_count: int
+    total_paise: int
+    updated_at: datetime
+    masked_phone: str
+
+
+class AbandonedCartListOut(BaseModel):
+    carts: list[AbandonedCartOut]
+
+
+class NudgeClaimIn(_In):
+    event_id: Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class NudgeClaimOut(BaseModel):
+    claimed: bool
+    reason: str
+    phone: str | None = None
+    masked_phone: str | None = None
+    item_count: int = 0
+    total_paise: int = 0
+    channel: str | None = None
+    table_number: int | None = None
+
+
+class N8nDedupeIn(_In):
+    event_id: Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class N8nDedupeOut(BaseModel):
+    duplicate: bool

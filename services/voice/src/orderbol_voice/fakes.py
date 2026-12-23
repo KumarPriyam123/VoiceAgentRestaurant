@@ -126,6 +126,7 @@ class FakeCalls:
     def __init__(self, dishes: Iterable[str] = ("Butter Naan", "Masala Chai")) -> None:
         self.calls: dict[str, FakeCall] = {}
         self.dishes = list(dishes)
+        self.retention_paths: list[str] = []
 
     def _open(self, call_id: str, *, needs_consent: bool) -> FakeCall:
         call = self.calls[call_id]
@@ -198,7 +199,7 @@ class FakeCalls:
         }
 
     async def retention(self) -> list[str]:
-        return []
+        return list(self.retention_paths)
 
     async def aclose(self) -> None:
         pass

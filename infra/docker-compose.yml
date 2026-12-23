@@ -60,12 +60,22 @@ services:
       N8N_SECURE_COOKIE: "false"
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: "crypto"
       GENERIC_TIMEZONE: Asia/Kolkata
       TZ: Asia/Kolkata
+      INTERNAL_TOKEN_N8N: ${INTERNAL_TOKEN_N8N:?set in .env}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?set in .env}
+      N8N_CORE_URL: ${N8N_CORE_URL:-http://host.docker.internal:8001}
+      N8N_GATEWAY_URL: ${N8N_GATEWAY_URL:-http://host.docker.internal:4000}
+      N8N_VOICE_URL: ${N8N_VOICE_URL:-http://host.docker.internal:8004}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${N8N_HOST_PORT:?set in .env}:5678"
     volumes:
       - n8ndata:/home/node/.n8n
+      - ../n8n/workflows:/workflows:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz >/dev/null || exit 1"]
       interval: 10s

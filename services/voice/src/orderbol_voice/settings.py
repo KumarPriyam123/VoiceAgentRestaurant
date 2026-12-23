@@ -20,6 +20,8 @@ class Settings(BaseServiceSettings):
     internal_token_voice: InternalToken
     # Gateway token accepted on GET /internal/recordings/{call_id}/{track} (P10)
     internal_token_gateway: InternalToken | None = None
+    # n8n token accepted on POST /internal/retention (P11)
+    internal_token_n8n: InternalToken | None = None
 
     # Speech-to-text engine for pipeline A (P02 default: elevenlabs)
     voice_stt: Literal["elevenlabs", "sarvam"] = "elevenlabs"
@@ -62,6 +64,7 @@ class Settings(BaseServiceSettings):
         "elevenlabs_api_key",
         "openai_api_key",
         "internal_token_gateway",
+        "internal_token_n8n",
         mode="before",
     )
     @classmethod

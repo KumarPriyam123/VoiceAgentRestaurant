@@ -22,6 +22,7 @@ from orderbol_voice.lag import LagMonitor
 from orderbol_voice.realtime import RealtimeCall, RealtimeDeps
 from orderbol_voice.realtime_client import RealtimeClient
 from orderbol_voice.realtime_prompt import RealtimeConfig
+from orderbol_voice.retention import run_retention
 from orderbol_voice.session import CallSession, SessionDeps
 from orderbol_voice.settings import Settings
 from orderbol_voice.vad import EnergyVad, SileroVad, Vad, silero_is_valid, silero_path
@@ -113,6 +114,7 @@ def create_app(
                 idle_s=settings.call_idle_seconds,
                 retention_days=settings.retention_days,
             )
+            app.state.core_calls = core
             app.state.deps = app.state.realtime_deps = None
             if speech_out is not None and model is not None:
                 app.state.realtime_deps = RealtimeDeps(
@@ -232,6 +234,34 @@ def create_app(
             target,
             media_type="audio/wav",
             headers={"Cache-Control": "private, no-store"},
+        )
+
+    @app.post("/internal/retention")
+    async def trigger_retention(request: Request) -> dict[str, int]:
+        """Run DPDP call/recording retention sweep (scheduled from n8n in P11, I7)."""
+        configured = {
+            name: tok
+            for name, tok in (
+                ("gateway", settings.internal_token_gateway),
+                ("n8n", settings.internal_token_n8n),
+            )
+            if tok is not None
+        }
+        if not configured:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="retention internal tokens are not configured",
+            )
+        caller = InternalAuth(configured).identify(request.headers.get("authorization"))
+        if caller not in configured:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="missing or invalid internal token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        core_calls: CallsClient = app.state.core_calls
+        return await run_retention(
+            core_calls, Path(settings.voice_recordings_dir), settings.retention_days
         )
 
     return app

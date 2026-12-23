@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import hmac
 import json
 import logging
 from dataclasses import dataclass
@@ -42,6 +44,14 @@ GATEWAY_TIMEOUT_S = 10.0
 
 # Events delivered synchronously to gateway's /internal/events handler (WhatsApp + payments).
 GATEWAY_EVENTS = frozenset({"order.placed", "order.contact_attached", "order.paid"})
+# Events delivered HMAC-signed to n8n's order-status-notify webhook (P11).
+N8N_EVENTS = frozenset({"order.status_changed"})
+
+
+def sign_webhook_body(raw_body: bytes, secret: str) -> str:
+    """Return ``sha256=<hex>`` HMAC-SHA256 signature over exact raw body bytes (I8)."""
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +90,43 @@ class RedisPublisher(Protocol):
 class GatewaySink(Protocol):
     async def deliver(self, envelope: dict[str, Any]) -> None: ...
     async def aclose(self) -> None: ...
+
+
+class N8nSink(Protocol):
+    async def deliver(self, envelope: dict[str, Any]) -> None: ...
+    async def aclose(self) -> None: ...
+
+
+class HttpN8nSink:
+    """Delivers HMAC-SHA256-signed outbox events to n8n's webhook (I8)."""
+
+    def __init__(
+        self,
+        webhook_url: str,
+        webhook_secret: str,
+        *,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._url = webhook_url
+        self._secret = webhook_secret
+        self._client = httpx2.AsyncClient(timeout=GATEWAY_TIMEOUT_S, transport=transport)
+
+    async def deliver(self, envelope: dict[str, Any]) -> None:
+        raw = json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        sig = sign_webhook_body(raw, self._secret)
+        resp = await self._client.post(
+            self._url,
+            content=raw,
+            headers={
+                "content-type": "application/json",
+                "x-orderbol-signature": sig,
+            },
+        )
+        if resp.status_code >= 400:
+            raise RuntimeError(f"n8n webhook returned HTTP {resp.status_code}")
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
 
 
 class AsyncRedisPublisher:
@@ -130,6 +177,7 @@ async def relay_once(
     *,
     publisher: RedisPublisher | None,
     sink: GatewaySink | None,
+    n8n_sink: N8nSink | None = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     now: datetime | None = None,
@@ -177,6 +225,8 @@ async def relay_once(
                     await publisher.publish(REDIS_CHANNEL, encoded)
                 if sink is not None and event.event_type in GATEWAY_EVENTS:
                     await sink.deliver(envelope)
+                if n8n_sink is not None and event.event_type in N8N_EVENTS:
+                    await n8n_sink.deliver(envelope)
             except Exception as exc:
                 delay = backoff_seconds(next_attempts, base_s=base_backoff_s, max_s=max_backoff_s)
                 retry_at = current + timedelta(seconds=delay)
@@ -224,11 +274,13 @@ class OutboxRelay:
         *,
         publisher: RedisPublisher | None,
         sink: GatewaySink | None,
+        n8n_sink: N8nSink | None = None,
         poll_interval_s: float = 0.5,
     ) -> None:
         self._engine = engine
         self._publisher = publisher
         self._sink = sink
+        self._n8n_sink = n8n_sink
         self._poll_interval_s = poll_interval_s
         self._task: asyncio.Task[None] | None = None
         self._stop = asyncio.Event()
@@ -249,11 +301,18 @@ class OutboxRelay:
             await self._publisher.aclose()
         if self._sink is not None:
             await self._sink.aclose()
+        if self._n8n_sink is not None:
+            await self._n8n_sink.aclose()
 
     async def _run(self) -> None:
         while not self._stop.is_set():
             try:
-                stats = await relay_once(self._engine, publisher=self._publisher, sink=self._sink)
+                stats = await relay_once(
+                    self._engine,
+                    publisher=self._publisher,
+                    sink=self._sink,
+                    n8n_sink=self._n8n_sink,
+                )
                 # Drain immediately when a full batch was found; otherwise pause.
                 if stats.claimed >= DEFAULT_BATCH_SIZE and stats.failed == 0:
                     continue
@@ -272,10 +331,17 @@ async def _main() -> None:
     publisher = AsyncRedisPublisher(settings.redis_url)
     token = secret_value(settings.internal_token_core)
     sink = HttpGatewaySink(settings.gateway_url, token) if token else None
+    n8n_secret = secret_value(settings.n8n_webhook_secret)
+    n8n_sink = (
+        HttpN8nSink(settings.n8n_order_status_webhook_url, n8n_secret)
+        if settings.n8n_order_status_webhook_url and n8n_secret
+        else None
+    )
     relay = OutboxRelay(
         engine,
         publisher=publisher,
         sink=sink,
+        n8n_sink=n8n_sink,
         poll_interval_s=settings.outbox_poll_ms / 1000.0,
     )
     relay.start()

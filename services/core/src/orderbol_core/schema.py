@@ -246,6 +246,7 @@ carts = Table(
     Column("version", Integer, nullable=False, server_default=text("1")),
     Column("status", Text, nullable=False, server_default=text("'open'")),
     Column("note", Text, nullable=True),
+    Column("abandoned_nudged_at", TIMESTAMP(timezone=True), nullable=True),
     _created(),
     _updated(),
     CheckConstraint(_in("channel", CHANNELS), name="channel"),

@@ -66,8 +66,19 @@ class Settings(SearchSettings):
     outbox_relay_enabled: bool = False
     outbox_poll_ms: Annotated[int, Field(ge=100, le=60_000)] = 500
 
+    # n8n automations (P11): dedicated caller token + HMAC-signed order-status webhook.
+    internal_token_n8n: InternalToken | None = None
+    n8n_webhook_secret: InternalToken | None = None
+    n8n_order_status_webhook_url: str | None = None
+
     @field_validator(
-        "phone_hash_secret", "phone_encryption_key", "internal_token_core", mode="before"
+        "phone_hash_secret",
+        "phone_encryption_key",
+        "internal_token_core",
+        "internal_token_n8n",
+        "n8n_webhook_secret",
+        "n8n_order_status_webhook_url",
+        mode="before",
     )
     @classmethod
     def _empty_secret_is_unset(cls, value: object) -> object:
@@ -93,6 +104,7 @@ class Settings(SearchSettings):
             "mcp": self.internal_token_mcp,
             "agent": self.internal_token_agent,
             "voice": self.internal_token_voice,
+            "n8n": self.internal_token_n8n,
         }
 
     def confirmation_signer(self, clock: Clock = time.time) -> ConfirmationSigner:
