@@ -1,0 +1,96 @@
+{
+  "id": "orderbolStatusNotify1",
+  "name": "order-status-notify",
+  "active": false,
+  "nodes": [
+    {
+      "id": "a1000001-0000-4000-8000-000000000001",
+      "name": "Outbox Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "order-status-notify",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-status-notify",
+        "responseMode": "lastNode",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "a1000001-0000-4000-8000-000000000002",
+      "name": "Verify HMAC and Filter Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET;\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not set');\nconst item = $input.first();\nconst headers = (item.json && item.json.headers) || {};\nconst sigHeader = String(headers['x-orderbol-signature'] || headers['X-OrderBol-Signature'] || '');\nif (!sigHeader.startsWith('sha256=')) throw new Error('missing x-orderbol-signature');\nlet rawBytes;\nif (item.binary && item.binary.data && item.binary.data.data) {\n  rawBytes = Buffer.from(item.binary.data.data, 'base64');\n} else {\n  rawBytes = Buffer.from(JSON.stringify((item.json && item.json.body) || {}), 'utf8');\n}\nconst expected = crypto.createHmac('sha256', secret).update(rawBytes).digest('hex');\nconst received = sigHeader.slice('sha256='.length).toLowerCase();\nif (!/^[0-9a-f]{64}$/.test(received)) throw new Error('invalid signature format');\nif (!crypto.timingSafeEqual(Buffer.from(received, 'hex'), Buffer.from(expected, 'hex'))) {\n  throw new Error('invalid HMAC signature');\n}\nconst envelope = (item.json && item.json.body) || JSON.parse(rawBytes.toString('utf8'));\nconst allowed = new Set(['accepted', 'preparing', 'ready', 'cancelled']);\nconst p = envelope.payload || {};\nif (envelope.event_type !== 'order.status_changed' || !allowed.has(p.to)) {\n  return [];\n}\nconst notifyPayload = {\n  event_id: `order-status:${p.order_id}:${p.to}:${p.version}`,\n  kind: 'order_status',\n  order_id: String(p.order_id),\n  status: String(p.to),\n};\nconst raw_body = JSON.stringify(notifyPayload);\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw_body, 'utf8').digest('hex');\nreturn [{ json: { raw_body, signature } }];"
+      }
+    },
+    {
+      "id": "a1000001-0000-4000-8000-000000000003",
+      "name": "Notify Gateway",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_GATEWAY_URL + '/internal/notify' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-orderbol-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw_body }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Outbox Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC and Filter Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC and Filter Status": {
+      "main": [
+        [
+          {
+            "node": "Notify Gateway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "orderbolErrorAlerts01"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000002",
+  "meta": {
+    "instanceId": "orderbol-local"
+  },
+  "tags": []
+}

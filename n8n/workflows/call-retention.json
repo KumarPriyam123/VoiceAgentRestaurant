@@ -1,0 +1,68 @@
+{
+  "id": "orderbolCallRetain001",
+  "name": "call-retention",
+  "active": false,
+  "nodes": [
+    {
+      "id": "d1000001-0000-4000-8000-000000000001",
+      "name": "03:30 IST Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 3 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d1000001-0000-4000-8000-000000000002",
+      "name": "Run Voice Retention Sweep",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_VOICE_URL + '/internal/retention' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "={{ 'Bearer ' + $env.INTERNAL_TOKEN_N8N }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "03:30 IST Trigger": {
+      "main": [
+        [
+          {
+            "node": "Run Voice Retention Sweep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "orderbolErrorAlerts01"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000005",
+  "meta": {
+    "instanceId": "orderbol-local"
+  },
+  "tags": []
+}

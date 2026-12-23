@@ -1,0 +1,129 @@
+{
+  "id": "orderbolCartNudge0001",
+  "name": "abandoned-cart-nudge",
+  "active": false,
+  "nodes": [
+    {
+      "id": "c1000001-0000-4000-8000-000000000001",
+      "name": "Every 15 Min Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c1000001-0000-4000-8000-000000000002",
+      "name": "List Eligible Abandoned Carts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.N8N_CORE_URL + '/carts/abandoned?min_age_minutes=20' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "={{ 'Bearer ' + $env.INTERNAL_TOKEN_N8N }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c1000001-0000-4000-8000-000000000003",
+      "name": "Sign Nudge Requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET;\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not set');\nconst body = $input.first().json || {};\nconst carts = Array.isArray(body.carts) ? body.carts : [];\nreturn carts.map((c) => {\n  const payload = {\n    event_id: `abandoned-cart:${c.cart_id}`,\n    kind: 'abandoned_cart_nudge',\n    cart_id: String(c.cart_id),\n  };\n  const raw_body = JSON.stringify(payload);\n  const signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw_body, 'utf8').digest('hex');\n  return { json: { raw_body, signature } };\n});"
+      }
+    },
+    {
+      "id": "c1000001-0000-4000-8000-000000000004",
+      "name": "Send Nudge via Gateway",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_GATEWAY_URL + '/internal/notify' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-orderbol-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw_body }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 Min Trigger": {
+      "main": [
+        [
+          {
+            "node": "List Eligible Abandoned Carts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Eligible Abandoned Carts": {
+      "main": [
+        [
+          {
+            "node": "Sign Nudge Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Nudge Requests": {
+      "main": [
+        [
+          {
+            "node": "Send Nudge via Gateway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "orderbolErrorAlerts01"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000004",
+  "meta": {
+    "instanceId": "orderbol-local"
+  },
+  "tags": []
+}

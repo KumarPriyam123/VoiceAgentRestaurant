@@ -1,0 +1,87 @@
+{
+  "id": "orderbolErrorAlerts01",
+  "name": "orderbol-error-alerts",
+  "active": false,
+  "nodes": [
+    {
+      "id": "e1000001-0000-4000-8000-000000000001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {}
+    },
+    {
+      "id": "e1000001-0000-4000-8000-000000000002",
+      "name": "Sign Error Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET;\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not set');\nconst item = $input.first().json || {};\nconst exec = item.execution || {};\nconst wf = item.workflow || {};\nconst execId = String(exec.id || Date.now());\nconst payload = {\n  event_id: `error-alert:${execId}`,\n  kind: 'error_alert',\n  workflow_name: String(wf.name || 'unknown'),\n  execution_id: execId,\n  node_name: String(exec.lastNodeExecuted || 'unknown'),\n  message: String((exec.error && exec.error.message) || item.message || 'workflow failed').slice(0, 900),\n};\nconst raw_body = JSON.stringify(payload);\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw_body, 'utf8').digest('hex');\nreturn [{ json: { raw_body, signature } }];"
+      }
+    },
+    {
+      "id": "e1000001-0000-4000-8000-000000000003",
+      "name": "Send Alert via Gateway",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_GATEWAY_URL + '/internal/notify' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-orderbol-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw_body }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sign Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert via Gateway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000001",
+  "meta": {
+    "instanceId": "orderbol-local"
+  },
+  "tags": []
+}

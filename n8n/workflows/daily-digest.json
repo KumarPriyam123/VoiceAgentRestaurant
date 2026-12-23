@@ -1,0 +1,129 @@
+{
+  "id": "orderbolDailyDigest01",
+  "name": "daily-digest",
+  "active": false,
+  "nodes": [
+    {
+      "id": "b1000001-0000-4000-8000-000000000001",
+      "name": "23:00 IST Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 23 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b1000001-0000-4000-8000-000000000002",
+      "name": "Fetch Daily Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.N8N_CORE_URL + '/reports/daily' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "authorization",
+              "value": "={{ 'Bearer ' + $env.INTERNAL_TOKEN_N8N }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b1000001-0000-4000-8000-000000000003",
+      "name": "Format and Sign Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET;\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not set');\nconst r = $input.first().json;\nconst inr = (p) => '₹' + (Number(p || 0) / 100).toFixed(2);\nconst top = (r.top_items || []).slice(0, 3).map((t) => `${t.qty}x ${t.name_en}`).join(', ') || 'none';\nconst summary_text = `Orders: ${r.orders_count} (paid: ${r.paid_orders}, cancelled: ${r.cancelled_orders}) | Test-mode paid revenue: ${inr(r.test_revenue_paise)} | Calls: ${r.calls_count} | Top: ${top}`;\nconst payload = {\n  event_id: `daily-digest:${r.business_date}`,\n  kind: 'daily_digest',\n  business_date: String(r.business_date),\n  summary_text,\n};\nconst raw_body = JSON.stringify(payload);\nconst signature = 'sha256=' + crypto.createHmac('sha256', secret).update(raw_body, 'utf8').digest('hex');\nreturn [{ json: { raw_body, signature } }];"
+      }
+    },
+    {
+      "id": "b1000001-0000-4000-8000-000000000004",
+      "name": "Send Digest via Gateway",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_GATEWAY_URL + '/internal/notify' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-orderbol-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw_body }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "23:00 IST Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Daily Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Daily Report": {
+      "main": [
+        [
+          {
+            "node": "Format and Sign Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format and Sign Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Digest via Gateway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "orderbolErrorAlerts01"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000003",
+  "meta": {
+    "instanceId": "orderbol-local"
+  },
+  "tags": []
+}
