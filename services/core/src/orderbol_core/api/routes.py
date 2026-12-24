@@ -575,6 +575,7 @@ def _summary(row: calls.CallRow) -> CallSummaryOut:
         latency_marks=row.latency_marks,
         cost_estimate_paise=row.cost_estimate_paise,
         script_id=row.script_id,
+        line=row.line,
         flagged_for_review=row.flagged_for_review,
         review_note=row.review_note,
         flagged_at=row.flagged_at,
@@ -597,6 +598,7 @@ def call_router(deps: CoreDeps) -> APIRouter:
                 channel=body.channel,
                 table_number=body.table_number,
                 script_id=body.script_id,
+                line=body.line,
             )
         return CallCreated(call_id=call_id)
 
@@ -660,12 +662,13 @@ def call_router(deps: CoreDeps) -> APIRouter:
         limit: Annotated[int, Query(ge=1, le=500)] = 50,
         pipeline: Annotated[str | None, Query(pattern="^[ABC]$")] = None,
         flagged: bool | None = None,
+        line: Annotated[str | None, Query(pattern="^(browser|phone)$")] = None,
     ) -> CallLogOut:
         """Recent calls, newest first, with p50/p95 per stage over the calls listed."""
         async with deps.engine.connect() as conn:
             restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
             rows = await calls.list_calls(
-                conn, restaurant, limit=limit, pipeline=pipeline, flagged=flagged
+                conn, restaurant, limit=limit, pipeline=pipeline, flagged=flagged, line=line
             )
         return CallLogOut(
             calls=[_summary(r) for r in rows],
@@ -725,7 +728,12 @@ def demo_router(deps: CoreDeps) -> APIRouter:
     router = APIRouter(prefix="/demo", tags=["demo"], responses=ERRORS | refusals)
     gateway = [Depends(deps.auth.require("gateway"))]
 
-    @router.post("/passes", status_code=201, dependencies=gateway)
+    # The voice service asks for a pass itself when the call comes by phone (P15).
+    @router.post(
+        "/passes",
+        status_code=201,
+        dependencies=[Depends(deps.auth.require("gateway", "voice"))],
+    )
     async def issue(body: PassIn) -> PassOut:
         """Exchange an invite code for a pass: one call, to be started within two minutes."""
         async with deps.engine.begin() as conn:

@@ -71,6 +71,22 @@ async def test_the_call_log_shows_cost_and_test_script(api: Api) -> None:
     assert bad.status_code == 422
 
 
+async def test_phone_calls_can_be_told_from_calls_in_the_browser(api: Api) -> None:
+    browser = await _call(api)
+    phone = await _call(api, channel="takeaway", table_number=None, line="phone")
+    for line, call_id, ms in (("browser", browser, 300), ("phone", phone, 900)):
+        await api.post(f"/calls/{call_id}/consent", {}, "voice")
+        marks = {"turn": 1, "marks": {"speech_end": 0, "stt_final": ms}}
+        await api.post(f"/calls/{call_id}/marks", marks, "voice")
+        log = (await api.get(f"/calls?line={line}", "gateway")).json()
+        assert [(c["id"], c["line"]) for c in log["calls"]] == [(call_id, line)]
+        assert log["latency_ms"]["stt_ms"]["p50"] == ms  # each line has its own figures
+    assert len((await api.get("/calls", "gateway")).json()["calls"]) == 2
+    assert (await api.get("/calls?line=fax", "gateway")).status_code == 422
+    fax = await api.post("/calls", {"pipeline": "A", "channel": "takeaway", "line": "fax"}, "voice")
+    assert fax.status_code == 422
+
+
 async def test_only_voice_records_and_staff_read(api: Api) -> None:
     body = {"pipeline": "A", "channel": "takeaway"}
     assert (await api.post("/calls", body, "agent")).status_code == 403
@@ -130,6 +146,7 @@ def test_latency_summary_uses_nearest_rank_percentiles() -> None:
             turns=0,
             cost_estimate_paise=None,
             script_id=None,
+            line="browser",
         )
 
     summary = latency_summary([row(*range(100, 1100, 100)), row(2000)])

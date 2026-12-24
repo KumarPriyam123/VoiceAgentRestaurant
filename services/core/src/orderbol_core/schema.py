@@ -49,6 +49,7 @@ CART_STATUSES = ("open", "ordered", "abandoned")
 ORDER_STATUSES = ("placed", "accepted", "preparing", "ready", "completed", "cancelled")
 PAYMENT_STATUSES = ("pending", "paid", "failed")
 PIPELINES = ("A", "B", "C")
+CALL_LINES = ("browser", "phone")
 TURN_ROLES = ("guest", "assistant", "system")
 NOTE_MAX_CHARS = 140
 LINE_QTY_MAX = 20
@@ -374,12 +375,14 @@ calls = Table(
     Column("outcome", Text, nullable=True),
     Column("recording_path", Text, nullable=True),
     Column("script_id", Text, nullable=True),
+    Column("line", Text, nullable=False, server_default="browser"),
     Column("flagged_for_review", Boolean, nullable=False, server_default=text("false")),
     Column("review_note", Text, nullable=True),
     Column("flagged_at", TIMESTAMP(timezone=True), nullable=True),
     _created(),
     CheckConstraint(_in("pipeline", PIPELINES), name="pipeline"),
     CheckConstraint(_in("channel", CHANNELS), name="channel"),
+    CheckConstraint(_in("line", CALL_LINES), name="line"),
 )
 
 transcript_turns = Table(

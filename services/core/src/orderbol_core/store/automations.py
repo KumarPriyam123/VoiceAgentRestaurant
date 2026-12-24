@@ -132,6 +132,7 @@ async def daily_report(
                 calls.c.latency_marks,
                 calls.c.cost_estimate_paise,
                 calls.c.script_id,
+                calls.c.line,
             ).where(
                 calls.c.restaurant_id == restaurant.id,
                 cast(func.timezone(restaurant.timezone, calls.c.started_at), Date) == target_date,
@@ -159,6 +160,7 @@ async def daily_report(
                 turns=0,
                 cost_estimate_paise=c.cost_estimate_paise,
                 script_id=c.script_id,
+                line=c.line,
             )
         )
 

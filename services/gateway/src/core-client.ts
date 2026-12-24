@@ -145,6 +145,7 @@ const callSummarySchema = z.object({
   latency_marks: z.array(z.record(z.string(), z.unknown())),
   cost_estimate_paise: z.number().int().nullable(),
   script_id: z.string().nullable(),
+  line: z.string(),
   flagged_for_review: z.boolean().default(false),
   review_note: z.string().nullable().default(null),
   flagged_at: z.string().nullable().default(null),
@@ -325,6 +326,7 @@ export interface CoreClient {
     limit?: number;
     pipeline?: "A" | "B" | "C";
     flagged?: boolean;
+    line?: "browser" | "phone";
   }): Promise<CoreCallLog>;
   getCall(callId: string): Promise<CoreCallDetail>;
   flagCall(callId: string, input: { flagged: boolean; note?: string | null }): Promise<CoreCallSummary>;
@@ -471,11 +473,13 @@ export class HttpCoreClient implements CoreClient {
     limit?: number;
     pipeline?: "A" | "B" | "C";
     flagged?: boolean;
+    line?: "browser" | "phone";
   } = {}): Promise<CoreCallLog> {
     const qs = new URLSearchParams();
     if (input.limit !== undefined) qs.set("limit", String(input.limit));
     if (input.pipeline) qs.set("pipeline", input.pipeline);
     if (input.flagged !== undefined) qs.set("flagged", String(input.flagged));
+    if (input.line) qs.set("line", input.line);
     const suffix = qs.size > 0 ? `?${qs.toString()}` : "";
     return this.request("GET", `/calls${suffix}`, callLogSchema);
   }

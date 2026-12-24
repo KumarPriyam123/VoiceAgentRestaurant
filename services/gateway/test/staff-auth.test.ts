@@ -168,6 +168,20 @@ describe("staff JWT auth and RBAC", () => {
     expect(core.staffOrders[0]?.status).toBe("accepted");
   });
 
+  it("tells phone calls from calls in the browser", async () => {
+    const { app } = makeTestGateway();
+    const ownerToken = await mintJwt({ email: OWNER_EMAIL, role: "owner" });
+    const listed = async (query: string) => {
+      const res = await request(app)
+        .get(`/staff/calls${query}`)
+        .set("Authorization", `Bearer ${ownerToken}`);
+      return (res.body as { calls: Array<{ line: string }> }).calls.map((c) => c.line);
+    };
+    expect(await listed("?line=browser")).toEqual(["browser"]);
+    expect(await listed("?line=phone")).toEqual([]);
+    expect(await listed("?line=fax")).toEqual(["browser"]); // not a filter we know: ignored
+  });
+
   it("serves call audio strictly through valid short-lived scoped signed URLs", async () => {
     const voice = new FakeVoiceClient();
     const wav = new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4]);

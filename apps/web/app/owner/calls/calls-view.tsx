@@ -18,6 +18,7 @@ interface CallSummary {
   latency_marks: Array<Record<string, unknown>>;
   cost_estimate_paise: number | null;
   script_id: string | null;
+  line: string;
   flagged_for_review: boolean;
   review_note: string | null;
 }
@@ -45,6 +46,7 @@ export function CallsView() {
   const [calls, setCalls] = useState<CallSummary[]>([]);
   const [pipelineFilter, setPipelineFilter] = useState<"ALL" | "A" | "B">("ALL");
   const [flaggedOnly, setFlaggedOnly] = useState(false);
+  const [phoneOnly, setPhoneOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<CallDetail | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -55,11 +57,12 @@ export function CallsView() {
     const qs = new URLSearchParams({ limit: "100" });
     if (pipelineFilter !== "ALL") qs.set("pipeline", pipelineFilter);
     if (flaggedOnly) qs.set("flagged", "true");
+    if (phoneOnly) qs.set("line", "phone");
     const res = await fetch(`/api/staff/calls?${qs.toString()}`, { cache: "no-store" });
     if (!res.ok) throw new Error(`Failed to load calls (HTTP ${res.status})`);
     const data = (await res.json()) as { calls: CallSummary[] };
     setCalls(data.calls);
-  }, [pipelineFilter, flaggedOnly]);
+  }, [pipelineFilter, flaggedOnly, phoneOnly]);
 
   const loadDetail = useCallback(async (callId: string) => {
     const res = await fetch(`/api/staff/calls/${encodeURIComponent(callId)}`, { cache: "no-store" });
@@ -74,6 +77,7 @@ export function CallsView() {
     const qs = new URLSearchParams({ limit: "100" });
     if (pipelineFilter !== "ALL") qs.set("pipeline", pipelineFilter);
     if (flaggedOnly) qs.set("flagged", "true");
+    if (phoneOnly) qs.set("line", "phone");
     fetch(`/api/staff/calls?${qs.toString()}`, { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error(`Failed to load calls (HTTP ${res.status})`);
@@ -86,7 +90,7 @@ export function CallsView() {
     return () => {
       active = false;
     };
-  }, [pipelineFilter, flaggedOnly]);
+  }, [pipelineFilter, flaggedOnly, phoneOnly]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -153,6 +157,18 @@ export function CallsView() {
           ))}
           <button
             type="button"
+            aria-pressed={phoneOnly}
+            onClick={() => setPhoneOnly((v) => !v)}
+            className={`min-h-11 rounded-xl border px-4 text-sm font-semibold ${
+              phoneOnly
+                ? "border-amber-500 bg-amber-500 text-zinc-950"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300"
+            }`}
+          >
+            Phone only
+          </button>
+          <button
+            type="button"
             onClick={() => setFlaggedOnly((v) => !v)}
             className={`min-h-11 rounded-xl border px-4 text-sm font-semibold ${
               flaggedOnly
@@ -192,6 +208,7 @@ export function CallsView() {
                         {c.channel === "dine_in" && c.table_number !== null
                           ? `Table ${c.table_number}`
                           : "Takeaway"}
+                        {c.line === "phone" && " · Phone"}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {c.flagged_for_review && (
@@ -226,6 +243,7 @@ export function CallsView() {
                 <div>
                   <h2 className="text-lg font-bold text-white">
                     Call {detail.id.slice(0, 8)}… · Pipeline {detail.pipeline}
+                    {detail.line === "phone" && " · Phone"}
                   </h2>
                   <p className="text-xs text-zinc-400">
                     Id: <span className="font-mono">{detail.id}</span> ·{" "}

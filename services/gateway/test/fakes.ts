@@ -417,6 +417,7 @@ export class FakeCoreClient implements CoreClient {
       cost_estimate_paise: 150,
       summary: "Wanted one butter chicken. The order was placed.",
       script_id: null,
+      line: "browser",
       flagged_for_review: false,
       review_note: null,
       flagged_at: null,
@@ -509,9 +510,12 @@ export class FakeCoreClient implements CoreClient {
     return Promise.resolve(updated);
   }
 
-  listCalls(input: { pipeline?: string; flagged?: boolean } = {}): Promise<CoreCallLog> {
+  listCalls(
+    input: { pipeline?: string; flagged?: boolean; line?: string } = {},
+  ): Promise<CoreCallLog> {
     const filtered = this.calls.filter((c) => {
       if (input.pipeline && c.pipeline !== input.pipeline) return false;
+      if (input.line && c.line !== input.line) return false;
       if (input.flagged !== undefined && c.flagged_for_review !== input.flagged) return false;
       return true;
     });

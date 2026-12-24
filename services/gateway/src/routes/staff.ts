@@ -369,11 +369,14 @@ export function createStaffRouter(deps: StaffRouterDeps): Router {
           : req.query.flagged === "false"
             ? false
             : undefined;
+      const line =
+        req.query.line === "browser" || req.query.line === "phone" ? req.query.line : undefined;
       res.json(
         await deps.core.listCalls({
           ...(limit !== undefined ? { limit } : {}),
           ...(pipeline !== undefined ? { pipeline } : {}),
           ...(flagged !== undefined ? { flagged } : {}),
+          ...(line !== undefined ? { line } : {}),
         }),
       );
     } catch (err) {

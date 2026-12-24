@@ -61,6 +61,7 @@ class CallRow:
     turns: int
     cost_estimate_paise: int | None
     script_id: str | None
+    line: str
     flagged_for_review: bool = False
     review_note: str | None = None
     flagged_at: dt.datetime | None = None
@@ -76,6 +77,7 @@ async def create_call(
     channel: str,
     table_number: int | None,
     script_id: str | None = None,
+    line: str = "browser",
 ) -> UUID:
     table_id = None
     if table_number is not None:
@@ -98,6 +100,7 @@ async def create_call(
                 channel=channel,
                 table_id=table_id,
                 script_id=script_id,
+                line=line,
             )
             .returning(calls.c.id)
         )
@@ -252,6 +255,7 @@ def _row(r: Any) -> CallRow:
         turns=r.turns,
         cost_estimate_paise=r.cost_estimate_paise,
         script_id=r.script_id,
+        line=r.line,
         flagged_for_review=bool(r.flagged_for_review),
         review_note=r.review_note,
         flagged_at=r.flagged_at,
@@ -281,12 +285,15 @@ async def list_calls(
     limit: int,
     pipeline: str | None = None,
     flagged: bool | None = None,
+    line: str | None = None,
 ) -> list[CallRow]:
     query = _query().where(calls.c.restaurant_id == restaurant.id)
     if pipeline is not None:
         query = query.where(calls.c.pipeline == pipeline)
     if flagged is not None:
         query = query.where(calls.c.flagged_for_review.is_(flagged))
+    if line is not None:
+        query = query.where(calls.c.line == line)
     rows = (await conn.execute(query.order_by(calls.c.started_at.desc()).limit(limit))).all()
     return [_row(r) for r in rows]
 

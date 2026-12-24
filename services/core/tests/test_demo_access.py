@@ -182,7 +182,10 @@ async def test_calls_still_going_on_count_towards_the_budget(api: Api, db: str) 
 
 async def test_only_the_gateway_and_voice_reach_the_demo_routes(api: Api) -> None:
     assert (await api.post("/demo/invites", {"label": "x"}, "voice")).status_code == 403
-    assert (await api.post("/demo/passes", {"code": "AAAA"}, "voice")).status_code == 403
+    # The voice service buys the pass itself when a call comes by phone (P15).
+    assert (await api.post("/demo/passes", {"code": "AAAA"}, "agent")).status_code == 403
+    unknown = await api.post("/demo/passes", {"code": "AAAA"}, "voice")
+    assert unknown.json()["error"]["code"] == "INVITE_INVALID"
     redeem = await api.post("/demo/passes/redeem", {"token": "x" * 40}, "gateway")
     assert redeem.status_code == 403
     assert (await api.get("/demo/invites", "agent")).status_code == 403

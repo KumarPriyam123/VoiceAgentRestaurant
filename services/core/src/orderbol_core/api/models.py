@@ -656,6 +656,7 @@ class CallIn(_Strict):
     table_number: int | None = Field(None, ge=1, le=999)
     # the written script a test call follows (evals/voice); never set for guests
     script_id: str | None = Field(None, pattern=r"^[A-Za-z0-9-]{1,40}$")
+    line: Literal["browser", "phone"] = "browser"
 
 
 class CallCreated(BaseModel):
@@ -769,6 +770,7 @@ class CallSummaryOut(BaseModel):
     latency_marks: list[dict[str, Any]]
     cost_estimate_paise: int | None
     script_id: str | None
+    line: str
     flagged_for_review: bool = False
     review_note: str | None = None
     flagged_at: datetime | None = None
