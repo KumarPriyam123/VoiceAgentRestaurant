@@ -23,7 +23,7 @@ State on 2026-12-24. Work on branch **`phase/p14-demo-portfolio`**: it was cut f
 | P14 public demo & portfolio | Built and tested | Owner: Turnstile keys, a privacy contact address, a friend's order, the video (`docs/demo-script.md`) |
 | P15 phone line | Not started | See Next |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 818 passed and 10 skipped with the eval extras installed, web 38, gateway 47 + 1 opt-in live test) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 883 passed and 10 skipped with the eval extras installed, web 43, gateway 64 + 1 opt-in live test) and `scripts/lint.sh`.
 
 ## P14: public demo and portfolio
 
