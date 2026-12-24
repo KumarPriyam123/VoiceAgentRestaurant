@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.config import get_stream_writer
@@ -120,7 +120,9 @@ class ChatState(TypedDict, total=False):
     phone_hash: str | None
     masked_phone: str | None
     pending_phone: str | None
-    phone_stage: Literal["none", "asking", "confirming", "saved"]
+    # offered: WhatsApp to the number the guest calls from (P15); declined: not again
+    phone_stage: Literal["none", "asking", "confirming", "offered", "declined", "saved"]
+    phone_heard: bool  # the question about WhatsApp was heard to its end
     reply: Annotated[list[str], add_or_reset]
 
 
@@ -131,6 +133,8 @@ class TurnContext:
     llm: LLMClient
     models: Models
     history_messages: int = 16
+    # Here and not in the state, which is stored: the guest has not agreed to that yet.
+    caller_phone: str | None = field(default=None, repr=False)
 
 
 Node = Runtime[TurnContext]
@@ -391,6 +395,8 @@ async def ingest(state: ChatState, runtime: Node) -> dict[str, Any]:
         update["phone_hash"] = turn["phone_hash"]
         update["phone_stage"] = "saved"
         update["pending_phone"] = None
+    elif state.get("phone_stage") == "offered" and gate_by_rules(text) not in ("yes", "no"):
+        update["phone_stage"] = "none"  # the guest went on to something else
     version = state.get("cart_version")
     if state.get("cart_id"):
         # Core is the truth: a crash mid-turn may have changed the cart after the
@@ -412,6 +418,8 @@ async def ingest(state: ChatState, runtime: Node) -> dict[str, Any]:
 
 
 def after_ingest(state: ChatState) -> str:
+    if state.get("phone_stage") == "offered":
+        return "phone_gate"
     if state.get("phone_stage") == "confirming" and state.get("pending_phone"):
         return "phone_gate"
     if state.get("stage") == "confirming" and state.get("readback"):
@@ -419,7 +427,7 @@ def after_ingest(state: ChatState) -> str:
     text = _last_user(state)
     if extract_phone_digits(text) is not None:
         return "phone_capture"
-    if wants_whatsapp(text) and state.get("phone_stage") in (None, "none"):
+    if wants_whatsapp(text) and state.get("phone_stage") in (None, "none", "declined"):
         return "phone_ask"
     return "router"
 
@@ -661,6 +669,11 @@ async def place(state: ChatState, runtime: Node) -> dict[str, Any]:
                 "total_paise": total,
             }
         )
+        said = [template("placed", language, number=order["number"], total=inr(total))]
+        offer: dict[str, Any] = {}
+        if ctx.caller_phone and state.get("phone_stage") in (None, "none"):
+            said.append(_phone_offer(ctx.caller_phone, language))
+            offer = {"phone_stage": "offered", "phone_heard": True}
         return {
             "order": {"id": order["id"], "number": order["number"], "total_paise": total},
             "stage": "placed",
@@ -668,7 +681,8 @@ async def place(state: ChatState, runtime: Node) -> dict[str, Any]:
             "cart_id": None,
             "cart_version": None,
             "cart": None,
-            "reply": _say([template("placed", language, number=order["number"], total=inr(total))]),
+            "reply": _say(said),
+            **offer,
         }
     update: dict[str, Any] = {"stage": "ordering", "readback": None}
     if isinstance(result.data.get("cart"), dict):
@@ -712,8 +726,19 @@ async def offtopic(state: ChatState, runtime: Node) -> dict[str, Any]:
     return {"reply": _say([template("offtopic", _lang(state))])}
 
 
+def _phone_offer(caller: str, language: Language) -> str:
+    return template("phone_offer", language, digits=" ".join(caller[-4:]))
+
+
 async def phone_ask(state: ChatState, runtime: Node) -> dict[str, Any]:
-    """Ask the guest for their 10-digit WhatsApp number (P09, I7)."""
+    """Ask for a 10-digit WhatsApp number (P09, I7), or offer the one that is calling."""
+    caller = runtime.context.caller_phone
+    if caller:
+        return {
+            "phone_stage": "offered",
+            "phone_heard": True,
+            "reply": _say([_phone_offer(caller, _lang(state))]),
+        }
     return {
         "phone_stage": "asking",
         "reply": _say([template("phone_ask", _lang(state))]),
@@ -731,6 +756,7 @@ async def phone_capture(state: ChatState, runtime: Node) -> dict[str, Any]:
     return {
         "pending_phone": digits,
         "phone_stage": "confirming",
+        "phone_heard": True,
         "reply": _say([template("phone_readback", _lang(state), digits=spoken_digits(digits))]),
     }
 
@@ -740,7 +766,8 @@ async def phone_gate(state: ChatState, runtime: Node) -> dict[str, Any]:
     ctx = runtime.context
     language = _lang(state)
     text = _last_user(state)
-    pending = state.get("pending_phone")
+    offered = state.get("phone_stage") == "offered"
+    pending = ctx.caller_phone if offered else state.get("pending_phone")
     if not pending:
         return {"phone_stage": "none", "reply": _say([template("phone_ask", language)])}
 
@@ -750,13 +777,14 @@ async def phone_gate(state: ChatState, runtime: Node) -> dict[str, Any]:
         return {
             "pending_phone": replacement,
             "phone_stage": "confirming",
+            "phone_heard": True,
             "reply": _say(
                 [template("phone_readback", language, digits=spoken_digits(replacement))]
             ),
         }
 
     verdict = gate_by_rules(text)
-    if verdict == "yes":
+    if verdict == "yes" and state.get("phone_heard", True):
         args: dict[str, Any] = {"phone": pending, "whatsapp_consent": True}
         order = state.get("order")
         if isinstance(order, dict) and order.get("id"):
@@ -782,15 +810,17 @@ async def phone_gate(state: ChatState, runtime: Node) -> dict[str, Any]:
     if verdict in ("no", "change"):
         return {
             "pending_phone": None,
-            "phone_stage": "none",
+            "phone_stage": "declined" if offered else "none",
             "reply": _say([template("phone_cancelled", language)]),
         }
 
-    # Unclear answer: never save without a clear yes; read the digits back once more.
-    return {
-        "phone_stage": "confirming",
-        "reply": _say([template("phone_readback", language, digits=spoken_digits(pending))]),
-    }
+    # Unclear, or a yes to a question that was not heard to its end: ask once more.
+    question = (
+        _phone_offer(pending, language)
+        if offered
+        else template("phone_readback", language, digits=spoken_digits(pending))
+    )
+    return {"phone_heard": True, "reply": _say([question])}
 
 
 async def respond(state: ChatState, runtime: Node) -> dict[str, Any]:

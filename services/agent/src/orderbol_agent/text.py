@@ -246,6 +246,21 @@ _TEMPLATES: dict[str, dict[Language, str]] = {
         ),
         "hi": ("व्हाट्सएप पर ऑर्डर कन्फ़र्मेशन, ऑर्डर अपडेट और पेमेंट लिंक के लिए अपना 10 अंकों का नंबर बताइए।"),
     },
+    # For a phone call: the number is known, so only its last digits are said.
+    "phone_offer": {
+        "en": (
+            "Should I send your order confirmation, order updates and payment link on WhatsApp "
+            "to the number you are calling from, ending in {digits}?"
+        ),
+        "hinglish": (
+            "Kya main order confirmation, order updates aur payment link WhatsApp par usi number "
+            "par bhej doon jisse aap call kar rahe hain, jiske aakhri ank {digits} hain?"
+        ),
+        "hi": (
+            "क्या मैं ऑर्डर कन्फ़र्मेशन, ऑर्डर अपडेट और पेमेंट लिंक व्हाट्सएप पर उसी नंबर पर "
+            "भेज दूँ जिससे आप कॉल कर रहे हैं, जिसके आख़िरी अंक {digits} हैं?"
+        ),
+    },
     "phone_readback": {
         "en": (
             "Your WhatsApp number is {digits}. Should I send your order confirmation, "

@@ -63,12 +63,20 @@ class Agent:
         channel: Channel = "takeaway",
         table_number: int | None = None,
         phone_hash: str | None = None,
+        caller_phone: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """One guest turn. Turns of one thread run one at a time (in this process)."""
         lock = self._lock(thread_id)
         async with lock, self.mcp.session() as tools:
             config: Any = {"configurable": {"thread_id": thread_id}}
-            context = TurnContext(thread_id, tools, self.llm, self.models, self.history_messages)
+            context = TurnContext(
+                thread_id,
+                tools,
+                self.llm,
+                self.models,
+                self.history_messages,
+                caller_phone,
+            )
             payload = {
                 "pending": text,
                 "turn": {
@@ -96,7 +104,8 @@ class Agent:
 
         Waits for the thread's turn to finish, then cuts the last assistant message
         to the heard text. A read-back the guest did not hear to the end is marked
-        unheard: a "yes" to it gets the read-back again instead of an order (I3).
+        unheard: a "yes" to it gets the read-back again instead of an order (I3). The
+        same goes for the question whether we may write to the guest on WhatsApp (I7).
         """
         async with self._lock(thread_id):
             state = await self.state(thread_id)
@@ -108,6 +117,8 @@ class Agent:
             if last is None or heard == (last.get("content") or "").strip():
                 return {"truncated": False, "readback_voided": False}
             update: dict[str, Any] = {"messages": [{"op": HEARD, "content": heard}]}
+            if state.get("phone_stage") in ("confirming", "offered"):
+                update["phone_heard"] = False
             readback = state.get("readback")
             voided = False
             if state.get("stage") == "confirming" and readback is not None:

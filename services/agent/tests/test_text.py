@@ -112,7 +112,7 @@ def test_money_matches_core(paise: int) -> None:
     assert inr(paise) == format_inr(paise)
 
 
-@pytest.mark.parametrize("key", ["phone_ask", "phone_readback", "phone_saved"])
+@pytest.mark.parametrize("key", ["phone_ask", "phone_offer", "phone_readback", "phone_saved"])
 @pytest.mark.parametrize(
     ("language", "messages"),
     [

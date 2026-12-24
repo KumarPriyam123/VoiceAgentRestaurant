@@ -82,6 +82,8 @@ class ChatIn(_In):
 
 class TurnIn(ChatIn):
     thread_id: Annotated[str, Field(pattern=THREAD_ID)]
+    # The number a phone call comes from (P15). Offered for WhatsApp; never kept as such.
+    caller_phone: Annotated[str, Field(pattern=r"^91[6-9]\d{9}$")] | None = None
 
 
 class HeardIn(BaseModel):
@@ -193,7 +195,12 @@ def create_app(
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "no database configured")
         return saver
 
-    def stream_turn(thread_id: str, body: ChatIn, kinds: frozenset[str]) -> StreamingResponse:
+    def stream_turn(
+        thread_id: str,
+        body: ChatIn,
+        kinds: frozenset[str],
+        caller_phone: str | None = None,
+    ) -> StreamingResponse:
         """A turn as server-sent events. The turn runs to the end even if the client
         goes away, so a confirmed order is never left half-placed."""
         runner = agent()
@@ -209,6 +216,7 @@ def create_app(
                     channel=body.channel,
                     table_number=body.table_number,
                     phone_hash=body.phone_hash,
+                    caller_phone=caller_phone,
                 ):
                     if event["type"] in kinds:
                         await queue.put(event)
@@ -244,7 +252,7 @@ def create_app(
         """A turn for the voice service: sentences as they are ready (for TTS), the
         read-back, order and handoff events (for the cart panel), the tokens each model
         call used (``llm``, for the call's cost), then ``done``."""
-        return stream_turn(body.thread_id, body, VOICE_EVENTS)
+        return stream_turn(body.thread_id, body, VOICE_EVENTS, body.caller_phone)
 
     @app.post("/internal/threads/{thread_id}/heard", tags=["chat"])
     async def heard(
