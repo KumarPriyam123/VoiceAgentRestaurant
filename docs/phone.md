@@ -62,7 +62,7 @@ If the call ends at once, look at the voice service's log:
 - **The format of the sound.** Exotel's [applet page](https://developer.exotel.com/docs/agentstream/stream-voicebot-applet) says 16-bit PCM; its [extension guide](https://developer.exotel.com/docs/agentstream/stream-voicebot-extension) says mu-law by default. The stream itself does not say which it is, so the service tells them apart by the size of a frame (320 or 160 bytes at 8 kHz) and refuses anything else. One call shows which page is right.
 - **Whether marks come back on time.** Interruptions cut the agent's memory to what the marks say was heard.
 - **Echo.** A phone on loudspeaker may send the agent's own voice back and interrupt it. The browser removes echo; here only the phone and the network do. If it happens, raise `VAD_THRESHOLD`.
-- **Latency.** Filter the owner's call log by "Phone only", or `GET /calls?line=phone`: p50 and p95 per stage next to `line=browser`.
+- **Latency.** `GET /calls?line=phone` on core gives p50 and p95 per stage for phone calls; compare with `line=browser`. In the owner's call log, "Phone only" shows the marks of each call; the dashboard's p50 and p95 mix both lines.
 
 ## How much the phone costs in recognition
 
