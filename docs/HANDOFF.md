@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-24. Work on branch **`phase/p15-phone-line`**: it was cut from `phase/p08-whisper-finetune` and contains every phase. Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → … → P14 → P08 → P15), so they merge into `main` in that order. Everything that can be built without the owner is built; what is left needs a person, a key, an account or money ("Next"). `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-24. **`main` contains every phase**; start new work on a branch cut from it. The phase branches are kept as they were: each was cut from the one before it (P02 → P03 → … → P07 → P09 → … → P14 → P08 → P15). Everything that can be built without the owner is built; what is left needs a person, a key, an account or money ("Next"). No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -72,7 +72,7 @@ Built on branch `phase/p14-demo-portfolio` (cut from `phase/p13-aws-deployment`)
 - **Limits**: Cloudflare Turnstile, ten attempts per address in ten minutes, calls per code and day (default 5), 3 minutes per call, one budget a day (`DEMO_DAILY_SPEND_PAISE`, ₹300). A call whose cost is not known counts `DEMO_CALL_RESERVE_PAISE` (₹25).
 - **Privacy**: `/privacy` says what is kept, for how long and who handles it. A guest deletes a call by its id (shown after the call): recording, transcript, summary, the agent's memory, phone number and notes. The order stays, anonymous. The daily retention sweep now covers the agent's memory and old phone numbers too.
 - **Portfolio**: README with film and diagram, `docs/case-study.md`, `docs/demo-script.md`, `docs/security.md`.
-- **Checks**: `scripts/e2e.sh --demo` (every refusal, the budget, the deletion) and `--browser` (the page's own audio path in Chrome); `scripts/audit.sh`. All three run in the nightly workflow once it is on `main`.
+- **Checks**: `scripts/e2e.sh --demo` (every refusal, the budget, the deletion) and `--browser` (the page's own audio path in Chrome); `scripts/audit.sh`. All three run in the nightly workflow.
 
 | DoD item | Status | Evidence (2026-12-24) |
 |---|---|---|
