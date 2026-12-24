@@ -62,6 +62,8 @@ PHONE = "9876501234"
 OWNER = "owner@example.com"
 SESSION_COOKIE = "authjs.session-token"
 IN_TRACE = {f"orderbol-{name}" for name in PORTS}
+STEPS = {"turn", "speech-to-text", "text-to-speech", "deliver order.placed"}
+SPANS_SENT_EVERY_S = 6  # the SDKs send every 5 s by default
 # Cloudflare's published test keys: the check always passes, for its one dummy token.
 # https://developers.cloudflare.com/turnstile/troubleshooting/testing/
 DEMO = {
@@ -349,18 +351,24 @@ def owner_session(secret: str) -> str:
 
 
 async def trace_from_jaeger(client: httpx2.AsyncClient, trace_id: str) -> dict[str, Any]:
-    """The trace, once every service has sent its part (they send every few seconds)."""
-    deadline = time.monotonic() + 30
-    services: set[str] = set()
+    """The whole trace. Each service sends its spans every few seconds, so the first look may
+    find every service and still not every step; what comes last must be checked as well."""
+    deadline = time.monotonic() + 45
+    missing = IN_TRACE | STEPS
+    size, grew = 0, time.monotonic()
     while time.monotonic() < deadline:
         response = await client.get(f"{JAEGER_UI}/api/traces/{trace_id}")
         if response.status_code == 200:
             trace: dict[str, Any] = response.json()["data"][0]
-            services = {p["serviceName"] for p in trace["processes"].values()}
-            if services >= IN_TRACE:
+            found = {p["serviceName"] for p in trace["processes"].values()}
+            found |= {span["operationName"] for span in trace["spans"]}
+            missing = (IN_TRACE | STEPS) - found
+            if len(trace["spans"]) != size:
+                size, grew = len(trace["spans"]), time.monotonic()
+            if not missing and time.monotonic() - grew > SPANS_SENT_EVERY_S:
                 return trace
         await asyncio.sleep(1)
-    raise SystemExit(f"no trace with every service: missing {sorted(IN_TRACE - services)}")
+    raise SystemExit(f"no complete trace: missing {sorted(missing) or 'nothing, still growing'}")
 
 
 async def check_the_trace(client: httpx2.AsyncClient, trace_id: str) -> None:
@@ -368,8 +376,7 @@ async def check_the_trace(client: httpx2.AsyncClient, trace_id: str) -> None:
     spans = trace["spans"]
     check(True, f"one trace has all {len(IN_TRACE)} services ({len(spans)} spans)")
     names = {span["operationName"] for span in spans}
-    steps = {"turn", "speech-to-text", "text-to-speech", "deliver order.placed"}
-    check(steps <= names, "from the guest's speech to the kitchen's event")
+    check(names >= STEPS, "from the guest's speech to the kitchen's event")
     text = str(trace)
     check(PHONE not in text, "no phone number in the trace")
     check(not any(words in text for words in SAID), "nothing the guest said in the trace")
