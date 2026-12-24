@@ -57,6 +57,15 @@ describe("a pass for the public demo", () => {
     expect(core.passCodes).toEqual([]);
   });
 
+  it("answers a body it cannot read as the caller's mistake, not as an error of ours", async () => {
+    const { app } = demo();
+    const post = (body: string) =>
+      request(app).post("/guest/passes").set("content-type", "application/json").send(body);
+    expect((await post('{"code": ')).status).toBe(400);
+    const huge = await post(JSON.stringify({ code: "x".repeat(5000) }));
+    expect([huge.status, huge.body]).toEqual([413, { error: "invalid_request" }]);
+  });
+
   it("says why core refused it, and nothing more about an unexpected failure", async () => {
     const { app, core } = demo();
     const refusals: [number, string][] = [

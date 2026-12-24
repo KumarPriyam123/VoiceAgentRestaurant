@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 
 import express, { type ErrorRequestHandler, type Express } from "express";
 import type { Logger } from "pino";
-
-import path from "node:path";
 
 import { requestContext, safeId } from "./context.js";
 import { TurnstileCheck, type BotCheck } from "./bot-check.js";
@@ -135,6 +134,12 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
   });
 
   const onError: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
+    // The body parsers' own errors (not JSON, too large) are the caller's, not ours.
+    const status = err instanceof Error && "status" in err ? err.status : undefined;
+    if (typeof status === "number" && status >= 400 && status < 500) {
+      res.status(status).json({ error: "invalid_request" });
+      return;
+    }
     logger.error({ err: err instanceof Error ? err.message : String(err) }, "unhandled error");
     res.status(500).json({ error: "internal_error" });
   };
