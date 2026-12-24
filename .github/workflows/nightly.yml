@@ -1,5 +1,5 @@
-# Every night: the eval suites that need no paid API, recording or live call, and one
-# whole spoken order through all six services (P12). Results are kept as an artifact and
+# Every night: the eval suites that need no paid API, recording or live call, one whole
+# spoken order through all six services (P12), and known vulnerabilities in dependencies. Results are kept as an artifact and
 # never committed from here: a result becomes the README's only through a reviewed commit.
 name: nightly
 
@@ -49,9 +49,20 @@ jobs:
           path: evals/results/menu_search
           retention-days: 30
 
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: bash scripts/audit.sh
+
   e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -66,6 +77,10 @@ jobs:
       - run: uv sync --all-packages --frozen
       - run: pnpm install --frozen-lockfile
       - run: bash scripts/e2e.sh
+      - name: the same as a guest of the public demo, once by protocol and once in Chrome
+        run: |
+          E2E_SKIP_BUILD=1 bash scripts/e2e.sh --demo
+          E2E_SKIP_BUILD=1 bash scripts/e2e.sh --demo --browser
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
