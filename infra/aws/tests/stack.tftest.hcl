@@ -125,6 +125,15 @@ run "running" {
     error_message = "secrets come from Secrets Manager"
   }
   assert {
+    condition = alltrue([
+      for name in ["gateway", "voice"] : contains(
+        [for e in jsondecode(aws_ecs_task_definition.service[name].container_definitions)[0].environment : "${e.name}=${e.value}"],
+        "DEMO_MODE=true"
+      )
+    ])
+    error_message = "a stack that anyone can reach takes calls by invitation only"
+  }
+  assert {
     condition     = aws_lb.main[0].idle_timeout > 480
     error_message = "a call must not be cut off by the load balancer"
   }

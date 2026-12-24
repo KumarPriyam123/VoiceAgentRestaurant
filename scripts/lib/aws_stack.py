@@ -11,6 +11,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -99,12 +100,28 @@ def build_secrets(
     }
 
 
-def web_settings(gateway: Mapping[str, str], env: Mapping[str, str], domain: str) -> dict[str, str]:
+def check_turnstile(env: Mapping[str, str]) -> None:
+    """Cloudflare's published test keys let every bot through: fine here, not in public."""
+    for name in ("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"):
+        if not env.get(name) or re.match(r"[123]x0{10}", env[name]):
+            raise StackError(
+                f"{name} in .env is empty or a test key: make a Turnstile widget (docs/aws.md)"
+            )
+
+
+def web_settings(
+    gateway: Mapping[str, str], env: Mapping[str, str], domain: str, retention_days: str
+) -> dict[str, str]:
     """What the web app needs on Vercel."""
     return {
         "APP_ENV": "prod",
         "GATEWAY_URL": f"https://{domain}",
         "VOICE_WS_URL": f"wss://{domain}",
+        "PUBLIC_GATEWAY_URL": f"https://{domain}",
+        "DEMO_MODE": "true",
+        "TURNSTILE_SITE_KEY": env["TURNSTILE_SITE_KEY"],
+        "PRIVACY_CONTACT_EMAIL": env.get("PRIVACY_CONTACT_EMAIL", ""),
+        "RETENTION_DAYS": retention_days,
         "AUTH_SECRET": secrets.token_hex(32),
         "GOOGLE_CLIENT_ID": env.get("GOOGLE_CLIENT_ID", ""),
         "GOOGLE_CLIENT_SECRET": env.get("GOOGLE_CLIENT_SECRET", ""),
@@ -131,6 +148,7 @@ def current_secrets(manager: Any) -> dict[str, dict[str, str]]:
 
 def write_secrets() -> None:
     env = read_env(ROOT / ".env")
+    check_turnstile(env)
     manager = client("secretsmanager")
     before = current_secrets(manager)
     host = database()["Endpoint"]["Address"]
@@ -143,7 +161,10 @@ def write_secrets() -> None:
     web = ROOT / ".run" / "vercel.env"
     if not web.exists():
         web.parent.mkdir(exist_ok=True)
-        lines = web_settings(after["gateway"], env, domain()).items()
+        chosen = owner_choices()
+        lines = web_settings(
+            after["gateway"], env, domain(), chosen.get("retention_days", "30")
+        ).items()
         web.write_text("".join(f"{k}={v}\n" for k, v in lines), encoding="utf-8")
     say("settings for the web app are in .run/vercel.env (secret: never commit it)")
     say("running services read their secrets when they start: deploy again to pass on a change")
@@ -215,9 +236,13 @@ def make_state_bucket(s3: Any, bucket: str) -> None:
     s3.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})
 
 
-def domain() -> str:
+def owner_choices() -> dict[str, str]:
     values = read_env(STACK / "owner.auto.tfvars")
-    found = {k.strip(): v.strip().strip('"') for k, v in values.items()}.get("api_domain")
+    return {k.strip(): v.strip().strip('"') for k, v in values.items()}
+
+
+def domain() -> str:
+    found = owner_choices().get("api_domain")
     if not found:
         raise StackError("api_domain is missing in infra/aws/owner.auto.tfvars")
     return found

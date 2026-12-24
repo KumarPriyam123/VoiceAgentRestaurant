@@ -41,11 +41,12 @@ You need Docker, the repository's Python environment (`uv sync --all-packages --
 3. Run `scripts/aws-setup.sh`. It names the account and asks, makes the bucket for Terraform's state, shows the plan and asks again. The stack is created paused. The database exists from here on.
 4. Confirm the e-mail from AWS Notifications, or no alarm reaches you.
 5. At your domain's DNS, add the four `name_servers` from the output as NS records for the API's host name.
-6. Put the provider keys you want to use in `.env`, then run `scripts/aws-secrets.sh`. It generates this stack's own secrets once and keeps them afterwards; values from your laptop's stack are not reused. It lists keys that are not set, never values.
+6. Make a [Turnstile widget](https://developers.cloudflare.com/turnstile/get-started/) for the web app's host name (free). Put its two keys, the provider keys you want to use and `PRIVACY_CONTACT_EMAIL` in `.env`, then run `scripts/aws-secrets.sh`. It refuses Cloudflare's test keys, which let every bot through. It generates this stack's own secrets once and keeps them afterwards; values from your laptop's stack are not reused. It lists keys that are not set, never values.
 7. In GitHub, under Settings → Environments, create `production`, allow only `main` to deploy to it, and add the variable `AWS_DEPLOY_ROLE_ARN` from the output.
 8. Run the `deploy` workflow. While the stack is paused it only builds and pushes the images.
 9. On Vercel, import the repository with the root directory `apps/web` and load `.run/vercel.env` as its environment variables. Add `https://<your web address>/api/auth/callback/google` to the Google OAuth client.
 10. Run `scripts/aws-up.sh`.
+11. Sign in to the staff console as the owner and create an invite code under Invites. Calls on this stack need one, last 3 minutes at most and stop for the day at ₹300 (`settings = { core = { DEMO_DAILY_SPEND_PAISE = "30000" } }`).
 
 ## Every demo
 

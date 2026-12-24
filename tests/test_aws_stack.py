@@ -168,3 +168,20 @@ def test_nothing_is_started_without_a_yes(aws: None, monkeypatch: pytest.MonkeyP
         stack.up()
     assert len(done) == 1
     assert "$0.18 an hour" in done[0]
+
+
+def test_a_public_stack_needs_its_own_bot_check() -> None:
+    for site, secret in (("", "x"), ("1x00000000000000000000AA", "0x4AAAsecret"), ("0x4AAA", "")):
+        with pytest.raises(stack.StackError, match="TURNSTILE"):
+            stack.check_turnstile({"TURNSTILE_SITE_KEY": site, "TURNSTILE_SECRET_KEY": secret})
+    stack.check_turnstile({"TURNSTILE_SITE_KEY": "0x4AAA", "TURNSTILE_SECRET_KEY": "0x4AAAsecret"})
+    with pytest.raises(stack.StackError, match="TURNSTILE"):  # what .env.example starts with
+        stack.check_turnstile(stack.read_env(stack.ROOT / ".env.example"))
+
+
+def test_the_web_app_is_told_that_the_demo_is_public() -> None:
+    made = stack.build_secrets({}, {}, "db.example")
+    web = stack.web_settings(made["gateway"], {"TURNSTILE_SITE_KEY": "0x4"}, "api.example", "14")
+    assert (web["DEMO_MODE"], web["TURNSTILE_SITE_KEY"]) == ("true", "0x4")
+    assert (web["PUBLIC_GATEWAY_URL"], web["RETENTION_DAYS"]) == ("https://api.example", "14")
+    assert set(web) <= _example_keys()

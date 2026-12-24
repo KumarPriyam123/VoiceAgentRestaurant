@@ -30,6 +30,10 @@ locals {
       VOICE_URL         = local.url["voice"]
       REDIS_URL         = local.redis_url
       EVALS_RESULTS_DIR = "/app/evals/results"
+      # This stack is reachable by anyone, so calls are by invitation (P14).
+      DEMO_MODE             = "true"
+      VOICE_ALLOWED_ORIGINS = var.web_origin
+      TRUST_PROXY_HOPS      = "1" # the load balancer
     })
     core = merge(local.common, local.database_tls, {
       GATEWAY_URL                  = local.url["gateway"]
@@ -50,6 +54,7 @@ locals {
       AGENT_URL             = local.url["agent"]
       CORE_URL              = local.url["core"]
       MCP_URL               = local.url["mcp"]
+      DEMO_MODE             = "true"
       VOICE_ALLOWED_ORIGINS = var.web_origin
       VOICE_RECORDINGS_DIR  = "/tmp/recordings"
       VOICE_MODEL_DIR       = "/app/models"
