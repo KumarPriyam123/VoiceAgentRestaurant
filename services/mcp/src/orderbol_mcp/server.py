@@ -346,10 +346,10 @@ def build_server(core: CoreClient) -> MCPServer:
     ) -> Annotated[CallToolResult, models.Readback]:
         """Get the read-back for the cart as it is now, and a token to place exactly this cart.
 
-        Call when the guest says they are done. Read `text_en` or `text_hi` (the guest's
-        language) to the guest word for word: items, quantities, options and total. Then
-        wait. Only a clear yes to this read-back allows place_order. If the guest changes
-        anything, change the cart and call this again: a cart change voids the token.
+        Call when the guest says they are done. Read `text_en`, `text_hi` or `text_hinglish`
+        (the guest's language) to the guest word for word: items, quantities, options and
+        total. Then wait. Only a clear yes to this read-back allows place_order. If the guest
+        changes anything, change the cart and call this again: a cart change voids the token.
         """
         return await run(
             models.Readback,

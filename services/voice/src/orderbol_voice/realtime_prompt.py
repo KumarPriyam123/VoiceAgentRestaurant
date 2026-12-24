@@ -13,6 +13,7 @@ from typing import Any
 from orderbol_ordering.tools import ToolSpec
 
 CONFIRM_ORDER = "confirm_order"
+READBACK_LANGUAGES = ("hinglish", "hi", "en")
 CALL_STAFF = "call_staff"
 # The MCP tools the model may call. It has no tool that confirms or places an order.
 MENU_AND_CART_TOOLS = (
@@ -38,8 +39,9 @@ LOCAL_SPECS = (
             "properties": {
                 "language": {
                     "type": "string",
-                    "enum": ["en", "hi"],
-                    "description": "hi if the guest speaks Hindi or Hinglish, en if only English",
+                    "enum": list(READBACK_LANGUAGES),
+                    "description": "hinglish if the guest mixes Hindi and English, hi if "
+                    "they speak only Hindi, en if only English",
                 }
             },
             "required": ["language"],

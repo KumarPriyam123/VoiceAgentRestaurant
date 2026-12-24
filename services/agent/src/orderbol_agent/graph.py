@@ -585,7 +585,7 @@ async def confirm(state: ChatState, runtime: Node) -> dict[str, Any]:
             update["handoff_reason"] = "agent_stuck"
         return update
     rb = result.data
-    text = rb["text_hi"] if language == "hi" else rb["text_en"]
+    text = rb[f"text_{language}"]
     _emit(
         {
             "type": "readback",

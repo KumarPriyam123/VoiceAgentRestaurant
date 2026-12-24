@@ -54,6 +54,7 @@ class Readback:
     cart: CartView
     text_en: str
     text_hi: str
+    text_hinglish: str
     confirmation_token: str
     expires_at: int
 
@@ -382,6 +383,7 @@ async def request_confirmation(
         cart=cart,
         text_en=readback.text_en(cart.lines, cart.totals, cart.note),
         text_hi=readback.text_hi(cart.lines, cart.totals, cart.note),
+        text_hinglish=readback.text_hinglish(cart.lines, cart.totals, cart.note),
         confirmation_token=token,
         expires_at=expires_at,
     )

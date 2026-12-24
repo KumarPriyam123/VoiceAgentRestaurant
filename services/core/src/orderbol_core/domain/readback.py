@@ -39,7 +39,18 @@ def _line(line: PricedLine, hindi: bool) -> str:
 
 
 def text_en(lines: Sequence[PricedLine], totals: Totals, note: str | None) -> str:
-    parts = ["Your order: " + "; ".join(_line(line, False) for line in lines) + "."]
+    return _latin("Your order", "Shall I place the order?", lines, totals, note)
+
+
+def text_hinglish(lines: Sequence[PricedLine], totals: Totals, note: str | None) -> str:
+    """For a guest who mixes both: dish names and amounts are the same words in either."""
+    return _latin("Aapka order", "Kya main order place kar doon?", lines, totals, note)
+
+
+def _latin(
+    opening: str, question: str, lines: Sequence[PricedLine], totals: Totals, note: str | None
+) -> str:
+    parts = [f"{opening}: " + "; ".join(_line(line, False) for line in lines) + "."]
     if note:
         parts.append(f"Note: “{note}”.")
     money = [f"Subtotal {format_inr(totals.subtotal_paise)}"]
@@ -48,7 +59,7 @@ def text_en(lines: Sequence[PricedLine], totals: Totals, note: str | None) -> st
     money.append(f"GST {format_inr(totals.tax_paise)}")
     parts.append(", ".join(money) + ".")
     parts.append(f"Total {format_inr(totals.total_paise)}.")
-    parts.append("Shall I place the order?")
+    parts.append(question)
     return " ".join(parts)
 
 

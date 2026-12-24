@@ -57,6 +57,7 @@ from orderbol_voice.realtime_prompt import (
     CALL_STAFF,
     CONFIRM_ORDER,
     MENU_AND_CART_TOOLS,
+    READBACK_LANGUAGES,
     STAFF_REASONS,
     RealtimeConfig,
     instructions,
@@ -712,7 +713,8 @@ class RealtimeCall(BaseCall):
                         tools, str(reason) if reason in STAFF_REASONS else "other"
                     )
                 elif name == CONFIRM_ORDER:
-                    language = "en" if args.get("language") == "en" else "hi"
+                    asked = args.get("language")
+                    language = asked if asked in READBACK_LANGUAGES else "hinglish"
                     result, readback = await self._prepare_readback(tools, language)
                 else:
                     self.stats["refused_calls"] += 1

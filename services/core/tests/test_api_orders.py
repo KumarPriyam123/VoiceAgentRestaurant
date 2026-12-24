@@ -31,6 +31,7 @@ async def test_place_order_after_readback(api: Api, db: str) -> None:
     cart_id, readback = await _ready_cart(api, "dine_in")
     assert readback["text_en"].startswith("Your order: 1 Chicken Biryani (Raita); 2 Masala Chai.")
     assert "आपका ऑर्डर: 1 चिकन बिरयानी (रायता); 2 मसाला चाय" in readback["text_hi"]
+    assert "Aapka order: 1 Chicken Biryani (Raita); 2 Masala Chai." in readback["text_hinglish"]
     resp = await api.place(cart_id, readback["cart"]["version"], readback["confirmation_token"])
     assert resp.status_code == 201, resp.text
     order = resp.json()

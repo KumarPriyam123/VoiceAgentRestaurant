@@ -134,6 +134,26 @@ async def _until(condition: Callable[[], bool], wait_s: float = 5.0) -> None:
     raise AssertionError("it never happened")
 
 
+@pytest.mark.parametrize(
+    ("asked", "words"),
+    [
+        ({"language": "en"}, "Shall I place the order?"),
+        ({"language": "hinglish"}, "Kya main order place kar doon?"),
+        ({"language": "hi"}, "क्या मैं ऑर्डर कर दूँ?"),
+        ({"language": "../token"}, "Kya main order place kar doon?"),
+        ({}, "Kya main order place kar doon?"),
+    ],
+)
+async def test_the_read_back_is_in_the_language_the_model_heard(
+    sit: Sit, items: dict[str, str], asked: dict[str, str], words: str
+) -> None:
+    """The model only chooses between core's texts; anything else gets the mixed one."""
+    add, _ = _order(items)
+    async with sit(add, call("confirm_order", asked)) as table:
+        readback = await _to_readback(table)
+        assert readback["text"].endswith(words)
+
+
 # ---------- the whole order ----------
 
 

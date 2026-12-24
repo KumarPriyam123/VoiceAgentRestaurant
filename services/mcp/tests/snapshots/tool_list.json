@@ -2015,7 +2015,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Get the read-back for the cart as it is now, and a token to place exactly this cart.\n\nCall when the guest says they are done. Read `text_en` or `text_hi` (the guest's\nlanguage) to the guest word for word: items, quantities, options and total. Then\nwait. Only a clear yes to this read-back allows place_order. If the guest changes\nanything, change the cart and call this again: a cart change voids the token.",
+      "description": "Get the read-back for the cart as it is now, and a token to place exactly this cart.\n\nCall when the guest says they are done. Read `text_en`, `text_hi` or `text_hinglish`\n(the guest's language) to the guest word for word: items, quantities, options and\ntotal. Then wait. Only a clear yes to this read-back allows place_order. If the guest\nchanges anything, change the cart and call this again: a cart change voids the token.",
       "inputSchema": {
         "properties": {
           "cart_id": {
@@ -2263,12 +2263,18 @@
             "description": "The read-back in Hindi",
             "title": "Text Hi",
             "type": "string"
+          },
+          "text_hinglish": {
+            "description": "The read-back in Hinglish, in Latin letters",
+            "title": "Text Hinglish",
+            "type": "string"
           }
         },
         "required": [
           "cart",
           "text_en",
           "text_hi",
+          "text_hinglish",
           "confirmation_token",
           "expires_at"
         ],

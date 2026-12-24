@@ -77,7 +77,7 @@ async def test_order_is_placed_after_readback_and_yes(
     ]
     readback = await _checkout(agent, tid)
     assert "Butter Naan" in readback["reply"]
-    assert "Shall I place the order?" in readback["reply"]
+    assert "Kya main order place kar doon?" in readback["reply"]
 
     placed = await agent.run(tid, "haan ji, kar do")
     assert placed["stage"] == "placed"
@@ -88,6 +88,24 @@ async def test_order_is_placed_after_readback_and_yes(
     assert fake.pending() == {}
     # The gate decided by rule: no model was asked whether "haan ji, kar do" means yes.
     assert [r.purpose for r in fake.requests].count("gate") == 0
+
+
+@pytest.mark.parametrize(
+    ("done", "language", "question"),
+    [
+        ("that's all", "en", "Shall I place the order?"),
+        ("bas itna hi", "hinglish", "Kya main order place kar doon?"),
+        ("बस इतना ही", "hi", "क्या मैं ऑर्डर कर दूँ?"),
+    ],
+)
+async def test_the_order_is_read_back_in_the_guests_own_language(
+    agent: Agent, fake: FakeLLM, items: dict[str, str], done: str, language: str, question: str
+) -> None:
+    tid = thread()
+    await _order_naan_and_dal(agent, fake, items, tid)
+    readback = await agent.run(tid, done)
+    assert (readback["stage"], readback["language"]) == ("confirming", language)
+    assert readback["reply"].endswith(question)
 
 
 async def test_change_after_readback_forces_a_new_readback(

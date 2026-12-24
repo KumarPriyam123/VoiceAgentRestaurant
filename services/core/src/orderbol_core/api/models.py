@@ -479,6 +479,7 @@ class ReadbackOut(BaseModel):
     cart: CartOut
     text_en: str
     text_hi: str
+    text_hinglish: str
     confirmation_token: str = Field(
         description="Pass to POST /orders with cart.version once the guest says yes."
     )
@@ -490,6 +491,7 @@ class ReadbackOut(BaseModel):
             cart=CartOut.of(r.cart),
             text_en=r.text_en,
             text_hi=r.text_hi,
+            text_hinglish=r.text_hinglish,
             confirmation_token=r.confirmation_token,
             expires_at=datetime.fromtimestamp(r.expires_at, tz=UTC),
         )

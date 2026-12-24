@@ -8,7 +8,7 @@ import pytest
 from orderbol_core.api.models import TransitionIn
 from orderbol_core.domain.orders import TRANSITIONS, can_transition, order_number
 from orderbol_core.domain.pricing import ItemSpec, OptionSpec, PricedLine, Totals
-from orderbol_core.domain.readback import format_inr, text_en, text_hi
+from orderbol_core.domain.readback import format_inr, text_en, text_hi, text_hinglish
 from orderbol_core.schema import ORDER_STATUSES
 
 
@@ -96,7 +96,19 @@ def test_readback_hi_is_devanagari_with_total() -> None:
     assert "नोट" not in text
 
 
+def test_readback_hinglish_says_the_same_as_the_english_one() -> None:
+    text = text_hinglish(LINES, TOTALS, "less oil")
+    assert text == (
+        "Aapka order: 2 Butter Chicken (Full, Hot); 4 Butter Naan. Note: “less oil”. "
+        "Subtotal ₹1,080, packaging ₹20, GST ₹55. Total ₹1,155. Kya main order place kar doon?"
+    )
+    between = slice(text.index(":"), text.index("Kya"))
+    english = text_en(LINES, TOTALS, "less oil")
+    assert text[between] == english[english.index(":") : english.index("Shall")]
+
+
 def test_dine_in_readback_omits_packaging() -> None:
     totals = Totals(108000, 0, 5400, 113400, 500)
     assert "packaging" not in text_en(LINES, totals, None)
+    assert "packaging" not in text_hinglish(LINES, totals, None)
     assert "पैकेजिंग" not in text_hi(LINES, totals, None)

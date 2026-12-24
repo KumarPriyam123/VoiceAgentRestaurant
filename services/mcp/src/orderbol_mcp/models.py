@@ -160,6 +160,7 @@ class Readback(BaseModel):
     cart: Cart
     text_en: str = Field(description="The read-back in English")
     text_hi: str = Field(description="The read-back in Hindi")
+    text_hinglish: str = Field(description="The read-back in Hinglish, in Latin letters")
     confirmation_token: str = Field(
         description="Pass to place_order with cart.version, only after the guest says yes"
     )

@@ -135,6 +135,7 @@ async def test_every_tool_and_resource_in_one_order(server: MCPServer) -> None:
         assert readback["cart"]["totals"] == cart["totals"]
         assert readback["text_en"]
         assert readback["text_hi"]
+        assert readback["text_hinglish"]
         assert readback["confirmation_token"]
 
         order = await calls.ok(
