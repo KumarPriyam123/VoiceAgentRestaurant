@@ -18,7 +18,7 @@ from orderbol_voice.engines import (
     SarvamTts,
     valid_keyterms,
 )
-from orderbol_voice.fakes import FakeCalls
+from orderbol_voice.fakes import FakeAgent, FakeCalls
 from orderbol_voice.heard import Segment, heard_text
 from orderbol_voice.recording import Recording
 from orderbol_voice.retention import run_retention
@@ -200,8 +200,13 @@ async def test_retention_deletes_what_core_expired_and_old_folders(tmp_path: Pat
         async def retention(self) -> list[str]:
             return [f"{expired}/guest.wav", "../escape"]
 
-    result = await run_retention(Expired(), RecordingStore(tmp_path), 30)
-    assert result == {"calls_deleted": 2, "recordings_deleted": 1, "folders_swept": 1}
+    result = await run_retention(Expired(), FakeAgent(), RecordingStore(tmp_path), 30)
+    assert result == {
+        "calls_deleted": 2,
+        "recordings_deleted": 1,
+        "folders_swept": 1,
+        "conversations_deleted": 0,
+    }
     assert _names(tmp_path) == sorted([fresh, "not-a-call"])  # only call folders are touched
     assert await RecordingStore(tmp_path / "missing").sweep(30) == 0
 

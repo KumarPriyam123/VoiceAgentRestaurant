@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from moto import mock_aws
 
 from orderbol_voice.aws import client
-from orderbol_voice.fakes import FakeCalls
+from orderbol_voice.fakes import FakeAgent, FakeCalls
 from orderbol_voice.jobs import SqsJobs
 from orderbol_voice.main import create_app
 from orderbol_voice.recording import Recording
@@ -74,7 +74,7 @@ async def test_retention_deletes_the_bucket_copy(aws: None, tmp_path: Path) -> N
     calls = FakeCalls()
     calls.retention_paths = [f"{old}/guest.wav"]
 
-    result = await run_retention(calls, store, 30)
+    result = await run_retention(calls, FakeAgent(), store, 30)
     assert result["recordings_deleted"] == 1
     assert keys() == {key(kept, "guest"), key(kept, "assistant")}
 

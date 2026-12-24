@@ -75,8 +75,9 @@ class Guest:
         origin: str = ORIGIN,
         path: str = "/ws/call",
         traceparent: str | None = None,
+        demo_pass: str | None = None,
     ) -> AsyncIterator[Guest]:
-        given = {"table": table, "traceparent": traceparent}
+        given = {"table": table, "traceparent": traceparent, "pass": demo_pass}
         query = "?" + urlencode({k: v for k, v in given.items() if v is not None})
         async with connect(f"{base}{path}{query}", origin=Origin(origin)) as ws:
             yield cls(ws)

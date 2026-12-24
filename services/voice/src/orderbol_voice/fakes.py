@@ -73,6 +73,7 @@ class FakeAgent:
         self.received: list[tuple[str, str]] = []
         self.heard_calls: list[tuple[str, str]] = []
         self.summaries: list[dict[str, Any]] = []
+        self.forgotten: list[str] = []
 
     async def stream_turn(
         self,
@@ -110,6 +111,12 @@ class FakeAgent:
     async def summary(self, turns: list[dict[str, str]]) -> dict[str, Any] | None:
         return self.summaries.pop(0) if self.summaries else None
 
+    async def forget(self, thread_id: str) -> None:
+        self.forgotten.append(thread_id)
+
+    async def retention(self, days: int) -> int:
+        return 0
+
     async def aclose(self) -> None:
         pass
 
@@ -135,6 +142,7 @@ class FakeCalls:
         self.dishes = list(dishes)
         self.retention_paths: list[str] = []
         self.contact_for: list[tuple[str | None, str | None]] = []
+        self.passes: set[str] = set()
 
     def _open(self, call_id: str, *, needs_consent: bool) -> FakeCall:
         call = self.calls[call_id]
@@ -214,8 +222,11 @@ class FakeCalls:
         return list(self.retention_paths)
 
     async def detail(self, call_id: str) -> dict[str, Any]:
-        call = self.calls[call_id]
+        call = self.calls.get(call_id)
+        if call is None:
+            raise ServiceError("call: HTTP 404 CALL_NOT_FOUND", 404)
         return {
+            "going_on": call.ended is None,
             "summary": call.summary,
             "usage": (call.ended or {}).get("usage"),
             "transcript": [
@@ -235,6 +246,14 @@ class FakeCalls:
         assert call.ended is not None
         call.summary = summary
         call.ended |= {"usage": usage, "cost_estimate_paise": cost_estimate_paise}
+
+    async def delete(self, call_id: str) -> None:
+        del self.calls[call_id]
+
+    async def redeem_pass(self, token: str) -> None:
+        if token not in self.passes:
+            raise ServiceError("demo pass: HTTP 403 PASS_INVALID", 403)
+        self.passes.remove(token)
 
     async def aclose(self) -> None:
         pass

@@ -23,7 +23,7 @@ from orderbol_voice.lag import LagMonitor
 from orderbol_voice.realtime import RealtimeCall, RealtimeDeps
 from orderbol_voice.realtime_client import RealtimeClient
 from orderbol_voice.realtime_prompt import RealtimeConfig
-from orderbol_voice.retention import build_store, run_retention
+from orderbol_voice.retention import CallGoingOnError, build_store, forget_call, run_retention
 from orderbol_voice.session import CallSession, SessionDeps
 from orderbol_voice.settings import Settings
 from orderbol_voice.summary import summarise
@@ -40,6 +40,9 @@ SCRIPT_ID = r"^[A-Za-z0-9-]{1,40}$"  # a call made from a written test script (e
 # Close codes (RFC 6455 and the IANA registry)
 POLICY_VIOLATION = 1008
 TRY_AGAIN_LATER = 1013
+NO_PASS = 4403  # ours (4000-4999 are free to use): the demo pass is missing or used
+
+DEMO_CALL_S = 180
 
 
 def build_stt(settings: Settings, keyterms: list[str]) -> tuple[Stt | None, str]:
@@ -113,11 +116,14 @@ def create_app(
                 if engine is not None:
                     stack.push_async_callback(engine.aclose)
             limits = CallLimits(
-                max_call_s=settings.call_max_seconds,
+                max_call_s=min(
+                    settings.call_max_seconds,
+                    DEMO_CALL_S if settings.demo_mode else settings.call_max_seconds,
+                ),
                 idle_s=settings.call_idle_seconds,
                 retention_days=settings.retention_days,
             )
-            app.state.core_calls = core
+            app.state.core_calls, app.state.agent_client = core, brain
             after_call = partial(summarise, core, brain)
             if settings.post_call_queue_url is None:
                 app.state.jobs = LocalJobs(after_call)
@@ -169,7 +175,23 @@ def create_app(
     app.state.lag = lag
     app.state.open_calls = open_calls
 
-    async def admit(ws: WebSocket, *, ready: bool) -> bool:
+    def allow(request: Request, *callers: str) -> None:
+        """Only these services may call the route. Without a token configured, none may."""
+        tokens = {
+            "gateway": settings.internal_token_gateway,
+            "n8n": settings.internal_token_n8n,
+        }
+        known = {name: token for name in callers if (token := tokens[name]) is not None}
+        if not known:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "no internal token configured")
+        if InternalAuth(known).identify(request.headers.get("authorization")) not in known:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                "missing or invalid internal token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    async def admit(ws: WebSocket, *, ready: bool, demo_pass: str | None) -> bool:
         if ws.headers.get("origin") not in settings.origins:
             await ws.close(POLICY_VIOLATION)
             return False
@@ -178,7 +200,26 @@ def create_app(
             await ws.accept()
             await ws.close(TRY_AGAIN_LATER, "busy" if ready else "not configured")
             return False
+        if settings.demo_mode:
+            # Last, so that a pass is used only for a call that can start.
+            refusal = await use_pass(demo_pass)
+            if refusal is not None:
+                await ws.accept()
+                await ws.close(refusal)
+                return False
         return True
+
+    async def use_pass(token: str | None) -> int | None:
+        if token is None:
+            return NO_PASS
+        try:
+            await app.state.core_calls.redeem_pass(token)
+        except ServiceError as err:
+            if err.status is not None and err.status < 500:
+                return NO_PASS
+            log.exception("could not check a demo pass")
+            return TRY_AGAIN_LATER
+        return None
 
     async def run(session: BaseCall) -> None:
         open_calls.add(session)
@@ -194,10 +235,11 @@ def create_app(
         ws: WebSocket,
         table: Annotated[int | None, Query(ge=1, le=999)] = None,
         script: Annotated[str | None, Query(pattern=SCRIPT_ID)] = None,
+        demo_pass: Annotated[str | None, Query(alias="pass", max_length=100)] = None,
     ) -> None:
         """One guest call, pipeline A. See docs/voice-protocol.md."""
         deps: SessionDeps | None = app.state.deps
-        if await admit(ws, ready=deps is not None) and deps is not None:
+        if await admit(ws, ready=deps is not None, demo_pass=demo_pass) and deps is not None:
             channel = "dine_in" if table is not None else "takeaway"
             await run(CallSession(ws, deps, channel=channel, table_number=table, script_id=script))
 
@@ -206,10 +248,11 @@ def create_app(
         ws: WebSocket,
         table: Annotated[int | None, Query(ge=1, le=999)] = None,
         script: Annotated[str | None, Query(pattern=SCRIPT_ID)] = None,
+        demo_pass: Annotated[str | None, Query(alias="pass", max_length=100)] = None,
     ) -> None:
         """One guest call, pipeline B. See docs/voice-protocol.md."""
         deps: RealtimeDeps | None = app.state.realtime_deps
-        if await admit(ws, ready=deps is not None) and deps is not None:
+        if await admit(ws, ready=deps is not None, demo_pass=demo_pass) and deps is not None:
             channel = "dine_in" if table is not None else "takeaway"
             await run(RealtimeCall(ws, deps, channel=channel, table_number=table, script_id=script))
 
@@ -220,19 +263,7 @@ def create_app(
         request: Request,
     ) -> Response:
         """Serve a consented call track strictly to the gateway (P10, I7)."""
-        if settings.internal_token_gateway is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="gateway internal token is not configured",
-            )
-        auth = InternalAuth({"gateway": settings.internal_token_gateway})
-        caller = auth.identify(request.headers.get("authorization"))
-        if caller != "gateway":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="missing or invalid internal token",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+        allow(request, "gateway")
         found = await store.serve(str(call_id), track, request.headers.get("range"))
         if found is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="recording not found")
@@ -240,28 +271,27 @@ def create_app(
 
     @app.post("/internal/retention")
     async def trigger_retention(request: Request) -> dict[str, int]:
-        """Run DPDP call/recording retention sweep (scheduled from n8n in P11, I7)."""
-        configured = {
-            name: tok
-            for name, tok in (
-                ("gateway", settings.internal_token_gateway),
-                ("n8n", settings.internal_token_n8n),
+        """Delete what is older than RETENTION_DAYS (I7). n8n calls this every night."""
+        allow(request, "gateway", "n8n")
+        return await run_retention(
+            app.state.core_calls, app.state.agent_client, store, settings.retention_days
+        )
+
+    @app.delete("/internal/calls/{call_id}", status_code=204)
+    async def delete_call(call_id: UUID, request: Request) -> Response:
+        """Delete a guest's call at their request, wherever a part of it is kept."""
+        allow(request, "gateway")
+        try:
+            known = await forget_call(
+                app.state.core_calls, app.state.agent_client, store, str(call_id)
             )
-            if tok is not None
-        }
-        if not configured:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="retention internal tokens are not configured",
-            )
-        caller = InternalAuth(configured).identify(request.headers.get("authorization"))
-        if caller not in configured:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="missing or invalid internal token",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        core_calls: CallsClient = app.state.core_calls
-        return await run_retention(core_calls, store, settings.retention_days)
+        except CallGoingOnError:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the call is still going on") from None
+        except ServiceError as err:
+            log.exception("could not delete a call", extra={"call_id": str(call_id)})
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "try again later") from err
+        if not known:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such call")
+        return Response(status_code=204)
 
     return app

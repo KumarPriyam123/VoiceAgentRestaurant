@@ -7,14 +7,19 @@ from __future__ import annotations
 
 import logging
 
-from orderbol_voice.clients import AgentClient, CallsClient
+from orderbol_voice.clients import AgentClient, CallsClient, ServiceError
 from orderbol_voice.costs import with_summary
 
 log = logging.getLogger("orderbol.voice")
 
 
 async def summarise(calls: CallsClient, agent: AgentClient, call_id: str) -> None:
-    call = await calls.detail(call_id)
+    try:
+        call = await calls.detail(call_id)
+    except ServiceError as err:
+        if err.status == 404:  # deleted by the guest in the meantime
+            return
+        raise
     turns = [{"role": t["role"], "text": t["text"]} for t in call["transcript"]]
     if call["summary"] is not None or not any(t["role"] == "guest" for t in turns):
         return

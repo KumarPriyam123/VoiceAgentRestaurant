@@ -80,7 +80,7 @@ def test_recording_endpoint_fails_closed_when_token_unconfigured(tmp_path: Path)
 
 
 def test_retention_endpoint_requires_n8n_or_gateway_token_and_sweeps(tmp_path: Path) -> None:
-    from orderbol_voice.fakes import FakeCalls
+    from orderbol_voice.fakes import FakeAgent, FakeCalls
 
     n8n_token = secrets.token_hex(24)
     old_id = str(uuid.uuid4())
@@ -96,12 +96,17 @@ def test_retention_endpoint_requires_n8n_or_gateway_token_and_sweeps(tmp_path: P
         internal_token_n8n=n8n_token,
         voice_recordings_dir=str(tmp_path),
     )
-    with TestClient(create_app(settings, calls=fake_calls)) as client:
+    with TestClient(create_app(settings, calls=fake_calls, agent=FakeAgent())) as client:
         assert client.post("/internal/retention").status_code == 401
         ok = client.post(
             "/internal/retention",
             headers={"Authorization": f"Bearer {n8n_token}"},
         )
         assert ok.status_code == 200, ok.text
-        assert ok.json() == {"calls_deleted": 1, "recordings_deleted": 1, "folders_swept": 0}
+        assert ok.json() == {
+            "calls_deleted": 1,
+            "recordings_deleted": 1,
+            "folders_swept": 0,
+            "conversations_deleted": 0,
+        }
         assert not folder.exists()

@@ -19,7 +19,11 @@ TURN_TIMEOUT_S = 60.0  # a whole agent turn, model calls included
 
 
 class ServiceError(RuntimeError):
-    pass
+    """A service refused or could not be reached; ``status`` is its answer, if any."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class AgentClient(Protocol):
@@ -39,6 +43,10 @@ class AgentClient(Protocol):
     async def heard(self, thread_id: str, text: str) -> dict[str, Any]: ...
 
     async def summary(self, turns: list[dict[str, str]]) -> dict[str, Any] | None: ...
+
+    async def forget(self, thread_id: str) -> None: ...
+
+    async def retention(self, days: int) -> int: ...
 
     async def aclose(self) -> None: ...
 
@@ -87,6 +95,10 @@ class CallsClient(Protocol):
 
     async def detail(self, call_id: str) -> dict[str, Any]: ...
 
+    async def delete(self, call_id: str) -> None: ...
+
+    async def redeem_pass(self, token: str) -> None: ...
+
     async def save_summary(
         self,
         call_id: str,
@@ -113,7 +125,7 @@ def _check(resp: httpx2.Response, what: str) -> None:
         code = ""
         with contextlib.suppress(ValueError):
             code = resp.json().get("error", {}).get("code", "")
-        raise ServiceError(f"{what}: HTTP {resp.status_code} {code}".strip())
+        raise ServiceError(f"{what}: HTTP {resp.status_code} {code}".strip(), resp.status_code)
 
 
 class HttpAgent:
@@ -176,6 +188,19 @@ class HttpAgent:
         _check(resp, "summary")
         made: dict[str, Any] = resp.json()
         return made
+
+    async def forget(self, thread_id: str) -> None:
+        """Delete what the agent remembers of a conversation."""
+        with _errors("forget"):
+            resp = await self._client.delete(f"/internal/threads/{thread_id}")
+        _check(resp, "forget")
+
+    async def retention(self, days: int) -> int:
+        """Delete conversations whose last turn is older than this; how many there were."""
+        with _errors("agent retention"):
+            resp = await self._client.post("/internal/retention", json={"days": days})
+        _check(resp, "agent retention")
+        return int(resp.json()["threads_deleted"])
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -285,6 +310,15 @@ class HttpCalls:
         _check(resp, "call")
         found: dict[str, Any] = resp.json()
         return found
+
+    async def delete(self, call_id: str) -> None:
+        with _errors("delete call"):
+            resp = await self._client.delete(f"/calls/{call_id}")
+        _check(resp, "delete call")
+
+    async def redeem_pass(self, token: str) -> None:
+        """Use a pass of the public demo for one call; refused (403) if it is not good."""
+        await self._post("/demo/passes/redeem", {"token": token}, "demo pass")
 
     async def save_summary(
         self,

@@ -60,6 +60,9 @@ class Settings(LangfuseSettings):
     call_max_seconds: Annotated[int, Field(ge=30, le=3600)] = 480
     call_idle_seconds: Annotated[int, Field(ge=10, le=600)] = 60
     voice_max_sessions: Annotated[int, Field(ge=1, le=500)] = 20
+    # Public demo (P14): a call needs a pass from an invite code and is at most
+    # DEMO_CALL_S long
+    demo_mode: bool = False
     # Browser origins allowed to open a call (comma-separated)
     voice_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
