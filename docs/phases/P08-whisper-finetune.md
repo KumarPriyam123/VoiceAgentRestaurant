@@ -24,10 +24,14 @@ Training large models; TTS training.
 ## Definition of done
 
 - [ ] Before/after table on the same test set, real and synthetic separate.
-- [ ] Leakage check script: speaker overlap between train and test = 0; sentence overlap reported (and 0 for real test sentences).
+- [x] Leakage check script: speaker overlap between train and test = 0; sentence overlap reported (and 0 for real test sentences).
 - [ ] Fine-tuned model selectable in pipeline A; one live order placed with it.
 - [ ] Model card complete.
 
 ## Failure mode guarded against
 
 Inflated results from test leakage (same speakers or sentences in train and test), or using data whose licence forbids it.
+
+## Notes (2026-12-24)
+
+Built without recordings and therefore without a trained model; state and evidence in `docs/HANDOFF.md`. Two deviations, both in DECISIONS: target text is not P02's normal form, because that turns "do" (give) into the number 2; and synthetic training clips come from an open model, because Sarvam's terms forbid training on its output.

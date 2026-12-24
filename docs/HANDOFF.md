@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-24. Work on branch **`phase/p14-demo-portfolio`**: it was cut from `phase/p13-aws-deployment` and contains every earlier phase (P00–P07, P09–P14). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10 → P11 → P12 → P13 → P14), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-24. Work on branch **`phase/p08-whisper-finetune`**: it was cut from `phase/p14-demo-portfolio` and contains every other phase that has code (P00–P14). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → … → P14 → P08), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -14,7 +14,7 @@ State on 2026-12-24. Work on branch **`phase/p14-demo-portfolio`**: it was cut f
 | P05 order agent | Built, tested with a scripted model | Owner: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and an OK for at most $11.17 per provider |
 | P06 voice pipeline A | Built, tested with fake engines | Owner: the P05 keys, ten live calls, a video, the choice of engines |
 | P07 voice pipeline B | Built, tested against a fake realtime API | Owner: `OPENAI_API_KEY`, an OK for realtime spend, ten scripted calls per pipeline |
-| P08 Whisper fine-tune | Not started | Blocked: needs P02's recordings |
+| P08 Whisper fine-tune | Built and tried with a tiny random model; nothing trained | Owner: P02's recordings, training recordings from other speakers, a run on Kaggle (`ml/asr/README.md`) |
 | P09 WhatsApp & payment links | Built, tested with fakes + real Postgres & Redis | Owner: WhatsApp Business test number + templates, Razorpay test keys, stable tunnel (DoD box 1) |
 | P10 staff console & live kitchen screen | Built, tested with fakes + real Postgres & Redis | Owner: Google OAuth client + staff email allowlists for live sign-in check in a browser |
 | P11 n8n automations | Done, run on a real n8n with dry-run messages | Owner: WhatsApp templates and an optional Telegram bot, to see real messages |
@@ -24,6 +24,27 @@ State on 2026-12-24. Work on branch **`phase/p14-demo-portfolio`**: it was cut f
 | P15 phone line | Not started | See Next |
 
 To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 883 passed and 10 skipped with the eval extras installed, web 43, gateway 64 + 1 opt-in live test) and `scripts/lint.sh`.
+
+**A question about Sarvam's terms, for Kumar.** The terms in force since 29 July 2026 (version 2.0, section 10.5 a, https://www.sarvam.ai/terms-of-service, read 2026-12-24) forbid using the service's output "to directly or indirectly develop, train, test, fine-tune" a speech model or another AI system. P08 therefore trains on nothing from Sarvam. But P02's synthetic test set is 600 clips made with Sarvam's voices and used to test speech engines, and its results are in the README. Whether that is allowed is for Kumar to settle: ask Sarvam for a written yes, or make the set again with a voice under an open licence (Kokoro, as in `ml/asr/synthesize.py`) and measure again. This is a reading of the text, not legal advice.
+
+## P08: the project's own speech model
+
+Built on branch `phase/p08-whisper-finetune` (cut from `phase/p14-demo-portfolio`). **No model has been trained**: there are no recordings yet, neither for the test nor for training. Runbook: `ml/asr/README.md`; model card with the open fields: `ml/asr/MODEL_CARD.md`.
+
+- **Data** (`ml/asr/data.yaml`): two open corpora, 555 order sentences of their own spoken by four openly licensed voices, and recordings of people who agree to training. The loader refuses a licence that is not on its list.
+- **Leakage check** (`scripts/finetune.sh prepare` and `leakage`): refuses the data if a test speaker, a test sentence (in either script, compared in P02's normal form) or a test recording is in it. Whole speakers are held out for validation.
+- **Recording for training** (`scripts/finetune.sh record --speaker T01`): a consent text of its own, because P02's promises that recordings are never used for training. Test speakers are turned away.
+- **Training** (`ml/asr/train.py`, notebook for Kaggle): LoRA on whisper-small, augmentation (speed, room noise, phone line), merge, CTranslate2 with 8-bit weights. `scripts/finetune.sh smoke` runs all of it on a CPU with a tiny random model.
+- **Use**: engine `whisper-small-hinglish` in the P02 harness, left out until trained, results tied to the SHA-256 of the weights; `VOICE_STT=local` in pipeline A.
+
+| DoD item | Status | Evidence (2026-12-24) |
+|---|---|---|
+| Before/after table on the same test set | **Not done** | Needs the recordings and a trained model |
+| Leakage check script | Done | `evals/tests/asr/test_training.py`: each kind of leak is found, a clean set passes |
+| Model selectable in pipeline A; one live order with it | **Half** | Selectable and tested with a fake model; no order, there is no model |
+| Model card complete | **Not done** | Written, results and amounts open |
+
+Not verified: anything on Kaggle or a GPU, the download and reading of the real corpora (the readers were tested on small files in the same layout), the Kokoro voices, the speed of the model on this laptop. Base whisper-small took 4.9 s for a clip here (p50, beam 5), so `VOICE_STT=local` will probably be too slow for a live call on this CPU; the voice service decodes with beam 1 for that reason.
 
 ## P14: public demo and portfolio
 
@@ -382,6 +403,15 @@ scripts/eval.sh menu_search --embedder e5 --embedder openai   # adds OpenAI (pai
 LIVE=1 uv run pytest services/core/tests/test_search_live.py   # real e5 (and OpenAI if keyed)
 ```
 
+P08 (the project's own speech model; order of work in `ml/asr/README.md`):
+
+```bash
+scripts/finetune.sh sentences --check   # is ml/asr/sentences.csv up to date?
+scripts/finetune.sh record --speaker T01
+scripts/finetune.sh prepare             # collect, split, refuse leakage; leakage = check again
+scripts/finetune.sh smoke               # tiny random model from training to CTranslate2, CPU
+```
+
 P02 (speech recognition):
 
 ```bash
@@ -443,7 +473,11 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 
 ## Next
 
-What can be built without the owner: the training and export code of P08, and the phone line's audio path of P15.
+What can be built without the owner: the phone line's audio path of P15.
+
+Waiting on Kumar for **P08**: P02's recordings first (speakers S01 and up), then training recordings from other people (T01 and up), a Kaggle account with GPU hours, and about 8 GB of downloads there. Then the steps in `ml/asr/README.md`.
+
+Waiting on Kumar for **P02's synthetic set**: the question about Sarvam's terms at the top of this file.
 
 Waiting on Kumar for **P14**: a Turnstile widget (free) and its two keys, `PRIVACY_CONTACT_EMAIL`, the stack of P13, a friend, and the video.
 
@@ -495,7 +529,6 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - Outbox relay: publish to Redis first for the whole batch, so slow deliveries cannot delay the kitchen screen.
 - Faster DB tests: the per-test reset (truncate, seed upsert, fresh engines) dominates core test time.
 - shadcn/ui and Auth.js (P10); mypy over test code; shellcheck in `lint.sh`; deliberate upgrades (pnpm 12, uv 0.13, TypeScript 7).
-- P08 fine-tune must exclude every id in `evals/asr/TEST_SPEAKERS.txt`; keep the ASR normaliser and dish matcher as the shared scorer.
 - Streaming STT (P06): the engine protocol here is batch-only, one clip at a time.
 - Pipeline A (P06): if Deepgram `multi` is used, send at least ~0.5 s of audio before speech onset (VAD pre-roll); it dropped opening words on synthetic clips that start ~20 ms in. Re-check on real recordings first.
 - Synthetic set: if it is ever regenerated, pad each clip with ~0.5 s of leading silence, as a browser capture would have.

@@ -107,6 +107,7 @@ Order status: `placed → accepted → preparing → ready → completed`; `plac
 | `scripts/infra-check.sh` | Check `infra/aws` without an AWS account: format, schema, plan tests |
 | `scripts/aws-{setup,secrets,up,down}.sh` | Create, fill, start and pause the AWS stack; asks before it costs or removes anything (`docs/aws.md`) |
 | `scripts/report.sh` | Regenerate README tables from the latest eval results |
+| `scripts/finetune.sh <step>` | P08's own speech model: record, prepare, check for leakage, train (`ml/asr/README.md`) |
 
 ---
 
