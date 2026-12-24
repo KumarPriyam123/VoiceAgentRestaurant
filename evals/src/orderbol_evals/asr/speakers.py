@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from orderbol_evals.asr.audio import write_atomic
-from orderbol_evals.asr.manifest import Row, write_manifest
+from orderbol_evals.asr.manifest import REAL_SPEAKER, TRAINING_SPEAKER, Row, write_manifest
 
 CONSENT_USES = (
     "evaluate speech-recognition engines (OrderBol P02)",
@@ -79,7 +79,12 @@ def is_retired(data_dir: Path, speaker: str) -> bool:
 
 
 def record_consent(
-    data_dir: Path, speaker: str, consent: ConsentText, signed_name: str, now: dt.datetime
+    data_dir: Path,
+    speaker: str,
+    consent: ConsentText,
+    signed_name: str,
+    now: dt.datetime,
+    uses: tuple[str, ...] = CONSENT_USES,
 ) -> Path:
     path = consent_path(data_dir, speaker)
     record = {
@@ -89,7 +94,7 @@ def record_consent(
         "agreed_at": now.astimezone(dt.UTC).isoformat(timespec="seconds"),
         "signed_name": signed_name,
         "adult_confirmed": True,
-        "uses": list(CONSENT_USES),
+        "uses": list(uses),
     }
     write_atomic(path, (json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     return path
@@ -219,7 +224,7 @@ def delete_speaker(
         ]
         write_atomic(raw, "".join(f"{line}\n" for line in kept).encode("utf-8"))
     remove_test_speaker(test_speakers, speaker)
-    if speaker.startswith("S"):
+    if REAL_SPEAKER.match(speaker) or TRAINING_SPEAKER.match(speaker):
         stone = {
             "speaker_id": speaker,
             "withdrawn_at": now.astimezone(dt.UTC).isoformat(timespec="seconds"),

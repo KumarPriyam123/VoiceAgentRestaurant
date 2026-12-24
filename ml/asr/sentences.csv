@@ -1,0 +1,556 @@
+prompt_id,template_id,text_roman,text_deva,dish_ids
+t001,t-put,bhaiya chaar chicken 65 laga do,भैया चार चिकन 65 लगा दो,chicken-65
+t002,t-quick,paanch masala chai jaldi bhej do,पाँच मसाला चाय जल्दी भेज दो,masala-chai
+t003,t-first,"pehle cold coffee le aao, phir keema matar","पहले कोल्ड कॉफ़ी ले आओ, फिर कीमा मटर",cold-coffee;keema-matar
+t004,t-order,order mein teen paneer pakora likh lo,ऑर्डर में तीन पनीर पकोड़ा लिख लो,paneer-pakora
+t005,t-yes-and,"haan, aur do gajar ka halwa","हाँ, और दो गाजर का हलवा",gajar-halwa
+t006,t-only,"sirf paanch paneer tikka, bas","सिर्फ़ पाँच पनीर टिक्का, बस",paneer-tikka
+t007,t-today,aaj hara bhara kabab hai kya?,आज हरा भरा कबाब है क्या?,hara-bhara-kabab
+t008,t-price,butter chicken kitne ka hai?,बटर चिकन कितने का है?,butter-chicken
+t009,t-no,"nahi, mutton seekh kabab mat dena, mutton curry dena","नहीं, मटन सीख कबाब मत देना, मटन करी देना",mutton-seekh-kabab;mutton-curry
+t010,t-for-us,do logon ke liye mutton biryani aur chicken biryani,दो लोगों के लिए मटन बिरयानी और चिकन बिरयानी,mutton-biryani;chicken-biryani
+t011,t-remove,kadai chicken hata do,कड़ाही चिकन हटा दो,kadai-chicken
+t012,t-make,veg biryani thoda zyada teekha banana,वेज बिरयानी थोड़ा ज़्यादा तीखा बनाना,veg-biryani
+t013,t-instead,"moong dal halwa rehne do, do sada chawal kar do","मूंग दाल हलवा रहने दो, दो सादा चावल कर दो",moong-dal-halwa;steamed-rice
+t014,t-size,"do mango lassi, large wala","दो मैंगो लस्सी, लार्ज वाला",mango-lassi
+t015,t-name,aloo gobi,आलू गोभी,aloo-gobi
+t016,t-count,tandoori chicken chhe kar do,तंदूरी चिकन छह कर दो,tandoori-chicken
+t017,t-put,bhaiya chaar chicken malai tikka laga do,भैया चार चिकन मलाई टिक्का लगा दो,chicken-malai-tikka
+t018,t-quick,paanch cheese naan jaldi bhej do,पाँच चीज़ नान जल्दी भेज दो,cheese-naan
+t019,t-first,"pehle garlic naan le aao, phir dahi ke kabab","पहले गार्लिक नान ले आओ, फिर दही के कबाब",garlic-naan;dahi-ke-kabab
+t020,t-order,order mein teen tandoori jhinga likh lo,ऑर्डर में तीन तंदूरी झींगा लिख लो,tandoori-prawns
+t021,t-yes-and,"haan, aur ek sada naan","हाँ, और एक सादा नान",plain-naan
+t022,t-only,"sirf do chole masala, bas","सिर्फ़ दो छोले मसाला, बस",chole-masala
+t023,t-today,aaj mineral water hai kya?,आज मिनरल वॉटर है क्या?,mineral-water
+t024,t-price,meethi lassi kitne ka hai?,मीठी लस्सी कितने का है?,sweet-lassi
+t025,t-no,"nahi, chicken curry mat dena, dal makhani dena","नहीं, चिकन करी मत देना, दाल मखनी देना",chicken-curry;dal-makhani
+t026,t-for-us,do logon ke liye jain paneer tikka aur malai kofta,दो लोगों के लिए जैन पनीर टिक्का और मलाई कोफ़्ता,jain-paneer-tikka;malai-kofta
+t027,t-remove,anda pakoda hata do,अंडा पकोड़ा हटा दो,anda-pakoda
+t028,t-make,bhindi masala thoda kam teekha banana,भिंडी मसाला थोड़ा कम तीखा बनाना,bhindi-masala
+t029,t-instead,"butter naan rehne do, chhe tandoori mushroom kar do","बटर नान रहने दो, छह तंदूरी मशरूम कर दो",butter-naan;tandoori-mushroom
+t030,t-size,"do jain dal, full wala","दो जैन दाल, फ़ुल वाला",jain-dal
+t031,t-name,masala chaas,मसाला छाछ,masala-chaas
+t032,t-count,kheer chaar kar do,खीर चार कर दो,kheer
+t033,t-put,bhaiya do amritsari fish laga do,भैया दो अमृतसरी फ़िश लगा दो,amritsari-fish
+t034,t-quick,do jhinga masala jaldi bhej do,दो झींगा मसाला जल्दी भेज दो,prawn-masala
+t035,t-first,"pehle rasmalai le aao, phir chicken tikka masala","पहले रसमलाई ले आओ, फिर चिकन टिक्का मसाला",rasmalai;chicken-tikka-masala
+t036,t-order,order mein teen namkeen lassi likh lo,ऑर्डर में तीन नमकीन लस्सी लिख लो,salted-lassi
+t037,t-yes-and,"haan, aur ek palak paneer","हाँ, और एक पालक पनीर",palak-paneer
+t038,t-only,"sirf chaar fresh lime soda, bas","सिर्फ़ चार फ़्रेश लाइम सोडा, बस",fresh-lime-soda
+t039,t-today,aaj tandoori roti hai kya?,आज तंदूरी रोटी है क्या?,tandoori-roti
+t040,t-price,jeera rice kitne ka hai?,जीरा राइस कितने का है?,jeera-rice
+t041,t-no,"nahi, kadai paneer mat dena, chilli paneer dena","नहीं, कड़ाही पनीर मत देना, चिली पनीर देना",kadai-paneer;chilli-paneer
+t042,t-for-us,do logon ke liye rogan josh aur butter roti,दो लोगों के लिए रोगन जोश और बटर रोटी,rogan-josh;butter-roti
+t043,t-remove,lachha paratha hata do,लच्छा पराठा हटा दो,lachha-paratha
+t044,t-make,jain paneer masala thoda medium teekha banana,जैन पनीर मसाला थोड़ा मीडियम तीखा बनाना,jain-paneer-masala
+t045,t-instead,"dum aloo rehne do, chhe fish curry kar do","दम आलू रहने दो, छह फ़िश करी कर दो",dum-aloo;fish-curry
+t046,t-size,"do mix veg, half wala","दो मिक्स वेज, हाफ़ वाला",mix-veg
+t047,t-name,anda biryani,अंडा बिरयानी,egg-biryani
+t048,t-count,phirni chhe kar do,फिरनी छह कर दो,phirni
+t049,t-put,bhaiya chhe veg seekh kabab laga do,भैया छह वेज सीख कबाब लगा दो,veg-seekh-kabab
+t050,t-quick,do rumali roti jaldi bhej do,दो रूमाली रोटी जल्दी भेज दो,rumali-roti
+t051,t-first,"pehle chicken lollipop le aao, phir shahi paneer","पहले चिकन लॉलीपॉप ले आओ, फिर शाही पनीर",chicken-lollipop;shahi-paneer
+t052,t-order,order mein ek dal tadka likh lo,ऑर्डर में एक दाल तड़का लिख लो,dal-tadka
+t053,t-yes-and,"haan, aur do pyaaz pakoda","हाँ, और दो प्याज़ पकोड़ा",pyaaz-pakoda
+t054,t-only,"sirf chaar gulab jamun, bas","सिर्फ़ चार गुलाब जामुन, बस",gulab-jamun
+t055,t-today,aaj malai kulfi hai kya?,आज मलाई कुल्फ़ी है क्या?,malai-kulfi
+t056,t-price,aloo tikki kitne ka hai?,आलू टिक्की कितने का है?,aloo-tikki
+t057,t-no,"nahi, veg pulao mat dena, shahi tukda dena","नहीं, वेज पुलाव मत देना, शाही टुकड़ा देना",veg-pulao;shahi-tukda
+t058,t-for-us,do logon ke liye chicken tikka aur jaljeera,दो लोगों के लिए चिकन टिक्का और जलजीरा,chicken-tikka;jaljeera
+t059,t-remove,missi roti hata do,मिस्सी रोटी हटा दो,missi-roti
+t060,t-make,anda curry thoda kam teekha banana,अंडा करी थोड़ा कम तीखा बनाना,egg-curry
+t061,t-instead,"aloo paratha rehne do, teen paneer butter masala kar do","आलू पराठा रहने दो, तीन पनीर बटर मसाला कर दो",aloo-paratha;paneer-butter-masala
+t062,t-size,"teen paneer butter masala, full wala","तीन पनीर बटर मसाला, फ़ुल वाला",paneer-butter-masala
+t063,t-name,veg biryani,वेज बिरयानी,veg-biryani
+t064,t-count,shahi tukda paanch kar do,शाही टुकड़ा पाँच कर दो,shahi-tukda
+t065,t-put,bhaiya paanch lachha paratha laga do,भैया पाँच लच्छा पराठा लगा दो,lachha-paratha
+t066,t-quick,chhe chicken curry jaldi bhej do,छह चिकन करी जल्दी भेज दो,chicken-curry
+t067,t-first,"pehle garlic naan le aao, phir jeera rice","पहले गार्लिक नान ले आओ, फिर जीरा राइस",garlic-naan;jeera-rice
+t068,t-order,order mein do sada naan likh lo,ऑर्डर में दो सादा नान लिख लो,plain-naan
+t069,t-yes-and,"haan, aur chhe chicken 65","हाँ, और छह चिकन 65",chicken-65
+t070,t-only,"sirf teen mineral water, bas","सिर्फ़ तीन मिनरल वॉटर, बस",mineral-water
+t071,t-today,aaj rasmalai hai kya?,आज रसमलाई है क्या?,rasmalai
+t072,t-price,kheer kitne ka hai?,खीर कितने का है?,kheer
+t073,t-no,"nahi, moong dal halwa mat dena, masala chaas dena","नहीं, मूंग दाल हलवा मत देना, मसाला छाछ देना",moong-dal-halwa;masala-chaas
+t074,t-for-us,do logon ke liye chicken tikka masala aur fish curry,दो लोगों के लिए चिकन टिक्का मसाला और फ़िश करी,chicken-tikka-masala;fish-curry
+t075,t-remove,butter naan hata do,बटर नान हटा दो,butter-naan
+t076,t-make,rogan josh thoda medium teekha banana,रोगन जोश थोड़ा मीडियम तीखा बनाना,rogan-josh
+t077,t-instead,"cheese naan rehne do, do chicken tikka kar do","चीज़ नान रहने दो, दो चिकन टिक्का कर दो",cheese-naan;chicken-tikka
+t078,t-size,"chaar kadai paneer, half wala","चार कड़ाही पनीर, हाफ़ वाला",kadai-paneer
+t079,t-name,tandoori roti,तंदूरी रोटी,tandoori-roti
+t080,t-count,missi roti chaar kar do,मिस्सी रोटी चार कर दो,missi-roti
+t081,t-put,bhaiya ek dahi ke kabab laga do,भैया एक दही के कबाब लगा दो,dahi-ke-kabab
+t082,t-quick,teen mango lassi jaldi bhej do,तीन मैंगो लस्सी जल्दी भेज दो,mango-lassi
+t083,t-first,"pehle tandoori chicken le aao, phir chicken lollipop","पहले तंदूरी चिकन ले आओ, फिर चिकन लॉलीपॉप",tandoori-chicken;chicken-lollipop
+t084,t-order,order mein teen jaljeera likh lo,ऑर्डर में तीन जलजीरा लिख लो,jaljeera
+t085,t-yes-and,"haan, aur chaar namkeen lassi","हाँ, और चार नमकीन लस्सी",salted-lassi
+t086,t-only,"sirf ek anda pakoda, bas","सिर्फ़ एक अंडा पकोड़ा, बस",anda-pakoda
+t087,t-today,aaj jain dal hai kya?,आज जैन दाल है क्या?,jain-dal
+t088,t-price,sada chawal kitne ka hai?,सादा चावल कितने का है?,steamed-rice
+t089,t-no,"nahi, paneer pakora mat dena, palak paneer dena","नहीं, पनीर पकोड़ा मत देना, पालक पनीर देना",paneer-pakora;palak-paneer
+t090,t-for-us,do logon ke liye jhinga masala aur tandoori jhinga,दो लोगों के लिए झींगा मसाला और तंदूरी झींगा,prawn-masala;tandoori-prawns
+t091,t-remove,chicken biryani hata do,चिकन बिरयानी हटा दो,chicken-biryani
+t092,t-make,kadai chicken thoda kam teekha banana,कड़ाही चिकन थोड़ा कम तीखा बनाना,kadai-chicken
+t093,t-instead,"malai kofta rehne do, chaar jain paneer tikka kar do","मलाई कोफ़्ता रहने दो, चार जैन पनीर टिक्का कर दो",malai-kofta;jain-paneer-tikka
+t094,t-size,"ek bhindi masala, full wala","एक भिंडी मसाला, फ़ुल वाला",bhindi-masala
+t095,t-name,keema matar,कीमा मटर,keema-matar
+t096,t-count,hara bhara kabab ek kar do,हरा भरा कबाब एक कर दो,hara-bhara-kabab
+t097,t-put,bhaiya do veg pulao laga do,भैया दो वेज पुलाव लगा दो,veg-pulao
+t098,t-quick,paanch dum aloo jaldi bhej do,पाँच दम आलू जल्दी भेज दो,dum-aloo
+t099,t-first,"pehle gajar ka halwa le aao, phir aloo paratha","पहले गाजर का हलवा ले आओ, फिर आलू पराठा",gajar-halwa;aloo-paratha
+t100,t-order,order mein teen aloo gobi likh lo,ऑर्डर में तीन आलू गोभी लिख लो,aloo-gobi
+t101,t-yes-and,"haan, aur teen tandoori mushroom","हाँ, और तीन तंदूरी मशरूम",tandoori-mushroom
+t102,t-only,"sirf teen mutton seekh kabab, bas","सिर्फ़ तीन मटन सीख कबाब, बस",mutton-seekh-kabab
+t103,t-today,aaj veg seekh kabab hai kya?,आज वेज सीख कबाब है क्या?,veg-seekh-kabab
+t104,t-price,anda curry kitne ka hai?,अंडा करी कितने का है?,egg-curry
+t105,t-no,"nahi, mix veg mat dena, chicken malai tikka dena","नहीं, मिक्स वेज मत देना, चिकन मलाई टिक्का देना",mix-veg;chicken-malai-tikka
+t106,t-for-us,do logon ke liye meethi lassi aur malai kulfi,दो लोगों के लिए मीठी लस्सी और मलाई कुल्फ़ी,sweet-lassi;malai-kulfi
+t107,t-remove,butter roti hata do,बटर रोटी हटा दो,butter-roti
+t108,t-make,mutton curry thoda zyada teekha banana,मटन करी थोड़ा ज़्यादा तीखा बनाना,mutton-curry
+t109,t-instead,"cold coffee rehne do, chhe amritsari fish kar do","कोल्ड कॉफ़ी रहने दो, छह अमृतसरी फ़िश कर दो",cold-coffee;amritsari-fish
+t110,t-size,"paanch jain paneer masala, half wala","पाँच जैन पनीर मसाला, हाफ़ वाला",jain-paneer-masala
+t111,t-name,gulab jamun,गुलाब जामुन,gulab-jamun
+t112,t-count,pyaaz pakoda teen kar do,प्याज़ पकोड़ा तीन कर दो,pyaaz-pakoda
+t113,t-put,bhaiya paanch rumali roti laga do,भैया पाँच रूमाली रोटी लगा दो,rumali-roti
+t114,t-quick,teen phirni jaldi bhej do,तीन फिरनी जल्दी भेज दो,phirni
+t115,t-first,"pehle anda biryani le aao, phir aloo tikki","पहले अंडा बिरयानी ले आओ, फिर आलू टिक्की",egg-biryani;aloo-tikki
+t116,t-order,order mein paanch dal tadka likh lo,ऑर्डर में पाँच दाल तड़का लिख लो,dal-tadka
+t117,t-yes-and,"haan, aur chhe chilli paneer","हाँ, और छह चिली पनीर",chilli-paneer
+t118,t-only,"sirf teen shahi paneer, bas","सिर्फ़ तीन शाही पनीर, बस",shahi-paneer
+t119,t-today,aaj masala chai hai kya?,आज मसाला चाय है क्या?,masala-chai
+t121,t-no,"nahi, chole masala mat dena, dal makhani dena","नहीं, छोले मसाला मत देना, दाल मखनी देना",chole-masala;dal-makhani
+t122,t-for-us,do logon ke liye paneer tikka aur fresh lime soda,दो लोगों के लिए पनीर टिक्का और फ़्रेश लाइम सोडा,paneer-tikka;fresh-lime-soda
+t123,t-remove,mutton biryani hata do,मटन बिरयानी हटा दो,mutton-biryani
+t124,t-make,mix veg thoda medium teekha banana,मिक्स वेज थोड़ा मीडियम तीखा बनाना,mix-veg
+t125,t-instead,"dal tadka rehne do, teen chicken malai tikka kar do","दाल तड़का रहने दो, तीन चिकन मलाई टिक्का कर दो",dal-tadka;chicken-malai-tikka
+t126,t-size,"teen dal makhani, half wala","तीन दाल मखनी, हाफ़ वाला",dal-makhani
+t127,t-name,jeera rice,जीरा राइस,jeera-rice
+t128,t-count,aloo tikki ek kar do,आलू टिक्की एक कर दो,aloo-tikki
+t129,t-put,bhaiya ek shahi tukda laga do,भैया एक शाही टुकड़ा लगा दो,shahi-tukda
+t130,t-quick,paanch kadai paneer jaldi bhej do,पाँच कड़ाही पनीर जल्दी भेज दो,kadai-paneer
+t131,t-first,"pehle mineral water le aao, phir malai kofta","पहले मिनरल वॉटर ले आओ, फिर मलाई कोफ़्ता",mineral-water;malai-kofta
+t132,t-order,order mein paanch shahi paneer likh lo,ऑर्डर में पाँच शाही पनीर लिख लो,shahi-paneer
+t133,t-yes-and,"haan, aur ek garlic naan","हाँ, और एक गार्लिक नान",garlic-naan
+t134,t-only,"sirf do palak paneer, bas","सिर्फ़ दो पालक पनीर, बस",palak-paneer
+t136,t-price,chole masala kitne ka hai?,छोले मसाला कितने का है?,chole-masala
+t137,t-no,"nahi, veg seekh kabab mat dena, missi roti dena","नहीं, वेज सीख कबाब मत देना, मिस्सी रोटी देना",veg-seekh-kabab;missi-roti
+t138,t-for-us,do logon ke liye sada naan aur jhinga masala,दो लोगों के लिए सादा नान और झींगा मसाला,plain-naan;prawn-masala
+t139,t-remove,malai kulfi hata do,मलाई कुल्फ़ी हटा दो,malai-kulfi
+t140,t-make,paneer butter masala thoda zyada teekha banana,पनीर बटर मसाला थोड़ा ज़्यादा तीखा बनाना,paneer-butter-masala
+t141,t-instead,"moong dal halwa rehne do, ek jaljeera kar do","मूंग दाल हलवा रहने दो, एक जलजीरा कर दो",moong-dal-halwa;jaljeera
+t142,t-size,"teen mango lassi, large wala","तीन मैंगो लस्सी, लार्ज वाला",mango-lassi
+t143,t-name,chicken biryani,चिकन बिरयानी,chicken-biryani
+t144,t-count,paneer pakora paanch kar do,पनीर पकोड़ा पाँच कर दो,paneer-pakora
+t145,t-put,bhaiya do tandoori mushroom laga do,भैया दो तंदूरी मशरूम लगा दो,tandoori-mushroom
+t146,t-quick,paanch amritsari fish jaldi bhej do,पाँच अमृतसरी फ़िश जल्दी भेज दो,amritsari-fish
+t147,t-first,"pehle mutton biryani le aao, phir rumali roti","पहले मटन बिरयानी ले आओ, फिर रूमाली रोटी",mutton-biryani;rumali-roti
+t148,t-order,order mein paanch aloo gobi likh lo,ऑर्डर में पाँच आलू गोभी लिख लो,aloo-gobi
+t149,t-yes-and,"haan, aur ek lachha paratha","हाँ, और एक लच्छा पराठा",lachha-paratha
+t150,t-only,"sirf chaar kadai chicken, bas","सिर्फ़ चार कड़ाही चिकन, बस",kadai-chicken
+t151,t-today,aaj namkeen lassi hai kya?,आज नमकीन लस्सी है क्या?,salted-lassi
+t152,t-price,gajar ka halwa kitne ka hai?,गाजर का हलवा कितने का है?,gajar-halwa
+t153,t-no,"nahi, dahi ke kabab mat dena, chilli paneer dena","नहीं, दही के कबाब मत देना, चिली पनीर देना",dahi-ke-kabab;chilli-paneer
+t154,t-for-us,do logon ke liye cheese naan aur tandoori chicken,दो लोगों के लिए चीज़ नान और तंदूरी चिकन,cheese-naan;tandoori-chicken
+t155,t-remove,jain paneer tikka hata do,जैन पनीर टिक्का हटा दो,jain-paneer-tikka
+t156,t-make,mutton curry thoda medium teekha banana,मटन करी थोड़ा मीडियम तीखा बनाना,mutton-curry
+t157,t-instead,"chicken lollipop rehne do, chaar phirni kar do","चिकन लॉलीपॉप रहने दो, चार फिरनी कर दो",chicken-lollipop;phirni
+t158,t-size,"chaar bhindi masala, half wala","चार भिंडी मसाला, हाफ़ वाला",bhindi-masala
+t159,t-name,meethi lassi,मीठी लस्सी,sweet-lassi
+t160,t-count,chicken curry ek kar do,चिकन करी एक कर दो,chicken-curry
+t161,t-put,bhaiya ek kheer laga do,भैया एक खीर लगा दो,kheer
+t162,t-quick,chaar gulab jamun jaldi bhej do,चार गुलाब जामुन जल्दी भेज दो,gulab-jamun
+t163,t-first,"pehle chicken tikka masala le aao, phir aloo paratha","पहले चिकन टिक्का मसाला ले आओ, फिर आलू पराठा",chicken-tikka-masala;aloo-paratha
+t164,t-order,order mein chaar cold coffee likh lo,ऑर्डर में चार कोल्ड कॉफ़ी लिख लो,cold-coffee
+t165,t-yes-and,"haan, aur chhe masala chai","हाँ, और छह मसाला चाय",masala-chai
+t166,t-only,"sirf chaar rogan josh, bas","सिर्फ़ चार रोगन जोश, बस",rogan-josh
+t167,t-today,aaj butter roti hai kya?,आज बटर रोटी है क्या?,butter-roti
+t168,t-price,chicken 65 kitne ka hai?,चिकन 65 कितने का है?,chicken-65
+t169,t-no,"nahi, mutton seekh kabab mat dena, tandoori jhinga dena","नहीं, मटन सीख कबाब मत देना, तंदूरी झींगा देना",mutton-seekh-kabab;tandoori-prawns
+t170,t-for-us,do logon ke liye hara bhara kabab aur butter chicken,दो लोगों के लिए हरा भरा कबाब और बटर चिकन,hara-bhara-kabab;butter-chicken
+t171,t-remove,rasmalai hata do,रसमलाई हटा दो,rasmalai
+t172,t-make,keema matar thoda kam teekha banana,कीमा मटर थोड़ा कम तीखा बनाना,keema-matar
+t173,t-instead,"jain paneer masala rehne do, paanch pyaaz pakoda kar do","जैन पनीर मसाला रहने दो, पाँच प्याज़ पकोड़ा कर दो",jain-paneer-masala;pyaaz-pakoda
+t174,t-size,"ek fish curry, full wala","एक फ़िश करी, फ़ुल वाला",fish-curry
+t176,t-count,fresh lime soda ek kar do,फ़्रेश लाइम सोडा एक कर दो,fresh-lime-soda
+t177,t-put,bhaiya do paneer tikka laga do,भैया दो पनीर टिक्का लगा दो,paneer-tikka
+t178,t-quick,chhe sada chawal jaldi bhej do,छह सादा चावल जल्दी भेज दो,steamed-rice
+t179,t-first,"pehle butter naan le aao, phir chicken tikka","पहले बटर नान ले आओ, फिर चिकन टिक्का",butter-naan;chicken-tikka
+t180,t-order,order mein chaar masala chaas likh lo,ऑर्डर में चार मसाला छाछ लिख लो,masala-chaas
+t181,t-yes-and,"haan, aur ek tandoori roti","हाँ, और एक तंदूरी रोटी",tandoori-roti
+t182,t-only,"sirf paanch anda pakoda, bas","सिर्फ़ पाँच अंडा पकोड़ा, बस",anda-pakoda
+t183,t-today,aaj dum aloo hai kya?,आज दम आलू है क्या?,dum-aloo
+t184,t-price,veg biryani kitne ka hai?,वेज बिरयानी कितने का है?,veg-biryani
+t185,t-no,"nahi, anda curry mat dena, veg pulao dena","नहीं, अंडा करी मत देना, वेज पुलाव देना",egg-curry;veg-pulao
+t186,t-for-us,do logon ke liye fresh lime soda aur anda biryani,दो लोगों के लिए फ़्रेश लाइम सोडा और अंडा बिरयानी,fresh-lime-soda;egg-biryani
+t187,t-remove,chole masala hata do,छोले मसाला हटा दो,chole-masala
+t188,t-make,palak paneer thoda zyada teekha banana,पालक पनीर थोड़ा ज़्यादा तीखा बनाना,palak-paneer
+t189,t-instead,"malai kofta rehne do, chaar rogan josh kar do","मलाई कोफ़्ता रहने दो, चार रोगन जोश कर दो",malai-kofta;rogan-josh
+t190,t-size,"ek paneer butter masala, full wala","एक पनीर बटर मसाला, फ़ुल वाला",paneer-butter-masala
+t191,t-name,moong dal halwa,मूंग दाल हलवा,moong-dal-halwa
+t192,t-count,masala chai chhe kar do,मसाला चाय छह कर दो,masala-chai
+t193,t-put,bhaiya teen butter chicken laga do,भैया तीन बटर चिकन लगा दो,butter-chicken
+t195,t-first,"pehle kadai chicken le aao, phir chicken tikka masala","पहले कड़ाही चिकन ले आओ, फिर चिकन टिक्का मसाला",kadai-chicken;chicken-tikka-masala
+t196,t-order,order mein chhe namkeen lassi likh lo,ऑर्डर में छह नमकीन लस्सी लिख लो,salted-lassi
+t197,t-yes-and,"haan, aur chhe anda pakoda","हाँ, और छह अंडा पकोड़ा",anda-pakoda
+t198,t-only,"sirf chaar shahi tukda, bas","सिर्फ़ चार शाही टुकड़ा, बस",shahi-tukda
+t199,t-today,aaj butter naan hai kya?,आज बटर नान है क्या?,butter-naan
+t201,t-no,"nahi, mango lassi mat dena, rumali roti dena","नहीं, मैंगो लस्सी मत देना, रूमाली रोटी देना",mango-lassi;rumali-roti
+t202,t-for-us,do logon ke liye chilli paneer aur mix veg,दो लोगों के लिए चिली पनीर और मिक्स वेज,chilli-paneer;mix-veg
+t203,t-remove,dal tadka hata do,दाल तड़का हटा दो,dal-tadka
+t204,t-make,keema matar thoda zyada teekha banana,कीमा मटर थोड़ा ज़्यादा तीखा बनाना,keema-matar
+t205,t-instead,"chicken 65 rehne do, chaar rasmalai kar do","चिकन 65 रहने दो, चार रसमलाई कर दो",chicken-65;rasmalai
+t206,t-size,"do anda curry, half wala","दो अंडा करी, हाफ़ वाला",egg-curry
+t208,t-count,bhindi masala do kar do,भिंडी मसाला दो कर दो,bhindi-masala
+t209,t-put,bhaiya chaar jain dal laga do,भैया चार जैन दाल लगा दो,jain-dal
+t210,t-quick,ek mineral water jaldi bhej do,एक मिनरल वॉटर जल्दी भेज दो,mineral-water
+t211,t-first,"pehle meethi lassi le aao, phir mutton biryani","पहले मीठी लस्सी ले आओ, फिर मटन बिरयानी",sweet-lassi;mutton-biryani
+t212,t-order,order mein paanch fish curry likh lo,ऑर्डर में पाँच फ़िश करी लिख लो,fish-curry
+t213,t-yes-and,"haan, aur teen dum aloo","हाँ, और तीन दम आलू",dum-aloo
+t214,t-only,"sirf paanch chicken malai tikka, bas","सिर्फ़ पाँच चिकन मलाई टिक्का, बस",chicken-malai-tikka
+t215,t-today,aaj veg pulao hai kya?,आज वेज पुलाव है क्या?,veg-pulao
+t216,t-price,chicken biryani kitne ka hai?,चिकन बिरयानी कितने का है?,chicken-biryani
+t217,t-no,"nahi, tandoori chicken mat dena, kheer dena","नहीं, तंदूरी चिकन मत देना, खीर देना",tandoori-chicken;kheer
+t218,t-for-us,do logon ke liye butter roti aur shahi paneer,दो लोगों के लिए बटर रोटी और शाही पनीर,butter-roti;shahi-paneer
+t219,t-remove,kadai paneer hata do,कड़ाही पनीर हटा दो,kadai-paneer
+t220,t-make,veg biryani thoda medium teekha banana,वेज बिरयानी थोड़ा मीडियम तीखा बनाना,veg-biryani
+t221,t-instead,"jain paneer masala rehne do, ek gajar ka halwa kar do","जैन पनीर मसाला रहने दो, एक गाजर का हलवा कर दो",jain-paneer-masala;gajar-halwa
+t222,t-size,"ek aloo gobi, half wala","एक आलू गोभी, हाफ़ वाला",aloo-gobi
+t223,t-name,jhinga masala,झींगा मसाला,prawn-masala
+t224,t-count,jaljeera paanch kar do,जलजीरा पाँच कर दो,jaljeera
+t225,t-put,bhaiya do sada chawal laga do,भैया दो सादा चावल लगा दो,steamed-rice
+t226,t-quick,ek gulab jamun jaldi bhej do,एक गुलाब जामुन जल्दी भेज दो,gulab-jamun
+t227,t-first,"pehle veg seekh kabab le aao, phir cheese naan","पहले वेज सीख कबाब ले आओ, फिर चीज़ नान",veg-seekh-kabab;cheese-naan
+t228,t-order,order mein ek dahi ke kabab likh lo,ऑर्डर में एक दही के कबाब लिख लो,dahi-ke-kabab
+t229,t-yes-and,"haan, aur chhe paneer pakora","हाँ, और छह पनीर पकोड़ा",paneer-pakora
+t230,t-only,"sirf ek mutton seekh kabab, bas","सिर्फ़ एक मटन सीख कबाब, बस",mutton-seekh-kabab
+t231,t-today,aaj cold coffee hai kya?,आज कोल्ड कॉफ़ी है क्या?,cold-coffee
+t232,t-price,phirni kitne ka hai?,फिरनी कितने का है?,phirni
+t233,t-no,"nahi, chicken tikka mat dena, dal makhani dena","नहीं, चिकन टिक्का मत देना, दाल मखनी देना",chicken-tikka;dal-makhani
+t234,t-for-us,do logon ke liye aloo tikki aur tandoori mushroom,दो लोगों के लिए आलू टिक्की और तंदूरी मशरूम,aloo-tikki;tandoori-mushroom
+t235,t-remove,hara bhara kabab hata do,हरा भरा कबाब हटा दो,hara-bhara-kabab
+t236,t-make,paneer tikka thoda zyada teekha banana,पनीर टिक्का थोड़ा ज़्यादा तीखा बनाना,paneer-tikka
+t237,t-instead,"jain paneer tikka rehne do, do lachha paratha kar do","जैन पनीर टिक्का रहने दो, दो लच्छा पराठा कर दो",jain-paneer-tikka;lachha-paratha
+t238,t-size,"paanch mutton curry, full wala","पाँच मटन करी, फ़ुल वाला",mutton-curry
+t239,t-name,pyaaz pakoda,प्याज़ पकोड़ा,pyaaz-pakoda
+t240,t-count,chicken lollipop chhe kar do,चिकन लॉलीपॉप छह कर दो,chicken-lollipop
+t241,t-put,bhaiya ek amritsari fish laga do,भैया एक अमृतसरी फ़िश लगा दो,amritsari-fish
+t242,t-quick,chhe aloo paratha jaldi bhej do,छह आलू पराठा जल्दी भेज दो,aloo-paratha
+t243,t-first,"pehle tandoori jhinga le aao, phir missi roti","पहले तंदूरी झींगा ले आओ, फिर मिस्सी रोटी",tandoori-prawns;missi-roti
+t244,t-order,order mein chaar garlic naan likh lo,ऑर्डर में चार गार्लिक नान लिख लो,garlic-naan
+t245,t-yes-and,"haan, aur teen malai kulfi","हाँ, और तीन मलाई कुल्फ़ी",malai-kulfi
+t246,t-only,"sirf chaar sada naan, bas","सिर्फ़ चार सादा नान, बस",plain-naan
+t247,t-today,aaj masala chaas hai kya?,आज मसाला छाछ है क्या?,masala-chaas
+t249,t-no,"nahi, malai kulfi mat dena, chilli paneer dena","नहीं, मलाई कुल्फ़ी मत देना, चिली पनीर देना",malai-kulfi;chilli-paneer
+t250,t-for-us,do logon ke liye kheer aur aloo paratha,दो लोगों के लिए खीर और आलू पराठा,kheer;aloo-paratha
+t251,t-remove,sada chawal hata do,सादा चावल हटा दो,steamed-rice
+t252,t-make,chicken tikka masala thoda zyada teekha banana,चिकन टिक्का मसाला थोड़ा ज़्यादा तीखा बनाना,chicken-tikka-masala
+t253,t-instead,"bhindi masala rehne do, do jeera rice kar do","भिंडी मसाला रहने दो, दो जीरा राइस कर दो",bhindi-masala;jeera-rice
+t254,t-size,"do tandoori chicken, full wala","दो तंदूरी चिकन, फ़ुल वाला",tandoori-chicken
+t255,t-name,butter naan,बटर नान,butter-naan
+t256,t-count,chicken lollipop do kar do,चिकन लॉलीपॉप दो कर दो,chicken-lollipop
+t257,t-put,bhaiya chaar fresh lime soda laga do,भैया चार फ़्रेश लाइम सोडा लगा दो,fresh-lime-soda
+t258,t-quick,do rogan josh jaldi bhej do,दो रोगन जोश जल्दी भेज दो,rogan-josh
+t259,t-first,"pehle sada naan le aao, phir chicken malai tikka","पहले सादा नान ले आओ, फिर चिकन मलाई टिक्का",plain-naan;chicken-malai-tikka
+t260,t-order,order mein ek jaljeera likh lo,ऑर्डर में एक जलजीरा लिख लो,jaljeera
+t261,t-yes-and,"haan, aur ek hara bhara kabab","हाँ, और एक हरा भरा कबाब",hara-bhara-kabab
+t262,t-only,"sirf teen malai kofta, bas","सिर्फ़ तीन मलाई कोफ़्ता, बस",malai-kofta
+t263,t-today,aaj lachha paratha hai kya?,आज लच्छा पराठा है क्या?,lachha-paratha
+t264,t-price,missi roti kitne ka hai?,मिस्सी रोटी कितने का है?,missi-roti
+t265,t-no,"nahi, cold coffee mat dena, gajar ka halwa dena","नहीं, कोल्ड कॉफ़ी मत देना, गाजर का हलवा देना",cold-coffee;gajar-halwa
+t266,t-for-us,do logon ke liye kadai paneer aur anda biryani,दो लोगों के लिए कड़ाही पनीर और अंडा बिरयानी,kadai-paneer;egg-biryani
+t268,t-make,chicken curry thoda zyada teekha banana,चिकन करी थोड़ा ज़्यादा तीखा बनाना,chicken-curry
+t269,t-instead,"paneer pakora rehne do, chaar pyaaz pakoda kar do","पनीर पकोड़ा रहने दो, चार प्याज़ पकोड़ा कर दो",paneer-pakora;pyaaz-pakoda
+t270,t-size,"ek fish curry, half wala","एक फ़िश करी, हाफ़ वाला",fish-curry
+t271,t-name,anda curry,अंडा करी,egg-curry
+t272,t-count,jhinga masala teen kar do,झींगा मसाला तीन कर दो,prawn-masala
+t273,t-put,bhaiya do dahi ke kabab laga do,भैया दो दही के कबाब लगा दो,dahi-ke-kabab
+t274,t-quick,ek garlic naan jaldi bhej do,एक गार्लिक नान जल्दी भेज दो,garlic-naan
+t275,t-first,"pehle keema matar le aao, phir mutton biryani","पहले कीमा मटर ले आओ, फिर मटन बिरयानी",keema-matar;mutton-biryani
+t276,t-order,order mein teen meethi lassi likh lo,ऑर्डर में तीन मीठी लस्सी लिख लो,sweet-lassi
+t277,t-yes-and,"haan, aur chhe mutton curry","हाँ, और छह मटन करी",mutton-curry
+t278,t-only,"sirf teen mango lassi, bas","सिर्फ़ तीन मैंगो लस्सी, बस",mango-lassi
+t279,t-today,aaj anda pakoda hai kya?,आज अंडा पकोड़ा है क्या?,anda-pakoda
+t280,t-price,cheese naan kitne ka hai?,चीज़ नान कितने का है?,cheese-naan
+t281,t-no,"nahi, rasmalai mat dena, butter chicken dena","नहीं, रसमलाई मत देना, बटर चिकन देना",rasmalai;butter-chicken
+t282,t-for-us,do logon ke liye rumali roti aur gulab jamun,दो लोगों के लिए रूमाली रोटी और गुलाब जामुन,rumali-roti;gulab-jamun
+t283,t-remove,masala chaas hata do,मसाला छाछ हटा दो,masala-chaas
+t284,t-make,palak paneer thoda medium teekha banana,पालक पनीर थोड़ा मीडियम तीखा बनाना,palak-paneer
+t285,t-instead,"dal makhani rehne do, chaar paneer butter masala kar do","दाल मखनी रहने दो, चार पनीर बटर मसाला कर दो",dal-makhani;paneer-butter-masala
+t286,t-size,"chhe aloo gobi, half wala","छह आलू गोभी, हाफ़ वाला",aloo-gobi
+t287,t-name,chicken 65,चिकन 65,chicken-65
+t288,t-count,masala chai paanch kar do,मसाला चाय पाँच कर दो,masala-chai
+t289,t-put,bhaiya chaar paneer tikka laga do,भैया चार पनीर टिक्का लगा दो,paneer-tikka
+t290,t-quick,paanch kadai chicken jaldi bhej do,पाँच कड़ाही चिकन जल्दी भेज दो,kadai-chicken
+t291,t-first,"pehle moong dal halwa le aao, phir jain dal","पहले मूंग दाल हलवा ले आओ, फिर जैन दाल",moong-dal-halwa;jain-dal
+t292,t-order,order mein teen chicken tikka likh lo,ऑर्डर में तीन चिकन टिक्का लिख लो,chicken-tikka
+t293,t-yes-and,"haan, aur do amritsari fish","हाँ, और दो अमृतसरी फ़िश",amritsari-fish
+t296,t-price,veg pulao kitne ka hai?,वेज पुलाव कितने का है?,veg-pulao
+t297,t-no,"nahi, mix veg mat dena, mineral water dena","नहीं, मिक्स वेज मत देना, मिनरल वॉटर देना",mix-veg;mineral-water
+t298,t-for-us,do logon ke liye butter roti aur tandoori jhinga,दो लोगों के लिए बटर रोटी और तंदूरी झींगा,butter-roti;tandoori-prawns
+t299,t-remove,jain paneer masala hata do,जैन पनीर मसाला हटा दो,jain-paneer-masala
+t300,t-make,veg biryani thoda kam teekha banana,वेज बिरयानी थोड़ा कम तीखा बनाना,veg-biryani
+t301,t-instead,"tandoori roti rehne do, ek namkeen lassi kar do","तंदूरी रोटी रहने दो, एक नमकीन लस्सी कर दो",tandoori-roti;salted-lassi
+t302,t-size,"chhe shahi paneer, half wala","छह शाही पनीर, हाफ़ वाला",shahi-paneer
+t304,t-count,jain paneer tikka chaar kar do,जैन पनीर टिक्का चार कर दो,jain-paneer-tikka
+t305,t-put,bhaiya chaar phirni laga do,भैया चार फिरनी लगा दो,phirni
+t306,t-quick,chaar mutton seekh kabab jaldi bhej do,चार मटन सीख कबाब जल्दी भेज दो,mutton-seekh-kabab
+t307,t-first,"pehle tandoori mushroom le aao, phir veg seekh kabab","पहले तंदूरी मशरूम ले आओ, फिर वेज सीख कबाब",tandoori-mushroom;veg-seekh-kabab
+t308,t-order,order mein ek aloo tikki likh lo,ऑर्डर में एक आलू टिक्की लिख लो,aloo-tikki
+t309,t-yes-and,"haan, aur chhe pyaaz pakoda","हाँ, और छह प्याज़ पकोड़ा",pyaaz-pakoda
+t310,t-only,"sirf chhe anda pakoda, bas","सिर्फ़ छह अंडा पकोड़ा, बस",anda-pakoda
+t311,t-today,aaj moong dal halwa hai kya?,आज मूंग दाल हलवा है क्या?,moong-dal-halwa
+t313,t-no,"nahi, hara bhara kabab mat dena, aloo gobi dena","नहीं, हरा भरा कबाब मत देना, आलू गोभी देना",hara-bhara-kabab;aloo-gobi
+t314,t-for-us,do logon ke liye missi roti aur paneer tikka,दो लोगों के लिए मिस्सी रोटी और पनीर टिक्का,missi-roti;paneer-tikka
+t315,t-remove,mutton curry hata do,मटन करी हटा दो,mutton-curry
+t317,t-instead,"garlic naan rehne do, teen mineral water kar do","गार्लिक नान रहने दो, तीन मिनरल वॉटर कर दो",garlic-naan;mineral-water
+t318,t-size,"do namkeen lassi, large wala","दो नमकीन लस्सी, लार्ज वाला",salted-lassi
+t319,t-name,cheese naan,चीज़ नान,cheese-naan
+t320,t-count,shahi paneer chhe kar do,शाही पनीर छह कर दो,shahi-paneer
+t321,t-put,bhaiya chhe chicken biryani laga do,भैया छह चिकन बिरयानी लगा दो,chicken-biryani
+t322,t-quick,ek jain paneer masala jaldi bhej do,एक जैन पनीर मसाला जल्दी भेज दो,jain-paneer-masala
+t323,t-first,"pehle palak paneer le aao, phir chilli paneer","पहले पालक पनीर ले आओ, फिर चिली पनीर",palak-paneer;chilli-paneer
+t324,t-order,order mein chaar jeera rice likh lo,ऑर्डर में चार जीरा राइस लिख लो,jeera-rice
+t325,t-yes-and,"haan, aur teen veg biryani","हाँ, और तीन वेज बिरयानी",veg-biryani
+t326,t-only,"sirf ek chicken lollipop, bas","सिर्फ़ एक चिकन लॉलीपॉप, बस",chicken-lollipop
+t327,t-today,aaj fish curry hai kya?,आज फ़िश करी है क्या?,fish-curry
+t328,t-price,rogan josh kitne ka hai?,रोगन जोश कितने का है?,rogan-josh
+t329,t-no,"nahi, mutton biryani mat dena, masala chai dena","नहीं, मटन बिरयानी मत देना, मसाला चाय देना",mutton-biryani;masala-chai
+t330,t-for-us,do logon ke liye shahi tukda aur chicken tikka masala,दो लोगों के लिए शाही टुकड़ा और चिकन टिक्का मसाला,shahi-tukda;chicken-tikka-masala
+t331,t-remove,chicken curry hata do,चिकन करी हटा दो,chicken-curry
+t332,t-make,kadai paneer thoda zyada teekha banana,कड़ाही पनीर थोड़ा ज़्यादा तीखा बनाना,kadai-paneer
+t333,t-instead,"fresh lime soda rehne do, teen jain paneer tikka kar do","फ़्रेश लाइम सोडा रहने दो, तीन जैन पनीर टिक्का कर दो",fresh-lime-soda;jain-paneer-tikka
+t334,t-size,"teen chole masala, full wala","तीन छोले मसाला, फ़ुल वाला",chole-masala
+t335,t-name,butter roti,बटर रोटी,butter-roti
+t337,t-put,bhaiya paanch meethi lassi laga do,भैया पाँच मीठी लस्सी लगा दो,sweet-lassi
+t338,t-quick,ek dum aloo jaldi bhej do,एक दम आलू जल्दी भेज दो,dum-aloo
+t339,t-first,"pehle cold coffee le aao, phir amritsari fish","पहले कोल्ड कॉफ़ी ले आओ, फिर अमृतसरी फ़िश",cold-coffee;amritsari-fish
+t340,t-order,order mein do tandoori mushroom likh lo,ऑर्डर में दो तंदूरी मशरूम लिख लो,tandoori-mushroom
+t341,t-yes-and,"haan, aur ek mutton seekh kabab","हाँ, और एक मटन सीख कबाब",mutton-seekh-kabab
+t342,t-only,"sirf do chicken 65, bas","सिर्फ़ दो चिकन 65, बस",chicken-65
+t345,t-no,"nahi, tandoori roti mat dena, tandoori chicken dena","नहीं, तंदूरी रोटी मत देना, तंदूरी चिकन देना",tandoori-roti;tandoori-chicken
+t346,t-for-us,do logon ke liye chicken tikka aur kadai chicken,दो लोगों के लिए चिकन टिक्का और कड़ाही चिकन,chicken-tikka;kadai-chicken
+t347,t-remove,butter chicken hata do,बटर चिकन हटा दो,butter-chicken
+t348,t-make,jhinga masala thoda medium teekha banana,झींगा मसाला थोड़ा मीडियम तीखा बनाना,prawn-masala
+t349,t-instead,"veg seekh kabab rehne do, teen dal tadka kar do","वेज सीख कबाब रहने दो, तीन दाल तड़का कर दो",veg-seekh-kabab;dal-tadka
+t350,t-size,"paanch bhindi masala, half wala","पाँच भिंडी मसाला, हाफ़ वाला",bhindi-masala
+t351,t-name,malai kofta,मलाई कोफ़्ता,malai-kofta
+t352,t-count,rumali roti chhe kar do,रूमाली रोटी छह कर दो,rumali-roti
+t353,t-put,bhaiya chhe anda biryani laga do,भैया छह अंडा बिरयानी लगा दो,egg-biryani
+t354,t-quick,paanch paneer pakora jaldi bhej do,पाँच पनीर पकोड़ा जल्दी भेज दो,paneer-pakora
+t355,t-first,"pehle masala chaas le aao, phir sada naan","पहले मसाला छाछ ले आओ, फिर सादा नान",masala-chaas;plain-naan
+t356,t-order,order mein teen butter naan likh lo,ऑर्डर में तीन बटर नान लिख लो,butter-naan
+t357,t-yes-and,"haan, aur ek gulab jamun","हाँ, और एक गुलाब जामुन",gulab-jamun
+t358,t-only,"sirf paanch mango lassi, bas","सिर्फ़ पाँच मैंगो लस्सी, बस",mango-lassi
+t359,t-today,aaj chicken malai tikka hai kya?,आज चिकन मलाई टिक्का है क्या?,chicken-malai-tikka
+t360,t-price,mix veg kitne ka hai?,मिक्स वेज कितने का है?,mix-veg
+t361,t-no,"nahi, rasmalai mat dena, jaljeera dena","नहीं, रसमलाई मत देना, जलजीरा देना",rasmalai;jaljeera
+t362,t-for-us,do logon ke liye lachha paratha aur tandoori jhinga,दो लोगों के लिए लच्छा पराठा और तंदूरी झींगा,lachha-paratha;tandoori-prawns
+t363,t-remove,kheer hata do,खीर हटा दो,kheer
+t364,t-make,anda curry thoda medium teekha banana,अंडा करी थोड़ा मीडियम तीखा बनाना,egg-curry
+t365,t-instead,"malai kulfi rehne do, chaar dahi ke kabab kar do","मलाई कुल्फ़ी रहने दो, चार दही के कबाब कर दो",malai-kulfi;dahi-ke-kabab
+t366,t-size,"chaar dal makhani, full wala","चार दाल मखनी, फ़ुल वाला",dal-makhani
+t368,t-count,aloo paratha paanch kar do,आलू पराठा पाँच कर दो,aloo-paratha
+t369,t-put,bhaiya ek phirni laga do,भैया एक फिरनी लगा दो,phirni
+t370,t-quick,chhe gajar ka halwa jaldi bhej do,छह गाजर का हलवा जल्दी भेज दो,gajar-halwa
+t371,t-first,"pehle tandoori mushroom le aao, phir mango lassi","पहले तंदूरी मशरूम ले आओ, फिर मैंगो लस्सी",tandoori-mushroom;mango-lassi
+t372,t-order,order mein ek shahi tukda likh lo,ऑर्डर में एक शाही टुकड़ा लिख लो,shahi-tukda
+t373,t-yes-and,"haan, aur teen butter chicken","हाँ, और तीन बटर चिकन",butter-chicken
+t374,t-only,"sirf do mutton curry, bas","सिर्फ़ दो मटन करी, बस",mutton-curry
+t375,t-today,aaj dal tadka hai kya?,आज दाल तड़का है क्या?,dal-tadka
+t377,t-no,"nahi, cold coffee mat dena, sada chawal dena","नहीं, कोल्ड कॉफ़ी मत देना, सादा चावल देना",cold-coffee;steamed-rice
+t378,t-for-us,do logon ke liye chole masala aur masala chai,दो लोगों के लिए छोले मसाला और मसाला चाय,chole-masala;masala-chai
+t379,t-remove,namkeen lassi hata do,नमकीन लस्सी हटा दो,salted-lassi
+t380,t-make,rogan josh thoda kam teekha banana,रोगन जोश थोड़ा कम तीखा बनाना,rogan-josh
+t381,t-instead,"hara bhara kabab rehne do, paanch jhinga masala kar do","हरा भरा कबाब रहने दो, पाँच झींगा मसाला कर दो",hara-bhara-kabab;prawn-masala
+t382,t-size,"chhe anda curry, full wala","छह अंडा करी, फ़ुल वाला",egg-curry
+t384,t-count,anda biryani ek kar do,अंडा बिरयानी एक कर दो,egg-biryani
+t385,t-put,bhaiya teen chicken malai tikka laga do,भैया तीन चिकन मलाई टिक्का लगा दो,chicken-malai-tikka
+t386,t-quick,ek tandoori chicken jaldi bhej do,एक तंदूरी चिकन जल्दी भेज दो,tandoori-chicken
+t387,t-first,"pehle veg seekh kabab le aao, phir veg pulao","पहले वेज सीख कबाब ले आओ, फिर वेज पुलाव",veg-seekh-kabab;veg-pulao
+t388,t-order,order mein chaar chilli paneer likh lo,ऑर्डर में चार चिली पनीर लिख लो,chilli-paneer
+t389,t-yes-and,"haan, aur ek tandoori jhinga","हाँ, और एक तंदूरी झींगा",tandoori-prawns
+t390,t-only,"sirf ek fish curry, bas","सिर्फ़ एक फ़िश करी, बस",fish-curry
+t392,t-price,chicken lollipop kitne ka hai?,चिकन लॉलीपॉप कितने का है?,chicken-lollipop
+t393,t-no,"nahi, aloo tikki mat dena, kadai chicken dena","नहीं, आलू टिक्की मत देना, कड़ाही चिकन देना",aloo-tikki;kadai-chicken
+t394,t-for-us,do logon ke liye pyaaz pakoda aur jain paneer masala,दो लोगों के लिए प्याज़ पकोड़ा और जैन पनीर मसाला,pyaaz-pakoda;jain-paneer-masala
+t396,t-make,kadai paneer thoda kam teekha banana,कड़ाही पनीर थोड़ा कम तीखा बनाना,kadai-paneer
+t397,t-instead,"jain paneer tikka rehne do, ek malai kulfi kar do","जैन पनीर टिक्का रहने दो, एक मलाई कुल्फ़ी कर दो",jain-paneer-tikka;malai-kulfi
+t398,t-size,"do paneer butter masala, half wala","दो पनीर बटर मसाला, हाफ़ वाला",paneer-butter-masala
+t400,t-count,garlic naan teen kar do,गार्लिक नान तीन कर दो,garlic-naan
+t401,t-put,bhaiya teen shahi paneer laga do,भैया तीन शाही पनीर लगा दो,shahi-paneer
+t402,t-quick,paanch mineral water jaldi bhej do,पाँच मिनरल वॉटर जल्दी भेज दो,mineral-water
+t403,t-first,"pehle rumali roti le aao, phir aloo paratha","पहले रूमाली रोटी ले आओ, फिर आलू पराठा",rumali-roti;aloo-paratha
+t404,t-order,order mein chaar chicken curry likh lo,ऑर्डर में चार चिकन करी लिख लो,chicken-curry
+t405,t-yes-and,"haan, aur paanch paneer tikka","हाँ, और पाँच पनीर टिक्का",paneer-tikka
+t406,t-only,"sirf do chicken tikka, bas","सिर्फ़ दो चिकन टिक्का, बस",chicken-tikka
+t409,t-no,"nahi, dahi ke kabab mat dena, dal makhani dena","नहीं, दही के कबाब मत देना, दाल मखनी देना",dahi-ke-kabab;dal-makhani
+t410,t-for-us,do logon ke liye jain dal aur gulab jamun,दो लोगों के लिए जैन दाल और गुलाब जामुन,jain-dal;gulab-jamun
+t411,t-remove,fresh lime soda hata do,फ़्रेश लाइम सोडा हटा दो,fresh-lime-soda
+t412,t-make,chicken tikka masala thoda kam teekha banana,चिकन टिक्का मसाला थोड़ा कम तीखा बनाना,chicken-tikka-masala
+t413,t-instead,"malai kofta rehne do, paanch aloo gobi kar do","मलाई कोफ़्ता रहने दो, पाँच आलू गोभी कर दो",malai-kofta;aloo-gobi
+t414,t-size,"paanch palak paneer, full wala","पाँच पालक पनीर, फ़ुल वाला",palak-paneer
+t415,t-name,bhindi masala,भिंडी मसाला,bhindi-masala
+t416,t-count,mutton seekh kabab paanch kar do,मटन सीख कबाब पाँच कर दो,mutton-seekh-kabab
+t417,t-put,bhaiya chaar keema matar laga do,भैया चार कीमा मटर लगा दो,keema-matar
+t418,t-quick,chhe butter naan jaldi bhej do,छह बटर नान जल्दी भेज दो,butter-naan
+t419,t-first,"pehle veg biryani le aao, phir anda pakoda","पहले वेज बिरयानी ले आओ, फिर अंडा पकोड़ा",veg-biryani;anda-pakoda
+t420,t-order,order mein chhe masala chaas likh lo,ऑर्डर में छह मसाला छाछ लिख लो,masala-chaas
+t421,t-yes-and,"haan, aur paanch mutton biryani","हाँ, और पाँच मटन बिरयानी",mutton-biryani
+t422,t-only,"sirf ek paneer pakora, bas","सिर्फ़ एक पनीर पकोड़ा, बस",paneer-pakora
+t423,t-today,aaj chicken 65 hai kya?,आज चिकन 65 है क्या?,chicken-65
+t424,t-price,amritsari fish kitne ka hai?,अमृतसरी फ़िश कितने का है?,amritsari-fish
+t425,t-no,"nahi, gajar ka halwa mat dena, moong dal halwa dena","नहीं, गाजर का हलवा मत देना, मूंग दाल हलवा देना",gajar-halwa;moong-dal-halwa
+t426,t-for-us,do logon ke liye meethi lassi aur lachha paratha,दो लोगों के लिए मीठी लस्सी और लच्छा पराठा,sweet-lassi;lachha-paratha
+t427,t-remove,mix veg hata do,मिक्स वेज हटा दो,mix-veg
+t429,t-instead,"cheese naan rehne do, do sada naan kar do","चीज़ नान रहने दो, दो सादा नान कर दो",cheese-naan;plain-naan
+t431,t-name,jaljeera,जलजीरा,jaljeera
+t432,t-count,rasmalai ek kar do,रसमलाई एक कर दो,rasmalai
+t434,t-quick,teen jain paneer masala jaldi bhej do,तीन जैन पनीर मसाला जल्दी भेज दो,jain-paneer-masala
+t435,t-first,"pehle malai kulfi le aao, phir fresh lime soda","पहले मलाई कुल्फ़ी ले आओ, फिर फ़्रेश लाइम सोडा",malai-kulfi;fresh-lime-soda
+t436,t-order,order mein ek fish curry likh lo,ऑर्डर में एक फ़िश करी लिख लो,fish-curry
+t437,t-yes-and,"haan, aur chaar rasmalai","हाँ, और चार रसमलाई",rasmalai
+t438,t-only,"sirf chaar chicken lollipop, bas","सिर्फ़ चार चिकन लॉलीपॉप, बस",chicken-lollipop
+t439,t-today,aaj paneer butter masala hai kya?,आज पनीर बटर मसाला है क्या?,paneer-butter-masala
+t440,t-price,mango lassi kitne ka hai?,मैंगो लस्सी कितने का है?,mango-lassi
+t441,t-no,"nahi, tandoori jhinga mat dena, aloo tikki dena","नहीं, तंदूरी झींगा मत देना, आलू टिक्की देना",tandoori-prawns;aloo-tikki
+t442,t-for-us,do logon ke liye jaljeera aur chicken tikka,दो लोगों के लिए जलजीरा और चिकन टिक्का,jaljeera;chicken-tikka
+t444,t-make,aloo gobi thoda zyada teekha banana,आलू गोभी थोड़ा ज़्यादा तीखा बनाना,aloo-gobi
+t445,t-instead,"keema matar rehne do, chhe veg seekh kabab kar do","कीमा मटर रहने दो, छह वेज सीख कबाब कर दो",keema-matar;veg-seekh-kabab
+t446,t-size,"ek jain dal, full wala","एक जैन दाल, फ़ुल वाला",jain-dal
+t448,t-count,mutton curry chaar kar do,मटन करी चार कर दो,mutton-curry
+t449,t-put,bhaiya chaar jain paneer tikka laga do,भैया चार जैन पनीर टिक्का लगा दो,jain-paneer-tikka
+t450,t-quick,paanch veg pulao jaldi bhej do,पाँच वेज पुलाव जल्दी भेज दो,veg-pulao
+t451,t-first,"pehle hara bhara kabab le aao, phir kadai paneer","पहले हरा भरा कबाब ले आओ, फिर कड़ाही पनीर",hara-bhara-kabab;kadai-paneer
+t452,t-order,order mein chaar chicken 65 likh lo,ऑर्डर में चार चिकन 65 लिख लो,chicken-65
+t453,t-yes-and,"haan, aur do butter naan","हाँ, और दो बटर नान",butter-naan
+t454,t-only,"sirf do chicken tikka masala, bas","सिर्फ़ दो चिकन टिक्का मसाला, बस",chicken-tikka-masala
+t455,t-today,aaj gajar ka halwa hai kya?,आज गाजर का हलवा है क्या?,gajar-halwa
+t456,t-price,namkeen lassi kitne ka hai?,नमकीन लस्सी कितने का है?,salted-lassi
+t457,t-no,"nahi, dal makhani mat dena, paneer pakora dena","नहीं, दाल मखनी मत देना, पनीर पकोड़ा देना",dal-makhani;paneer-pakora
+t458,t-for-us,do logon ke liye bhindi masala aur gulab jamun,दो लोगों के लिए भिंडी मसाला और गुलाब जामुन,bhindi-masala;gulab-jamun
+t460,t-make,dal tadka thoda kam teekha banana,दाल तड़का थोड़ा कम तीखा बनाना,dal-tadka
+t461,t-instead,"malai kofta rehne do, ek phirni kar do","मलाई कोफ़्ता रहने दो, एक फिरनी कर दो",malai-kofta;phirni
+t462,t-size,"teen jhinga masala, full wala","तीन झींगा मसाला, फ़ुल वाला",prawn-masala
+t464,t-count,butter roti chhe kar do,बटर रोटी छह कर दो,butter-roti
+t465,t-put,bhaiya chaar tandoori roti laga do,भैया चार तंदूरी रोटी लगा दो,tandoori-roti
+t466,t-quick,do tandoori mushroom jaldi bhej do,दो तंदूरी मशरूम जल्दी भेज दो,tandoori-mushroom
+t467,t-first,"pehle masala chaas le aao, phir lachha paratha","पहले मसाला छाछ ले आओ, फिर लच्छा पराठा",masala-chaas;lachha-paratha
+t468,t-order,order mein do dahi ke kabab likh lo,ऑर्डर में दो दही के कबाब लिख लो,dahi-ke-kabab
+t469,t-yes-and,"haan, aur do rumali roti","हाँ, और दो रूमाली रोटी",rumali-roti
+t470,t-only,"sirf chaar anda biryani, bas","सिर्फ़ चार अंडा बिरयानी, बस",egg-biryani
+t473,t-no,"nahi, kadai chicken mat dena, paneer tikka dena","नहीं, कड़ाही चिकन मत देना, पनीर टिक्का देना",kadai-chicken;paneer-tikka
+t474,t-for-us,do logon ke liye anda pakoda aur chicken malai tikka,दो लोगों के लिए अंडा पकोड़ा और चिकन मलाई टिक्का,anda-pakoda;chicken-malai-tikka
+t475,t-remove,tandoori chicken hata do,तंदूरी चिकन हटा दो,tandoori-chicken
+t477,t-instead,"mutton seekh kabab rehne do, paanch sada naan kar do","मटन सीख कबाब रहने दो, पाँच सादा नान कर दो",mutton-seekh-kabab;plain-naan
+t478,t-size,"chaar butter chicken, half wala","चार बटर चिकन, हाफ़ वाला",butter-chicken
+t479,t-name,shahi tukda,शाही टुकड़ा,shahi-tukda
+t480,t-count,kheer paanch kar do,खीर पाँच कर दो,kheer
+t481,t-put,bhaiya do mutton biryani laga do,भैया दो मटन बिरयानी लगा दो,mutton-biryani
+t482,t-quick,chhe chicken biryani jaldi bhej do,छह चिकन बिरयानी जल्दी भेज दो,chicken-biryani
+t483,t-first,"pehle cold coffee le aao, phir aloo paratha","पहले कोल्ड कॉफ़ी ले आओ, फिर आलू पराठा",cold-coffee;aloo-paratha
+t484,t-order,order mein chaar amritsari fish likh lo,ऑर्डर में चार अमृतसरी फ़िश लिख लो,amritsari-fish
+t485,t-yes-and,"haan, aur do chilli paneer","हाँ, और दो चिली पनीर",chilli-paneer
+t486,t-only,"sirf paanch jeera rice, bas","सिर्फ़ पाँच जीरा राइस, बस",jeera-rice
+t487,t-today,aaj pyaaz pakoda hai kya?,आज प्याज़ पकोड़ा है क्या?,pyaaz-pakoda
+t488,t-price,palak paneer kitne ka hai?,पालक पनीर कितने का है?,palak-paneer
+t489,t-no,"nahi, mineral water mat dena, masala chai dena","नहीं, मिनरल वॉटर मत देना, मसाला चाय देना",mineral-water;masala-chai
+t490,t-for-us,do logon ke liye chole masala aur sada chawal,दो लोगों के लिए छोले मसाला और सादा चावल,chole-masala;steamed-rice
+t491,t-remove,garlic naan hata do,गार्लिक नान हटा दो,garlic-naan
+t492,t-make,mix veg thoda zyada teekha banana,मिक्स वेज थोड़ा ज़्यादा तीखा बनाना,mix-veg
+t493,t-instead,"cheese naan rehne do, do tandoori chicken kar do","चीज़ नान रहने दो, दो तंदूरी चिकन कर दो",cheese-naan;tandoori-chicken
+t494,t-size,"chaar dum aloo, full wala","चार दम आलू, फ़ुल वाला",dum-aloo
+t495,t-name,cold coffee,कोल्ड कॉफ़ी,cold-coffee
+t497,t-put,bhaiya chaar pyaaz pakoda laga do,भैया चार प्याज़ पकोड़ा लगा दो,pyaaz-pakoda
+t498,t-quick,chhe jeera rice jaldi bhej do,छह जीरा राइस जल्दी भेज दो,jeera-rice
+t499,t-first,"pehle dahi ke kabab le aao, phir keema matar","पहले दही के कबाब ले आओ, फिर कीमा मटर",dahi-ke-kabab;keema-matar
+t500,t-order,order mein chaar paneer butter masala likh lo,ऑर्डर में चार पनीर बटर मसाला लिख लो,paneer-butter-masala
+t501,t-yes-and,"haan, aur do fish curry","हाँ, और दो फ़िश करी",fish-curry
+t502,t-only,"sirf ek garlic naan, bas","सिर्फ़ एक गार्लिक नान, बस",garlic-naan
+t503,t-today,aaj bhindi masala hai kya?,आज भिंडी मसाला है क्या?,bhindi-masala
+t504,t-price,masala chaas kitne ka hai?,मसाला छाछ कितने का है?,masala-chaas
+t505,t-no,"nahi, mutton curry mat dena, tandoori mushroom dena","नहीं, मटन करी मत देना, तंदूरी मशरूम देना",mutton-curry;tandoori-mushroom
+t506,t-for-us,do logon ke liye butter naan aur mutton seekh kabab,दो लोगों के लिए बटर नान और मटन सीख कबाब,butter-naan;mutton-seekh-kabab
+t507,t-remove,mineral water hata do,मिनरल वॉटर हटा दो,mineral-water
+t509,t-instead,"paneer tikka rehne do, paanch sada chawal kar do","पनीर टिक्का रहने दो, पाँच सादा चावल कर दो",paneer-tikka;steamed-rice
+t510,t-size,"paanch namkeen lassi, large wala","पाँच नमकीन लस्सी, लार्ज वाला",salted-lassi
+t512,t-count,sada naan do kar do,सादा नान दो कर दो,plain-naan
+t513,t-put,bhaiya chhe jaljeera laga do,भैया छह जलजीरा लगा दो,jaljeera
+t514,t-quick,chaar mutton biryani jaldi bhej do,चार मटन बिरयानी जल्दी भेज दो,mutton-biryani
+t515,t-first,"pehle cheese naan le aao, phir jain dal","पहले चीज़ नान ले आओ, फिर जैन दाल",cheese-naan;jain-dal
+t516,t-order,order mein chaar meethi lassi likh lo,ऑर्डर में चार मीठी लस्सी लिख लो,sweet-lassi
+t517,t-yes-and,"haan, aur chhe rasmalai","हाँ, और छह रसमलाई",rasmalai
+t518,t-only,"sirf paanch paneer pakora, bas","सिर्फ़ पाँच पनीर पकोड़ा, बस",paneer-pakora
+t519,t-today,aaj chilli paneer hai kya?,आज चिली पनीर है क्या?,chilli-paneer
+t520,t-price,malai kulfi kitne ka hai?,मलाई कुल्फ़ी कितने का है?,malai-kulfi
+t521,t-no,"nahi, veg seekh kabab mat dena, chicken tikka dena","नहीं, वेज सीख कबाब मत देना, चिकन टिक्का देना",veg-seekh-kabab;chicken-tikka
+t522,t-for-us,do logon ke liye lachha paratha aur missi roti,दो लोगों के लिए लच्छा पराठा और मिस्सी रोटी,lachha-paratha;missi-roti
+t524,t-make,malai kofta thoda zyada teekha banana,मलाई कोफ़्ता थोड़ा ज़्यादा तीखा बनाना,malai-kofta
+t525,t-instead,"chicken biryani rehne do, do rumali roti kar do","चिकन बिरयानी रहने दो, दो रूमाली रोटी कर दो",chicken-biryani;rumali-roti
+t526,t-size,"chaar jhinga masala, full wala","चार झींगा मसाला, फ़ुल वाला",prawn-masala
+t527,t-name,rogan josh,रोगन जोश,rogan-josh
+t528,t-count,moong dal halwa ek kar do,मूंग दाल हलवा एक कर दो,moong-dal-halwa
+t529,t-put,bhaiya paanch dal makhani laga do,भैया पाँच दाल मखनी लगा दो,dal-makhani
+t530,t-quick,chaar aloo paratha jaldi bhej do,चार आलू पराठा जल्दी भेज दो,aloo-paratha
+t531,t-first,"pehle gajar ka halwa le aao, phir fresh lime soda","पहले गाजर का हलवा ले आओ, फिर फ़्रेश लाइम सोडा",gajar-halwa;fresh-lime-soda
+t532,t-order,order mein chhe shahi tukda likh lo,ऑर्डर में छह शाही टुकड़ा लिख लो,shahi-tukda
+t533,t-yes-and,"haan, aur chhe hara bhara kabab","हाँ, और छह हरा भरा कबाब",hara-bhara-kabab
+t534,t-only,"sirf teen chicken tikka masala, bas","सिर्फ़ तीन चिकन टिक्का मसाला, बस",chicken-tikka-masala
+t536,t-price,kadai chicken kitne ka hai?,कड़ाही चिकन कितने का है?,kadai-chicken
+t537,t-no,"nahi, chicken malai tikka mat dena, dal tadka dena","नहीं, चिकन मलाई टिक्का मत देना, दाल तड़का देना",chicken-malai-tikka;dal-tadka
+t538,t-for-us,do logon ke liye kheer aur tandoori jhinga,दो लोगों के लिए खीर और तंदूरी झींगा,kheer;tandoori-prawns
+t539,t-remove,tandoori roti hata do,तंदूरी रोटी हटा दो,tandoori-roti
+t540,t-make,mix veg thoda kam teekha banana,मिक्स वेज थोड़ा कम तीखा बनाना,mix-veg
+t541,t-instead,"butter chicken rehne do, chhe mango lassi kar do","बटर चिकन रहने दो, छह मैंगो लस्सी कर दो",butter-chicken;mango-lassi
+t542,t-size,"chhe chicken curry, full wala","छह चिकन करी, फ़ुल वाला",chicken-curry
+t543,t-name,palak paneer,पालक पनीर,palak-paneer
+t544,t-count,aloo gobi teen kar do,आलू गोभी तीन कर दो,aloo-gobi
+t545,t-put,bhaiya chaar anda biryani laga do,भैया चार अंडा बिरयानी लगा दो,egg-biryani
+t546,t-quick,chhe veg pulao jaldi bhej do,छह वेज पुलाव जल्दी भेज दो,veg-pulao
+t548,t-order,order mein do butter roti likh lo,ऑर्डर में दो बटर रोटी लिख लो,butter-roti
+t549,t-yes-and,"haan, aur chaar chole masala","हाँ, और चार छोले मसाला",chole-masala
+t550,t-only,"sirf teen anda curry, bas","सिर्फ़ तीन अंडा करी, बस",egg-curry
+t551,t-today,aaj gulab jamun hai kya?,आज गुलाब जामुन है क्या?,gulab-jamun
+t553,t-no,"nahi, kadai paneer mat dena, phirni dena","नहीं, कड़ाही पनीर मत देना, फिरनी देना",kadai-paneer;phirni
+t554,t-for-us,do logon ke liye veg biryani aur masala chai,दो लोगों के लिए वेज बिरयानी और मसाला चाय,veg-biryani;masala-chai
+t555,t-remove,anda biryani hata do,अंडा बिरयानी हटा दो,egg-biryani
+t557,t-instead,"mango lassi rehne do, ek rasmalai kar do","मैंगो लस्सी रहने दो, एक रसमलाई कर दो",mango-lassi;rasmalai
+t558,t-size,"chaar mutton curry, half wala","चार मटन करी, हाफ़ वाला",mutton-curry
+t559,t-name,jain dal,जैन दाल,jain-dal
+t560,t-count,palak paneer ek kar do,पालक पनीर एक कर दो,palak-paneer
+t561,t-put,bhaiya do shahi tukda laga do,भैया दो शाही टुकड़ा लगा दो,shahi-tukda
+t562,t-quick,do chicken lollipop jaldi bhej do,दो चिकन लॉलीपॉप जल्दी भेज दो,chicken-lollipop
+t563,t-first,"pehle phirni le aao, phir bhindi masala","पहले फिरनी ले आओ, फिर भिंडी मसाला",phirni;bhindi-masala
+t564,t-order,order mein chaar sada chawal likh lo,ऑर्डर में चार सादा चावल लिख लो,steamed-rice
+t565,t-yes-and,"haan, aur teen chicken tikka","हाँ, और तीन चिकन टिक्का",chicken-tikka
+t566,t-only,"sirf ek malai kofta, bas","सिर्फ़ एक मलाई कोफ़्ता, बस",malai-kofta
+t567,t-today,aaj tandoori jhinga hai kya?,आज तंदूरी झींगा है क्या?,tandoori-prawns
+t568,t-price,veg seekh kabab kitne ka hai?,वेज सीख कबाब कितने का है?,veg-seekh-kabab
+t569,t-no,"nahi, mutton seekh kabab mat dena, sada naan dena","नहीं, मटन सीख कबाब मत देना, सादा नान देना",mutton-seekh-kabab;plain-naan
+t570,t-for-us,do logon ke liye gulab jamun aur chicken tikka masala,दो लोगों के लिए गुलाब जामुन और चिकन टिक्का मसाला,gulab-jamun;chicken-tikka-masala
+t571,t-remove,pyaaz pakoda hata do,प्याज़ पकोड़ा हटा दो,pyaaz-pakoda
+t572,t-make,anda curry thoda zyada teekha banana,अंडा करी थोड़ा ज़्यादा तीखा बनाना,egg-curry
+t573,t-instead,"jhinga masala rehne do, paanch jeera rice kar do","झींगा मसाला रहने दो, पाँच जीरा राइस कर दो",prawn-masala;jeera-rice
+t574,t-size,"teen jain paneer masala, full wala","तीन जैन पनीर मसाला, फ़ुल वाला",jain-paneer-masala
+t576,t-count,butter roti ek kar do,बटर रोटी एक कर दो,butter-roti
+t577,t-put,bhaiya teen mix veg laga do,भैया तीन मिक्स वेज लगा दो,mix-veg
+t578,t-quick,ek meethi lassi jaldi bhej do,एक मीठी लस्सी जल्दी भेज दो,sweet-lassi
+t579,t-first,"pehle butter naan le aao, phir veg biryani","पहले बटर नान ले आओ, फिर वेज बिरयानी",butter-naan;veg-biryani
+t580,t-order,order mein ek paneer pakora likh lo,ऑर्डर में एक पनीर पकोड़ा लिख लो,paneer-pakora
+t581,t-yes-and,"haan, aur chaar aloo gobi","हाँ, और चार आलू गोभी",aloo-gobi
+t582,t-only,"sirf ek namkeen lassi, bas","सिर्फ़ एक नमकीन लस्सी, बस",salted-lassi
+t583,t-today,aaj aloo tikki hai kya?,आज आलू टिक्की है क्या?,aloo-tikki
+t585,t-no,"nahi, masala chai mat dena, aloo paratha dena","नहीं, मसाला चाय मत देना, आलू पराठा देना",masala-chai;aloo-paratha
+t586,t-for-us,do logon ke liye jain paneer tikka aur cold coffee,दो लोगों के लिए जैन पनीर टिक्का और कोल्ड कॉफ़ी,jain-paneer-tikka;cold-coffee
+t587,t-remove,jaljeera hata do,जलजीरा हटा दो,jaljeera
+t588,t-make,fish curry thoda medium teekha banana,फ़िश करी थोड़ा मीडियम तीखा बनाना,fish-curry
+t589,t-instead,"dal tadka rehne do, paanch moong dal halwa kar do","दाल तड़का रहने दो, पाँच मूंग दाल हलवा कर दो",dal-tadka;moong-dal-halwa
+t590,t-size,"teen dal makhani, full wala","तीन दाल मखनी, फ़ुल वाला",dal-makhani
+t591,t-name,chole masala,छोले मसाला,chole-masala
+t592,t-count,masala chaas paanch kar do,मसाला छाछ पाँच कर दो,masala-chaas
+t593,t-put,bhaiya do mineral water laga do,भैया दो मिनरल वॉटर लगा दो,mineral-water
+t594,t-quick,paanch shahi paneer jaldi bhej do,पाँच शाही पनीर जल्दी भेज दो,shahi-paneer
+t595,t-first,"pehle chicken biryani le aao, phir garlic naan","पहले चिकन बिरयानी ले आओ, फिर गार्लिक नान",chicken-biryani;garlic-naan
+t596,t-order,order mein paanch paneer tikka likh lo,ऑर्डर में पाँच पनीर टिक्का लिख लो,paneer-tikka
+t597,t-yes-and,"haan, aur chhe tandoori chicken","हाँ, और छह तंदूरी चिकन",tandoori-chicken
+t598,t-only,"sirf ek chilli paneer, bas","सिर्फ़ एक चिली पनीर, बस",chilli-paneer
+t599,t-today,aaj kadai paneer hai kya?,आज कड़ाही पनीर है क्या?,kadai-paneer

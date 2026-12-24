@@ -21,6 +21,7 @@ from typing import Any, Protocol
 
 from orderbol_evals.asr.audio import SAMPLE_RATE, levels, sha256_bytes, wav_bytes, write_atomic
 from orderbol_evals.asr.manifest import (
+    TRAINING_SPEAKER,
     Row,
     audio_path,
     read_manifest,
@@ -31,6 +32,7 @@ from orderbol_evals.asr.manifest import (
 )
 from orderbol_evals.asr.prompts import Prompt
 from orderbol_evals.asr.speakers import (
+    CONSENT_USES,
     ConsentText,
     add_test_speaker,
     consent_version,
@@ -41,6 +43,13 @@ from orderbol_evals.asr.speakers import (
 
 MAX_SECONDS = 30.0
 BLOCK_MS = 50
+
+
+TRAINING_USES = (
+    "train a speech-recognition model (OrderBol P08)",
+    "upload to a private Kaggle dataset for the training",
+    "the trained model may be published, the recordings may not",
+)
 
 
 class _QuitError(Exception):
@@ -134,6 +143,7 @@ def obtain_consent(
     speaker: str,
     consent: ConsentText,
     now: Callable[[], dt.datetime],
+    uses: tuple[str, ...] = CONSENT_USES,
 ) -> bool:
     console.say(consent.text)
     console.say("")
@@ -149,7 +159,7 @@ def obtain_consent(
     if console.ask("Speaker: type I AGREE to consent: ").strip() != "I AGREE":
         console.say("Consent not given. Nothing was saved.")
         return False
-    path = record_consent(data_dir, speaker, consent, name, now())
+    path = record_consent(data_dir, speaker, consent, name, now(), uses)
     console.say(f"Consent recorded ({path.name}, consent version {consent.version}).")
     return True
 
@@ -159,16 +169,21 @@ class Session:
     speaker: str
     data_dir: Path
     manifest_path: Path
-    test_speakers_path: Path
+    test_speakers_path: Path | None  # None: a speaker who records for training (P08)
     prompts: list[Prompt]
     consent: ConsentText
     recorder: Recorder
     console: Console
     now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC)
+    uses: tuple[str, ...] = CONSENT_USES
+    delete_command: str = "scripts/asr.sh delete"
 
     def run(self, count: int) -> int:
         """Record up to ``count`` prompts; returns how many clips were kept."""
-        validate_speaker("real", self.speaker)
+        if self.test_speakers_path is not None:
+            validate_speaker("real", self.speaker)
+        elif not TRAINING_SPEAKER.match(self.speaker):
+            raise ValueError(f"bad training speaker id {self.speaker!r} (expected T01, …)")
         say, ask = self.console.say, self.console.ask
         if is_retired(self.data_dir, self.speaker):
             say(f"{self.speaker} withdrew consent earlier; use a new id.")
@@ -181,13 +196,12 @@ class Session:
                     f"(version {self.consent.version}). Please read it again."
                 )
             if not obtain_consent(
-                self.console, self.data_dir, self.speaker, self.consent, self.now
+                self.console, self.data_dir, self.speaker, self.consent, self.now, self.uses
             ):
                 if agreed is not None:
                     say(
                         f"Earlier recordings of {self.speaker} stay out of scoring. "
-                        "To delete them: scripts/asr.sh delete --speaker "
-                        f"{self.speaker}"
+                        f"To delete them: {self.delete_command} --speaker {self.speaker}"
                     )
                 return 0
         rows = read_manifest(self.manifest_path)
@@ -264,5 +278,6 @@ class Session:
         )
         rows = upsert(rows, row)
         write_manifest(self.manifest_path, rows)
-        add_test_speaker(self.test_speakers_path, self.speaker)
+        if self.test_speakers_path is not None:
+            add_test_speaker(self.test_speakers_path, self.speaker)
         return rows

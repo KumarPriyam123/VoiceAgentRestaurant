@@ -1,0 +1,65 @@
+# What the speech model of P08 is trained on. Read by scripts/finetune.sh.
+# Every source needs a licence that allows training; the accepted ones are listed in
+# evals/src/orderbol_evals/asr/training.py. Links and dates: docs/DECISIONS.md.
+
+version: 1
+seed: 20261224
+
+# Order sentences for training, made from the menu like the test prompts of P02 but
+# with templates of their own. A sentence that is also a test prompt is dropped.
+sentences:
+  version: 1
+  seed: 20261224
+  count: 600 # repeated ones and those of the test are dropped afterwards: 555 stay
+  tables: 12
+  quantities:
+    - { value: 1, roman: ek, deva: एक }
+    - { value: 2, roman: do, deva: दो }
+    - { value: 3, roman: teen, deva: तीन }
+    - { value: 4, roman: chaar, deva: चार }
+    - { value: 5, roman: paanch, deva: पाँच }
+    - { value: 6, roman: chhe, deva: छह }
+  templates:
+    - { id: t-put, roman: "bhaiya {qty} {item} laga do", deva: "भैया {qty} {item} लगा दो" }
+    - { id: t-quick, roman: "{qty} {item} jaldi bhej do", deva: "{qty} {item} जल्दी भेज दो" }
+    - { id: t-first, roman: "pehle {item} le aao, phir {item2}", deva: "पहले {item} ले आओ, फिर {item2}" }
+    - { id: t-order, roman: "order mein {qty} {item} likh lo", deva: "ऑर्डर में {qty} {item} लिख लो" }
+    - { id: t-yes-and, roman: "haan, aur {qty} {item}", deva: "हाँ, और {qty} {item}" }
+    - { id: t-only, roman: "sirf {qty} {item}, bas", deva: "सिर्फ़ {qty} {item}, बस" }
+    - { id: t-today, roman: "aaj {item} hai kya?", deva: "आज {item} है क्या?" }
+    - { id: t-price, roman: "{item} kitne ka hai?", deva: "{item} कितने का है?" }
+    - { id: t-no, roman: "nahi, {item} mat dena, {item2} dena", deva: "नहीं, {item} मत देना, {item2} देना" }
+    - { id: t-for-us, roman: "do logon ke liye {item} aur {item2}", deva: "दो लोगों के लिए {item} और {item2}" }
+    - { id: t-remove, roman: "{item} hata do", deva: "{item} हटा दो" }
+    - { id: t-make, roman: "{item} thoda {spice} banana", deva: "{item} थोड़ा {spice} बनाना" }
+    - { id: t-instead, roman: "{item} rehne do, {qty} {item2} kar do", deva: "{item} रहने दो, {qty} {item2} कर दो" }
+    - { id: t-size, roman: "{qty} {item}, {size} wala", deva: "{qty} {item}, {size} वाला" }
+    - { id: t-name, roman: "{item}", deva: "{item}" }
+    - { id: t-count, roman: "{item} {qty} kar do", deva: "{item} {qty} कर दो" }
+
+# Synthetic voices, made on the training machine by ml/asr/synthesize.py. Not Sarvam's:
+# its terms (section 10.5 a, version 2.0) forbid training on what its models produce.
+voices:
+  model: hexgrad/Kokoro-82M
+  revision: f3ff3571791e39611d31c381e3a41a3af07b4987
+  licence: Apache-2.0
+  names: [hf_alpha, hf_beta, hm_omega, hm_psi]
+
+corpora:
+  - id: mucs-hi-en
+    kind: kaldi # wav files with `segments`, `text` and perhaps `utt2spk`
+    licence: CC-BY-SA-4.0
+    source: https://www.openslr.org/104/
+    max_hours: 40
+  - id: fleurs-hi
+    kind: fleurs # tsv files next to a folder of wav files; no speaker ids
+    licence: CC-BY-4.0
+    source: https://huggingface.co/datasets/google/fleurs
+    revision: 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+    max_hours: 10
+
+# Share of the speakers of each source kept apart, to choose the best checkpoint.
+validation_share: 0.1
+# Shorter clips carry no order; Whisper hears at most 30 seconds at once.
+min_seconds: 0.5
+max_seconds: 28.0

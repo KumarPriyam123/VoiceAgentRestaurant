@@ -17,6 +17,7 @@ from pathlib import Path
 from orderbol_evals import readme
 from orderbol_evals.agent import cli as agent_cli
 from orderbol_evals.asr import cli as asr_cli
+from orderbol_evals.asr import training_cli
 from orderbol_evals.asr.paths import REPO_ROOT
 from orderbol_evals.menu_search import cli as menu_search_cli
 from orderbol_evals.voice import cli as voice_cli
@@ -50,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     report = sub.add_parser("report", help="regenerate README tables from the latest results")
     report.add_argument("--check", action="store_true", help="change nothing; fail if out of date")
     asr_cli.add_parsers(sub)
+    training_cli.add_parsers(sub)
     menu_search_cli.add_parsers(sub)
     agent_cli.add_parsers(sub)
     voice_cli.add_parsers(sub)
@@ -95,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_all(args) if args.suite == "all" else SUITES[args.suite](args)
     if args.command == "asr":
         return asr_cli.dispatch(args)
+    if args.command == "asr-train":
+        return training_cli.dispatch(args)
     if args.command == "menu-search":
         return menu_search_cli.dispatch(args)
     if args.command == "agent":

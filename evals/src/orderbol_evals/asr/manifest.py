@@ -33,6 +33,8 @@ FIELDS = (
     "dish_ids",
 )
 REAL_SPEAKER = re.compile(r"^S\d{2,3}$")
+# speakers who agreed to training (P08); never in this manifest, only in the training one
+TRAINING_SPEAKER = re.compile(r"^T\d{2,3}$")
 SYNTHETIC_SPEAKER = re.compile(r"^tts-[a-z0-9_]+$")
 
 
