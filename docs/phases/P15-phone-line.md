@@ -13,8 +13,8 @@
 
 ## Definition of done
 
-- [ ] Call the real number, place an order, receive the WhatsApp confirmation.
-- [ ] Latency and dish-name error rate table: phone vs browser.
+- [ ] Call the real number, place an order, receive the WhatsApp confirmation. _Not done: needs a number from a verified account. The same path is checked by `scripts/e2e.sh --phone` against a fake provider that follows Exotel's published protocol._
+- [ ] Latency and dish-name error rate table: phone vs browser. _Not done: the tools are there (`GET /calls?line=phone`, `scripts/eval.sh asr --phone`) and tested, but there has been no real call and no evaluation run._
 
 ## Failure mode guarded against
 

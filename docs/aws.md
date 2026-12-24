@@ -68,6 +68,8 @@ Once the API answers, set these in the providers' dashboards:
 | WhatsApp (Meta app → WhatsApp → Configuration) | `https://<api_domain>/webhooks/whatsapp`, with `WHATSAPP_VERIFY_TOKEN` |
 | Razorpay (test mode → Webhooks) | `https://<api_domain>/webhooks/razorpay`, with `RAZORPAY_WEBHOOK_SECRET` |
 
+A phone number, if there is one, is connected in the provider's flow: [phone.md](phone.md).
+
 While the stack is paused these addresses do not answer. Providers retry for a while and then may switch a webhook off.
 
 ## Opening n8n

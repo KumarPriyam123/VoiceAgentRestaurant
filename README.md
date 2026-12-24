@@ -22,6 +22,7 @@ So here the model only talks. What must be right is decided by code: prices come
 flowchart LR
   guest([Guest]) <-->|voice| web["apps/web<br/>Next.js"]
   web <-->|"WebSocket: pipeline A<br/>speech-to-text → agent → speech"| voice["services/voice<br/>FastAPI"]
+  caller(["Phone (tested with a fake provider)"]) <-.->|"8 kHz media stream: pipeline A"| voice
   web <-.->|"WebRTC: pipeline B"| realtime["realtime<br/>speech model"]
   voice <-.->|"tools and read-back<br/>stay on the server"| realtime
   voice --> agent["services/agent<br/>LangGraph"]
@@ -72,6 +73,7 @@ scripts/dev.sh stop     # stop the services (infra keeps running)
 scripts/test.sh         # unit + integration tests against a real Postgres
 scripts/e2e.sh          # one spoken order through all six services, no keys needed
 scripts/e2e.sh --demo --browser   # the same in Chrome, as a guest of the public demo
+scripts/e2e.sh --phone  # the same as a phone call (docs/phone.md)
 scripts/lint.sh         # ruff, mypy, eslint, tsc, line endings, gitleaks
 scripts/infra-check.sh  # the AWS stack, planned against a pretend AWS
 scripts/audit.sh        # known vulnerabilities in the dependencies

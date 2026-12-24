@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-24. Work on branch **`phase/p08-whisper-finetune`**: it was cut from `phase/p14-demo-portfolio` and contains every other phase that has code (P00–P14). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → … → P14 → P08), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-24. Work on branch **`phase/p15-phone-line`**: it was cut from `phase/p08-whisper-finetune` and contains every phase. Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → … → P14 → P08 → P15), so they merge into `main` in that order. Everything that can be built without the owner is built; what is left needs a person, a key, an account or money ("Next"). `main` has P00, P01 and the first part of P02. No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -21,11 +21,29 @@ State on 2026-12-24. Work on branch **`phase/p08-whisper-finetune`**: it was cut
 | P12 tracing, cost and eval reports | Built and tested | Owner, optional: Langfuse keys for a hosted view of the calls |
 | P13 AWS deployment | Written and checked without an AWS account | Owner: an AWS account, a domain, an OK for about $0.18 an hour; then the first run in `docs/aws.md` |
 | P14 public demo & portfolio | Built and tested | Owner: Turnstile keys, a privacy contact address, a friend's order, the video (`docs/demo-script.md`) |
-| P15 phone line | Not started | See Next |
+| P15 phone line | Built, tested against a fake provider that follows Exotel's protocol | Owner: an Exotel account with verified identity, a number, a first call (`docs/phone.md`) |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 12 minutes; starts Postgres and Redis; expect 911 passed and 10 skipped with the eval extras installed, web 43, gateway 64 + 1 opt-in live test) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 12 minutes; starts Postgres and Redis; expect 961 passed and 10 skipped with the eval extras installed, web 43, gateway 65 + 1 opt-in live test) and `scripts/lint.sh`.
 
 **A question about Sarvam's terms, for Kumar.** The terms in force since 29 July 2026 (version 2.0, section 10.5 a, https://www.sarvam.ai/terms-of-service, read 2026-12-24) forbid using the service's output "to directly or indirectly develop, train, test, fine-tune" a speech model or another AI system. P08 therefore trains on nothing from Sarvam. But P02's synthetic test set is 600 clips made with Sarvam's voices and used to test speech engines, and its results are in the README. Whether that is allowed is for Kumar to settle: ask Sarvam for a written yes, or make the set again with a voice under an open licence (Kokoro, as in `ml/asr/synthesize.py`) and measure again. This is a reading of the text, not legal advice.
+
+## P15: phone line
+
+Built on branch `phase/p15-phone-line` (cut from `phase/p08-whisper-finetune`). **No real call has been made.** Setup, rules and what to check on the first call: `docs/phone.md`.
+
+- **The line** (`services/voice`, `/ws/phone`): Exotel's two-way media stream becomes an ordinary call of pipeline A. Off until `PHONE_STREAM_KEY` and `PHONE_STREAM_TOKEN` are set. PCM or mu-law at 8 kHz, PCM at 16 kHz; any other format ends the call with a line in the log.
+- **WhatsApp**: after the order the agent offers the number that is calling. It is stored only after a yes to a question that was heard to its end. The same rule now also holds for a number the guest says, which was a gap since P09.
+- **Public demo**: phone calls use one invite code (`PHONE_INVITE_CODE`) and its budget.
+- **Call log**: `line` is `browser` or `phone`; filter in the owner's console, `GET /calls?line=phone`. Migration 0009.
+- **Recognition**: `scripts/eval.sh asr --phone` scores the clips as they sound by phone. A table of its own in the README, once there is a run.
+- **`scripts/e2e.sh --phone`**: a whole order by phone through the six real services.
+
+| DoD item | Status | Evidence (2026-12-24) |
+|---|---|---|
+| A real call with an order and a WhatsApp confirmation | **Not done** | Needs a number. `scripts/e2e.sh --phone` passed with a fake provider |
+| Latency and dish-name error, phone against browser | **Not done** | The tools are tested; there is no real call and no evaluation run |
+
+Not verified: Exotel's real behaviour (which sound format it sends, how punctual its marks are), echo from a loudspeaker, the documents Exotel asks for.
 
 ## P08: the project's own speech model
 
@@ -473,7 +491,9 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 
 ## Next
 
-What can be built without the owner: the phone line's audio path of P15.
+Nothing is left that can be built without the owner. In the order that unlocks most: the P05 keys (a real conversation), P02's recordings (every speech decision), then P13 and P14 (a public demo).
+
+Waiting on Kumar for **P15**: an Exotel account (identity check), a number, and the first call by `docs/phone.md`.
 
 Waiting on Kumar for **P08**: P02's recordings first (speakers S01 and up), then training recordings from other people (T01 and up), a Kaggle account with GPU hours, and about 8 GB of downloads there. Then the steps in `ml/asr/README.md`.
 

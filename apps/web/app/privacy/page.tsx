@@ -36,7 +36,8 @@ export default function PrivacyPage() {
             <b>Your order.</b> Dishes, prices, table number and notes you gave with it.
           </li>
           <li>
-            <b>Your WhatsApp number</b>, only if you enter it and agree. It is stored encrypted.
+            <b>Your WhatsApp number</b>, only if you enter it, or say yes on the phone to
+            messages to the number you call from. It is stored encrypted.
           </li>
           <li>
             <b>Your internet address</b>, for an hour at most, to limit how often someone can try
@@ -67,7 +68,8 @@ export default function PrivacyPage() {
         <p>
           The call page shows your call id when the call is over. With it you can delete the call
           now: recording, text, summary, and the number and notes on your order. This cannot be
-          undone. Messages that have already reached WhatsApp stay there.
+          undone. Messages that have already reached WhatsApp stay there. If you ordered by
+          phone you have no call id: ask us, with the day and time of your call.
         </p>
         <DeleteCall gatewayUrl={env.PUBLIC_GATEWAY_URL} />
       </Section>

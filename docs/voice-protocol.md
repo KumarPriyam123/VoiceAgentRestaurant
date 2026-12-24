@@ -100,6 +100,16 @@ Core stores them per call (`POST /calls/{id}/marks`) and the call log (`GET /cal
 | Inbound frame queue | 64 frames | fixed |
 | Utterances waiting for a turn | 4 (oldest dropped) | fixed |
 
+## By phone
+
+`/ws/phone` is for a telephony provider, not for a browser: HTTP Basic instead of an `Origin`, and the provider's own JSON messages with base64 audio. `PhoneSocket` turns them into the messages on this page, so consent, interruptions, recording and limits are the same. Which message becomes which, and how to connect a number: [phone.md](phone.md).
+
+| Closed with | Meaning |
+|---|---|
+| HTTP 403 | Wrong or missing secrets, or the line is not configured |
+| 1003 | Sound in a format the service does not take |
+| 1013 | Busy, not ready, or the demo's budget is used up |
+
 ## Pipeline B: realtime model over WebRTC
 
 ```
