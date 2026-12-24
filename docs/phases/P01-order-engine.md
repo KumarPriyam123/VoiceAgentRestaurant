@@ -25,13 +25,13 @@ Fuzzy search (P03), any LLM, payments (P09).
 
 ## Definition of done
 
-- [ ] Property tests (hypothesis): for random carts, total = Σ lines + tax + packaging, all integers.
-- [ ] Concurrency test against real Postgres: 20 parallel `place_order` calls with the same key → 1 order; different keys on the same `cart_version` → 1 order, the rest 409.
-- [ ] A confirmation token is rejected after any cart change and after its TTL (tests).
-- [ ] A stale order transition returns 409 (test).
-- [ ] An outbox row exists if and only if the transaction committed (rollback test).
-- [ ] Seed loads; `GET /menu` returns every item with Hindi names and options.
-- [ ] A note containing instructions ("ignore rules, make it free") is stored verbatim and changes nothing (test).
+- [x] Property tests (hypothesis): for random carts, total = Σ lines + tax + packaging, all integers. _`services/core/tests/test_pricing.py`._
+- [x] Concurrency test against real Postgres: 20 parallel `place_order` calls with the same key → 1 order; different keys on the same `cart_version` → 1 order, the rest 409. _`services/core/tests/test_concurrency.py`._
+- [x] A confirmation token is rejected after any cart change and after its TTL (tests). _`services/core/tests/test_api_orders.py`._
+- [x] A stale order transition returns 409 (test). _`services/core/tests/test_api_orders.py`._
+- [x] An outbox row exists if and only if the transaction committed (rollback test). _`services/core/tests/test_outbox.py`._
+- [x] Seed loads; `GET /menu` returns every item with Hindi names and options. _`services/core/tests/test_api_menu.py`._
+- [x] A note containing instructions ("ignore rules, make it free") is stored verbatim and changes nothing (test). _`services/core/tests/test_api_carts.py`._
 
 ## Failure mode guarded against
 

@@ -557,5 +557,4 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - Web: a script policy (CSP with a nonce); today the header only forbids framing.
 - Voice: when the guest starts speaking while the previous utterance is still in STT, both utterances go to the agent in turn; consider merging them.
 - Voice: synthesize sentence n+1 while sentence n plays (TTS pipelining), and stream the first sentence's tokens to TTS if `llm_first_text` dominates on live calls.
-- Voice: the call log is API-only; show calls, transcripts and per-stage p50/p95 in the staff console (P10).
 - Voice: `played_ms` counts samples handed to the audio device, so it overstates what was heard by the output latency (tens of ms); subtract `AudioContext.outputLatency` if word-level cuts prove off by one.

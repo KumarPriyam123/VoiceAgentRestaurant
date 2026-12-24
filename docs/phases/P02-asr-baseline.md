@@ -32,8 +32,8 @@ Fine-tuning (P08), streaming integration (P06).
 
 - [ ] 150+ real utterances from 5+ speakers; consent recorded for each speaker.
 - [ ] Table with at least 4 engine configurations, real and synthetic reported separately.
-- [ ] Normaliser unit tests: the same sentence in Devanagari and Roman scores 0 errors.
-- [ ] Dish-name error rate unit-tested on hand-made cases (alias hit, misspelling, missing dish).
+- [x] Normaliser unit tests: the same sentence in Devanagari and Roman scores 0 errors. _`evals/tests/asr/test_normaliser.py`, over every prompt._
+- [x] Dish-name error rate unit-tested on hand-made cases (alias hit, misspelling, missing dish). _`evals/tests/asr/test_dishes.py`._
 - [ ] The test speakers are listed in `evals/asr/TEST_SPEAKERS.txt` so P08 can exclude them.
 
 ## Failure mode guarded against

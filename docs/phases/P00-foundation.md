@@ -27,13 +27,13 @@ Any business logic, any external API call.
 
 ## Definition of done
 
-- [ ] `scripts/dev.sh` from Git Bash starts infra and all six services; every `/healthz` returns 200.
-- [ ] `scripts/test.sh` green locally and in CI.
-- [ ] `scripts/lint.sh` green, including gitleaks.
-- [ ] `scripts/db-reset.sh` refuses `postgresql://u:p@db.example.com/x` (test).
-- [ ] Removing one key from `.env.example` makes the drift test fail (prove it, then restore).
-- [ ] A DB test that would skip makes `scripts/test.sh` fail when `REQUIRE_PG=1` (test).
-- [ ] n8n opens at `localhost:5678`.
+- [x] `scripts/dev.sh` from Git Bash starts infra and all six services; every `/healthz` returns 200. _Started again on 2026-12-24: all six answered 200._
+- [x] `scripts/test.sh` green locally and in CI. _Every suite it runs, 2026-12-24; CI on each phase branch._
+- [x] `scripts/lint.sh` green, including gitleaks. _2026-12-24, 117 commits scanned._
+- [x] `scripts/db-reset.sh` refuses `postgresql://u:p@db.example.com/x` (test). _`tests/test_db_reset_guard.py`._
+- [x] Removing one key from `.env.example` makes the drift test fail (prove it, then restore). _`tests/test_env_drift.py`: `test_drift_detects_a_removed_key`._
+- [x] A DB test that would skip makes `scripts/test.sh` fail when `REQUIRE_PG=1` (test). _`packages/pycommon/tests/test_pytest_pg.py`._
+- [ ] n8n opens at `localhost:5678`. _Checked on another port only: here 5678 belongs to another project, so `N8N_HOST_PORT` is 45678, and n8n opens there._
 
 ## Failure mode guarded against
 
