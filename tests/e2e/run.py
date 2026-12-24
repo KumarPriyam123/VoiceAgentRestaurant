@@ -424,6 +424,8 @@ async def scenario(
         said = tuple(t["text"] for t in detail["transcript"] if t["role"] == "guest")
         expected = SAID_BY_PHONE if by_phone else SAID
         check(said == expected, "the transcript has what the guest said")
+        heard = " ".join(t["text"] for t in detail["transcript"] if t["role"] != "guest")
+        check("Kya main order place kar doon?" in heard, "who heard the order in Hinglish")
         check(len(detail["usage"]["lines"]) >= 3, "what the call used is stored")
         check("butter naan" in str(detail["summary"]), "so is a summary of the call")
         orders = (await client.get(f"{URL['core']}/orders", headers=headers)).json()["orders"]
