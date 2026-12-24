@@ -375,7 +375,7 @@ export function CallPanel({ wsUrl, table, pipeline, script, traceparent, demo }:
             {view.status === "ended" && !view.callId
               ? ""
               : statusText(view.status, view.guestSpeaking)}
-            {view.recording ? " · recording" : ""}
+            {active && view.recording ? " · recording" : ""}
           </span>
         </div>
         {view.error ? (
@@ -429,7 +429,7 @@ export function CallPanel({ wsUrl, table, pipeline, script, traceparent, demo }:
               <span>{rupees(view.cart.total_paise)}</span>
             </li>
           </ul>
-        ) : (
+        ) : view.order ? null : (
           <p className="text-sm text-stone-500">Nothing yet.</p>
         )}
         {view.order ? (

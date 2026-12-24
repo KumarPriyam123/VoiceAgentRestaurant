@@ -228,6 +228,12 @@ export function CallsView() {
                     Call {detail.id.slice(0, 8)}… · Pipeline {detail.pipeline}
                   </h2>
                   <p className="text-xs text-zinc-400">
+                    Id: <span className="font-mono">{detail.id}</span> ·{" "}
+                    <a className="underline" href={`/privacy#call=${detail.id}`}>
+                      Delete at the guest&apos;s request
+                    </a>
+                  </p>
+                  <p className="text-xs text-zinc-400">
                     Outcome: {detail.outcome ?? "open"} · Consent:{" "}
                     {detail.consent_played ? "Played" : "Not played"} · Est. cost:{" "}
                     {detail.cost_estimate_paise !== null
