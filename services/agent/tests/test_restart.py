@@ -17,8 +17,9 @@ from typing import Any
 import pytest
 from agent_testkit import CHECKPOINT_SCHEMA, MODELS, kinds, stack, thread
 from mcp.server import MCPServer
+from psycopg_pool import AsyncConnectionPool
 
-from orderbol_agent.checkpoint import open_checkpointer
+from orderbol_agent.checkpoint import forget_older_than, open_checkpointer
 from orderbol_agent.llm import FakeLLM, FakeRequest, LLMResponse, call, say
 from orderbol_agent.runner import Agent
 from orderbol_ordering.tools import InProcessMcp
@@ -162,3 +163,42 @@ def test_thread_resumes_after_the_process_is_killed_mid_turn(
         (items["paneer-tikka"], 1),
         (items["sweet-lassi"], 2),
     }
+
+
+async def test_conversations_are_forgotten_when_asked_or_when_old(
+    db: str, server: MCPServer
+) -> None:
+    """I7: what a guest said is kept here too, not only in core's transcript."""
+    async with open_checkpointer(db, CHECKPOINT_SCHEMA) as saver:
+
+        async def stored() -> dict[str, int]:
+            """How many rows of the three checkpoint tables mention each thread."""
+            assert isinstance(saver.conn, AsyncConnectionPool)
+            async with saver.conn.connection() as conn:
+                rows = await conn.execute(
+                    "SELECT thread_id, count(*) AS n FROM ("
+                    " SELECT thread_id FROM checkpoints"
+                    " UNION ALL SELECT thread_id FROM checkpoint_blobs"
+                    " UNION ALL SELECT thread_id FROM checkpoint_writes) t GROUP BY thread_id"
+                )
+                return {r["thread_id"]: r["n"] for r in await rows.fetchall()}
+
+        fake = FakeLLM()
+        agent = Agent(checkpointer=saver, llm=fake, models=MODELS, mcp=InProcessMcp(server))
+        asked, old, recent = thread(), thread(), thread()
+        for tid in (asked, old, recent):
+            fake.add("router", say("smalltalk"))
+            await agent.run(tid, "mera naam Asha hai")
+        assert set(await stored()) >= {asked, old, recent}
+
+        await saver.adelete_thread(asked)
+        async with saver.conn.connection() as conn:
+            await conn.execute(
+                "UPDATE checkpoints SET checkpoint = jsonb_set(checkpoint, '{ts}', to_jsonb("
+                "(now() - interval '31 days')::text)) WHERE thread_id = %s",
+                (old,),
+            )
+        assert await forget_older_than(saver, 30) == 1
+        left = await stored()
+        assert recent in left
+        assert not {asked, old} & set(left)

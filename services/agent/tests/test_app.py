@@ -166,3 +166,16 @@ def test_a_model_failure_is_reported_so_that_the_job_is_tried_again() -> None:
         resp = client.post("/internal/summary", json={"turns": turns}, headers=headers)
         assert resp.status_code == 502
         assert client.post("/internal/summary", json={"turns": turns}).status_code == 401
+
+
+def test_only_voice_can_delete_conversations_and_no_model_is_needed() -> None:
+    settings = _settings()
+    app = create_app(settings, checkpointer=InMemorySaver())
+    with TestClient(app) as client:
+        assert client.delete("/internal/threads/call:1").status_code == 401
+        gateway = _bearer(settings, "gateway")
+        assert client.delete("/internal/threads/call:1", headers=gateway).status_code == 403
+        voice = _bearer(settings, "voice")
+        assert client.delete("/internal/threads/call:1", headers=voice).status_code == 204
+        swept = client.post("/internal/retention", json={"days": 30}, headers=voice)
+        assert swept.json() == {"threads_deleted": 0}

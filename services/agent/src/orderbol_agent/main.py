@@ -20,11 +20,11 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Path, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field
 
-from orderbol_agent.checkpoint import open_checkpointer
+from orderbol_agent.checkpoint import forget_older_than, open_checkpointer
 from orderbol_agent.llm import LLMClient, LLMError, ModelRole, Models
 from orderbol_agent.runner import Agent
 from orderbol_agent.settings import Settings
@@ -86,6 +86,10 @@ class TurnIn(ChatIn):
 
 class HeardIn(BaseModel):
     text: Annotated[str, Field(max_length=4000)]
+
+
+class RetentionIn(BaseModel):
+    days: Annotated[int, Field(ge=1, le=365)]
 
 
 class HeardOut(BaseModel):
@@ -152,6 +156,7 @@ def create_app(
                 )
             client = llm or llm_for(settings)
             app.state.agent = None
+            app.state.memory = saver
             if saver is not None and client is not None:
                 app.state.agent = Agent(
                     checkpointer=saver,
@@ -180,6 +185,13 @@ def create_app(
                 status.HTTP_503_SERVICE_UNAVAILABLE, "agent not configured (database or LLM key)"
             )
         return current
+
+    def memory() -> BaseCheckpointSaver[Any]:
+        """Conversations can be deleted without a model, so this does not need one."""
+        saver: BaseCheckpointSaver[Any] | None = app.state.memory
+        if saver is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "no database configured")
+        return saver
 
     def stream_turn(thread_id: str, body: ChatIn, kinds: frozenset[str]) -> StreamingResponse:
         """A turn as server-sent events. The turn runs to the end even if the client
@@ -242,6 +254,21 @@ def create_app(
     ) -> HeardOut:
         """Barge-in: cut the last reply in the thread's memory to what was played."""
         return HeardOut.model_validate(await agent().heard(thread_id, body.text))
+
+    @app.delete("/internal/threads/{thread_id}", tags=["chat"], status_code=204)
+    async def forget(
+        thread_id: Annotated[str, Path(pattern=THREAD_ID)],
+        _caller: Annotated[str, Depends(auth.require("voice"))],
+    ) -> Response:
+        """Delete a conversation, at the guest's request."""
+        await memory().adelete_thread(thread_id)
+        return Response(status_code=204)
+
+    @app.post("/internal/retention", tags=["chat"])
+    async def retention(
+        body: RetentionIn, _caller: Annotated[str, Depends(auth.require("voice"))]
+    ) -> dict[str, int]:
+        return {"threads_deleted": await forget_older_than(memory(), body.days)}
 
     @app.post("/internal/summary", tags=["calls"])
     async def summary(

@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg import AsyncConnection, sql
 from psycopg.rows import dict_row
@@ -50,3 +52,21 @@ async def open_checkpointer(
         yield saver
     finally:
         await pool.close()
+
+
+async def forget_older_than(saver: BaseCheckpointSaver[Any], days: int) -> int:
+    """Delete conversations whose last turn is more than ``days`` old (I7: they hold what
+    guests said). Memory kept in this process ends with it, so there is nothing to do."""
+    if not isinstance(saver, AsyncPostgresSaver):
+        return 0
+    assert isinstance(saver.conn, AsyncConnectionPool)
+    async with saver.conn.connection() as conn:
+        found = await conn.execute(
+            "SELECT thread_id FROM checkpoints GROUP BY thread_id"
+            " HAVING max((checkpoint->>'ts')::timestamptz) < now() - make_interval(days => %s)",
+            (days,),
+        )
+        threads = [row["thread_id"] for row in await found.fetchall()]
+    for thread_id in threads:
+        await saver.adelete_thread(thread_id)
+    return len(threads)
