@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -17,7 +18,15 @@ from orderbol_ordering.tools import HttpMcp, McpConnector
 from orderbol_voice.base import BaseCall, CallLimits
 from orderbol_voice.clients import AgentClient, CallsClient, HttpAgent, HttpCalls, ServiceError
 from orderbol_voice.endpoint import EndpointConfig
-from orderbol_voice.engines import ElevenLabsStt, SarvamStt, SarvamTts, Stt, Tts
+from orderbol_voice.engines import (
+    ElevenLabsStt,
+    EngineError,
+    LocalStt,
+    SarvamStt,
+    SarvamTts,
+    Stt,
+    Tts,
+)
 from orderbol_voice.jobs import LocalJobs, SqsJobs
 from orderbol_voice.lag import LagMonitor
 from orderbol_voice.realtime import RealtimeCall, RealtimeDeps
@@ -52,6 +61,11 @@ def build_stt(settings: Settings, keyterms: list[str]) -> tuple[Stt | None, str]
         if not settings.elevenlabs_training_opt_out:
             return None, "guest audio goes to ElevenLabs only with ELEVENLABS_TRAINING_OPT_OUT=true"
         return ElevenLabsStt(secret_value(settings.elevenlabs_api_key), keyterms), ""
+    if settings.voice_stt == "local":
+        try:
+            return LocalStt(Path(settings.voice_model_dir) / LocalStt.name), ""
+        except EngineError as exc:
+            return None, str(exc)
     if settings.sarvam_api_key is None:
         return None, "SARVAM_API_KEY is not set"
     return SarvamStt(secret_value(settings.sarvam_api_key)), ""
@@ -105,7 +119,8 @@ def create_app(
             problems: list[str] = []
             speech_in, speech_out, model = stt, tts, realtime
             if speech_in is None:
-                speech_in, problem = build_stt(settings, dishes)
+                # a local model takes seconds to load
+                speech_in, problem = await asyncio.to_thread(build_stt, settings, dishes)
                 problems += [problem] if problem else []
             if speech_out is None:
                 speech_out, problem = build_tts(settings)

@@ -2,18 +2,21 @@
 
 Request shapes match the batch APIs measured in P02 (see docs/DECISIONS.md):
 ElevenLabs Scribe v3 with the menu's dish names as keyterms, Sarvam Saaras v4
-(codemix), and Sarvam Bulbul v4-flash for speech. Every engine takes and returns
-16 kHz mono PCM16.
+(codemix), and Sarvam Bulbul v4-flash for speech. ``LocalStt`` runs the project's own
+Whisper (P08) in this process instead. Every engine takes and returns 16 kHz mono PCM16.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
-from collections.abc import Sequence
-from typing import Protocol
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any, Protocol
 
 import httpx2
+import numpy as np
 
 from orderbol_voice.audio import AudioFormatError, pcm_of_wav, wav_bytes
 
@@ -139,6 +142,43 @@ class SarvamStt:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+def load_whisper(folder: Path) -> Any:
+    """The model as faster-whisper loads it (the ``local-stt`` extra)."""
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:
+        raise EngineError("faster-whisper is not installed (the local-stt extra)") from exc
+    return WhisperModel(str(folder), device="cpu", compute_type="int8", local_files_only=True)
+
+
+class LocalStt:
+    """The project's fine-tuned whisper-small (P08) on this computer's CPU: free, and the
+    guest's voice goes to no other company. Loading takes seconds: create it in a thread."""
+
+    name = "whisper-small-hinglish"
+
+    def __init__(self, folder: Path, load: Callable[[Path], Any] = load_whisper) -> None:
+        if not (folder / "model.bin").is_file():
+            raise EngineError(f"no speech model in {folder} (ml/asr/README.md)")
+        self._model = load(folder)
+
+    def _run(self, pcm: bytes) -> str:
+        audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+        segments, _ = self._model.transcribe(
+            audio, language="hi", beam_size=1, condition_on_previous_text=False
+        )
+        return " ".join(s.text.strip() for s in segments).strip()  # decodes while it is read
+
+    async def transcribe(self, pcm: bytes) -> str:
+        try:
+            return await asyncio.to_thread(self._run, pcm)
+        except RuntimeError as exc:  # what CTranslate2 raises
+            raise EngineError(f"local stt: {type(exc).__name__}") from exc
+
+    async def aclose(self) -> None:
+        self._model = None
 
 
 class SarvamTts:

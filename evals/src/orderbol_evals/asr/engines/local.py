@@ -8,6 +8,7 @@ extra (``local-asr``) and imported lazily.
 
 from __future__ import annotations
 
+import hashlib
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -19,6 +20,7 @@ import numpy.typing as npt
 from orderbol_evals.asr.audio import AudioFormatError, pcm_frames, require_dataset_format
 from orderbol_evals.asr.config import FasterWhisperConfig
 from orderbol_evals.asr.engines.base import Clip, EngineError
+from orderbol_evals.asr.paths import REPO_ROOT
 
 # The files faster-whisper loads (the same list its own download_model uses).
 MODEL_FILES = [
@@ -31,6 +33,10 @@ MODEL_FILES = [
 
 
 def model_dir(models_root: Path, cfg: FasterWhisperConfig) -> Path:
+    if cfg.path is not None:
+        return REPO_ROOT / cfg.path
+    if cfg.repo is None or cfg.revision is None:  # pragma: no cover - the config forbids it
+        raise EngineError(f"{cfg.id}: no weights configured")
     return models_root / cfg.repo.replace("/", "--") / cfg.revision
 
 
@@ -46,6 +52,8 @@ def download(models_root: Path, cfg: FasterWhisperConfig) -> Path:
     ``download_model(output_dir=...)`` passes ``local_dir_use_symlinks``, which
     huggingface_hub 2.x no longer accepts.
     """
+    if cfg.repo is None:
+        raise EngineError(f"{cfg.id} is trained here, not downloaded (ml/asr/README.md)")
     from huggingface_hub import snapshot_download
 
     target = model_dir(models_root, cfg)
@@ -117,13 +125,13 @@ class FasterWhisperEngine:
         self._factory = factory
         self._model: _Model | None = None
         self.load_seconds: float | None = None
+        self._sha256: str | None = None
 
     def describe(self) -> Mapping[str, object]:
         return {
             "provider": "local",
             "library": "faster-whisper 1.2.1 (CTranslate2)",
-            "repo": self.cfg.repo,
-            "revision": self.cfg.revision,
+            **self._weights(),
             "device": "cpu",
             "compute_type": self.cfg.compute_type,
             "beam_size": self.cfg.beam_size,
@@ -131,11 +139,21 @@ class FasterWhisperEngine:
             "load_seconds": self.load_seconds,
         }
 
+    def _weights(self) -> dict[str, object]:
+        """What names the weights: the pinned revision, or for our own their checksum."""
+        if self.cfg.path is None:
+            return {"repo": self.cfg.repo, "revision": self.cfg.revision}
+        weights = model_dir(self._root, self.cfg) / "model.bin"
+        if self._sha256 is None and weights.is_file():
+            with weights.open("rb") as fh:
+                self._sha256 = hashlib.file_digest(fh, "sha256").hexdigest()
+        return {"path": self.cfg.path, "model_sha256": self._sha256}
+
     def warm_up(self) -> None:
         if not is_downloaded(self._root, self.cfg):
             raise EngineError(
-                f"{self.cfg.repo}@{self.cfg.revision[:8]} is not downloaded; "
-                "run scripts/asr.sh models first"
+                f"{self.cfg.id}: no weights in {model_dir(self._root, self.cfg)}; run "
+                "scripts/asr.sh models, or train the project's own (ml/asr/README.md)"
             )
         started = time.perf_counter()
         self._model = self._factory(self.cfg, model_dir(self._root, self.cfg))

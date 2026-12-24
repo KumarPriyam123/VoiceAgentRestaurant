@@ -27,6 +27,7 @@ def test_voice_prices_match_the_eval_price_files(repo_root: Path) -> None:
     assert dict(costs.STT_INR_PER_MIN) == {
         "elevenlabs-scribe-v3-menu-hints": keyterms * costs.USD_INR,
         "sarvam-saaras-v4-codemix": prices["sarvam-stt"]["per_minute"],
+        "whisper-small-hinglish": 0.0,  # runs on our own computer
     }
     assert dict(costs.TRANSCRIBE_USD_PER_MIN) == {
         "gpt-transcribe": prices["openai-gpt-transcribe"]["per_minute"]

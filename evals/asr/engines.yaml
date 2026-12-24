@@ -27,6 +27,16 @@ engines:
     beam_size: 5
     price: local
 
+  # The project's own fine-tuned whisper-small (P08, ml/asr). Left out of a run over all
+  # engines until it has been trained; its results name the weights by their checksum.
+  - id: whisper-small-hinglish
+    kind: faster_whisper
+    path: data/models/whisper-small-hinglish
+    language: hi
+    compute_type: int8
+    beam_size: 5
+    price: local
+
   # OpenAI's recommended file-transcription model; `languages` lists the
   # expected input languages (it replaces the single `language` hint).
   - id: openai-gpt-transcribe

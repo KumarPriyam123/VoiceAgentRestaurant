@@ -93,6 +93,19 @@ def test_missing_weights_stop_before_any_question(
     assert "scripts/asr.sh models" in capsys.readouterr().err
 
 
+def test_own_model_is_left_out_of_a_full_run_until_it_is_trained(
+    workspace: asr_cli.Paths, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("orderbol_evals.asr.engines.local.REPO_ROOT", workspace.asr_dir)
+    run_asr(workspace, [], NO_KEYS, [])
+    captured = capsys.readouterr()
+    assert "whisper-small-hinglish: not trained yet, left out" in captured.out
+    code, asked = run_asr(workspace, ["--engine", "whisper-small-hinglish"], NO_KEYS, [])
+    assert code == asr_cli.EXIT_FAILED
+    assert asked == []
+    assert "ml/asr/README.md" in capsys.readouterr().err
+
+
 def test_paid_run_asks_with_a_cost_estimate_and_can_be_declined(
     workspace: asr_cli.Paths, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -153,14 +153,18 @@ def cmd_check(args: argparse.Namespace, p: Paths) -> int:
 
 
 def cmd_models(args: argparse.Namespace, p: Paths, ask: Ask) -> int:
-    configs = [e for e in load_engines(p.asr_dir).engines if isinstance(e, FasterWhisperConfig)]
+    configs = [
+        e
+        for e in load_engines(p.asr_dir).engines
+        if isinstance(e, FasterWhisperConfig) and e.repo is not None
+    ]
     missing = [c for c in configs if not is_downloaded(p.models, c)]
     if not missing:
         _out("all faster-whisper models are present")
         return EXIT_OK
     _out("Will download from huggingface.co (MIT-licensed CTranslate2 conversions):")
     for c in missing:
-        _out(f"  {c.repo}@{c.revision[:12]} -> {model_dir(p.models, c)}")
+        _out(f"  {c.repo}@{(c.revision or '')[:12]} -> {model_dir(p.models, c)}")
     _out("Sizes on 2026-12-07: faster-whisper-small 486 MB, large-v3-turbo 1,622 MB.")
     if not args.yes and not _confirm(ask, "Download?"):
         _err("cancelled")
@@ -269,6 +273,16 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
     except ValueError as exc:
         _err(str(exc))
         return EXIT_USAGE
+    if not args.engine:
+        # the project's own model (P08) takes part once it has been trained
+        untrained = {
+            c.id
+            for c in configs
+            if isinstance(c, FasterWhisperConfig) and c.path and not is_downloaded(p.models, c)
+        }
+        for name in sorted(untrained):
+            _out(f"{name}: not trained yet, left out")
+        configs = [c for c in configs if c.id not in untrained]
     rows = [r for r in read_manifest(p.manifest) if args.source in (None, r.source)]
     if args.limit:
         rows = [r for s in SOURCES for r in [x for x in rows if x.source == s][: args.limit]]
@@ -297,7 +311,10 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
         if isinstance(c, FasterWhisperConfig) and not is_downloaded(p.models, c)
     ]
     if absent:
-        _err(f"model weights missing for {absent}: run scripts/asr.sh models first")
+        _err(
+            f"model weights missing for {absent}: run scripts/asr.sh models, "
+            "or train the project's own (ml/asr/README.md)"
+        )
         return EXIT_FAILED
     refused = data_use_problems(configs, {r.source for r in rows}, settings)
     if refused:

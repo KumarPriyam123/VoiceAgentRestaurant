@@ -24,7 +24,8 @@ class Settings(LangfuseSettings):
     internal_token_n8n: InternalToken | None = None
 
     # Speech-to-text engine for pipeline A (P02 default: elevenlabs)
-    voice_stt: Literal["elevenlabs", "sarvam"] = "elevenlabs"
+    # "local" is the project's own model (P08), in VOICE_MODEL_DIR/whisper-small-hinglish
+    voice_stt: Literal["elevenlabs", "sarvam", "local"] = "elevenlabs"
     # Text-to-speech engine and voice
     voice_tts: Literal["sarvam"] = "sarvam"
     voice_tts_speaker: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,64}$")] = "shubh_enhi_ads"

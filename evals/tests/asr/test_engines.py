@@ -10,9 +10,9 @@ import httpx2
 import numpy as np
 import pytest
 from asr_testkit import tone
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
-from orderbol_evals.asr.audio import require_dataset_format, wav_bytes
+from orderbol_evals.asr.audio import require_dataset_format, sha256_bytes, wav_bytes
 from orderbol_evals.asr.config import (
     FasterWhisperConfig,
     OpenAIConfig,
@@ -22,7 +22,7 @@ from orderbol_evals.asr.config import (
 )
 from orderbol_evals.asr.engines import missing_keys
 from orderbol_evals.asr.engines.base import CallStats, Clip, EngineError, RetryPolicy
-from orderbol_evals.asr.engines.local import FasterWhisperEngine, model_dir
+from orderbol_evals.asr.engines.local import FasterWhisperEngine, download, model_dir
 from orderbol_evals.asr.engines.remote import OPENAI_URL, SARVAM_URL, OpenAIEngine, SarvamEngine
 from orderbol_evals.asr.tts import SARVAM_TTS_URL, SarvamTts
 from orderbol_evals.settings import Settings
@@ -421,3 +421,45 @@ def test_faster_whisper_rejects_clips_in_the_wrong_format(tmp_path: Path) -> Non
     engine.warm_up()
     with pytest.raises(EngineError, match="16000 Hz"):
         engine.transcribe(Clip("x", path, 200))
+
+
+def test_own_model_is_named_by_the_checksum_of_its_weights(
+    tmp_path: Path, clip: Clip, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("orderbol_evals.asr.engines.local.REPO_ROOT", tmp_path)
+    cfg = engine_cfg("whisper-small-hinglish")
+    assert model_dir(Path("elsewhere"), cfg) == tmp_path / "data/models/whisper-small-hinglish"
+    untrained = FasterWhisperEngine(cfg, tmp_path, factory=lambda c, p: FakeModel())
+    assert untrained.describe()["model_sha256"] is None
+    with pytest.raises(EngineError, match=r"ml/asr/README\.md"):
+        untrained.warm_up()
+    with pytest.raises(EngineError, match="not downloaded"):
+        download(tmp_path, cfg)
+
+    seen = set()
+    for weights in (b"first training", b"second training"):
+        d = model_dir(tmp_path, cfg)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "model.bin").write_bytes(weights)
+        (d / "config.json").write_text("{}", encoding="utf-8")
+        engine = FasterWhisperEngine(cfg, tmp_path, factory=lambda c, p: FakeModel())
+        engine.warm_up()
+        assert engine.transcribe(clip) == "ek paneer tikka"
+        assert engine.describe()["model_sha256"] == sha256_bytes(weights)
+        seen.add(engine.describe()["model_sha256"])
+    assert len(seen) == 2  # results of one training are never carried over to the next
+
+
+@pytest.mark.parametrize(
+    "place",
+    [
+        {},
+        {"repo": "a/b"},
+        {"repo": "a/b", "revision": "0" * 40, "path": "data/models/x"},
+        {"path": "../outside"},
+    ],
+)
+def test_weights_come_from_exactly_one_place(place: dict[str, str]) -> None:
+    fixed = {"id": "x", "kind": "faster_whisper", "language": "hi", "compute_type": "int8"}
+    with pytest.raises(ValidationError):
+        FasterWhisperConfig.model_validate({**fixed, "beam_size": 5, "price": "local", **place})

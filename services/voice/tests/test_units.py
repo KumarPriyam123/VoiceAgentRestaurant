@@ -1,25 +1,33 @@
 import base64
 import json
 import os
+import threading
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import httpx2
+import numpy as np
 import pytest
+from voice_testkit import settings
 
 from orderbol_voice.audio import AudioFormatError, pcm_of_wav, silence, tone, wav_bytes
 from orderbol_voice.clients import HttpAgent, HttpCalls, ServiceError
+from orderbol_voice.costs import STT_INR_PER_MIN
 from orderbol_voice.endpoint import EndpointConfig, Endpointer, SpeechEnded, SpeechStarted
 from orderbol_voice.engines import (
     ElevenLabsStt,
     EngineError,
+    LocalStt,
     SarvamStt,
     SarvamTts,
     valid_keyterms,
 )
 from orderbol_voice.fakes import FakeAgent, FakeCalls
 from orderbol_voice.heard import Segment, heard_text
+from orderbol_voice.main import build_stt
 from orderbol_voice.recording import Recording
 from orderbol_voice.retention import run_retention
 from orderbol_voice.storage import RecordingStore, folder_name
@@ -116,6 +124,35 @@ async def test_engine_failures_are_engine_errors() -> None:
     with pytest.raises(EngineError):
         await stt.transcribe(tone(50))
     await stt.aclose()
+
+
+async def test_own_model_runs_beside_the_event_loop(tmp_path: Path) -> None:
+    loop_thread = threading.get_ident()
+
+    class Whisper:
+        def transcribe(self, audio: Any, **options: Any) -> tuple[Any, None]:
+            assert threading.get_ident() != loop_thread
+            assert audio.dtype == np.float32
+            assert len(audio) == 800
+            assert options["language"] == "hi"
+            if not audio.any():
+                raise RuntimeError("the library gave up")
+            return (SimpleNamespace(text=t) for t in (" दो बटर नान", " देना ")), None
+
+    (tmp_path / "model.bin").write_bytes(b"weights")
+    stt = LocalStt(tmp_path, load=lambda folder: Whisper())
+    assert await stt.transcribe(tone(50)) == "दो बटर नान देना"
+    with pytest.raises(EngineError, match="local stt"):
+        await stt.transcribe(silence(50))
+    await stt.aclose()
+
+
+def test_own_model_is_reported_as_missing_until_it_is_trained(tmp_path: Path) -> None:
+    configured = settings(tmp_path, voice_stt="local", voice_model_dir=str(tmp_path))
+    stt, problem = build_stt(configured, [])
+    assert stt is None
+    assert "no speech model in" in problem
+    assert STT_INR_PER_MIN[LocalStt.name] == 0  # a call with it still has a known cost
 
 
 async def test_sarvam_tts_returns_pcm() -> None:

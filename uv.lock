@@ -1420,9 +1420,15 @@ dependencies = [
     { name = "websockets" },
 ]
 
+[package.optional-dependencies]
+local-stt = [
+    { name = "faster-whisper" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = "==1.45.8" },
+    { name = "faster-whisper", marker = "extra == 'local-stt'", specifier = "==1.2.1" },
     { name = "httpx2", specifier = "==2.18.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "onnxruntime", specifier = "==1.32.0" },
@@ -1431,6 +1437,7 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = "==0.55.0" },
     { name = "websockets", specifier = "==17.4" },
 ]
+provides-extras = ["local-stt"]
 
 [[package]]
 name = "orjson"

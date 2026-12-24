@@ -22,13 +22,21 @@ class _Model(BaseModel):
 class FasterWhisperConfig(_Model):
     kind: Literal["faster_whisper"]
     id: EngineId
-    repo: str
-    revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
+    # weights from the Hugging Face Hub, or the project's own (P08) in a folder of the repo
+    repo: str | None = None
+    revision: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")] | None = None
+    path: Annotated[str, StringConstraints(pattern=r"^data/[a-z0-9/_-]+$")] | None = None
     language: str
     compute_type: Literal["int8", "int8_float32", "float32"] = "int8"
     beam_size: Annotated[int, Field(ge=1, le=10)] = 5
     cpu_threads: Annotated[int, Field(ge=0, le=64)] = 0  # 0: CTranslate2 default
     price: str
+
+    @model_validator(mode="after")
+    def _one_place(self) -> FasterWhisperConfig:
+        if (self.path is None) != (self.repo is not None and self.revision is not None):
+            raise ValueError(f"{self.id}: give either repo and revision, or path")
+        return self
 
 
 class OpenAIConfig(_Model):
