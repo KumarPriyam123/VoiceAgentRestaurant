@@ -1,6 +1,6 @@
 """One spoken order through all six real services, and the one trace it must leave (P12).
 
-    scripts/e2e.sh [--keep] [--demo]
+    scripts/e2e.sh [--keep] [--demo] [--browser] [--record FILE.gif]
 
 Starts core, mcp, agent, voice, gateway and web as separate processes against a database
 of their own, opens the call page, makes the call its page describes and checks what every
@@ -10,6 +10,9 @@ service was left with. Only the language model and the speech engines are script
 ``--demo`` makes the same call as a guest of the public demo (P14): invite code, bot
 check, pass, spending limit, and the call's deletion at the end. The bot check asks
 Cloudflare with its published test keys, so this needs the internet.
+
+``--browser`` makes the call from the page in a real Chrome (``browser.py``) instead of
+speaking the page's protocol; ``--record`` films it for the README.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx2
 import psycopg
@@ -38,6 +41,9 @@ sys.path[:0] = [str(ROOT / "services/voice/tests"), str(ROOT / "tests/e2e")]
 
 from e2e_apps import SAID  # noqa: E402
 from voice_testkit import Guest  # noqa: E402
+
+if TYPE_CHECKING:
+    from browser import BrowserGuest
 
 Processes = dict[str, subprocess.Popen[bytes]]
 
@@ -196,13 +202,17 @@ async def until_healthy(client: httpx2.AsyncClient, processes: Processes) -> Non
 # ---------- the call ----------
 
 
-async def get_a_pass(client: httpx2.AsyncClient, cookie: dict[str, str]) -> str:
-    """What the owner and then the guest's browser do before a call of the public demo."""
+async def make_an_invite(client: httpx2.AsyncClient, cookie: dict[str, str]) -> str:
     invites = f"{URL['web']}/api/staff/invites"
     wanted = {"label": "e2e", "calls_per_day": 2, "days": 1}
     check((await client.get(invites)).status_code == 401, "only the owner sees invites")
     made = await client.post(invites, json=wanted, headers=cookie)
     check(made.status_code == 201, "the owner makes an invite code")
+    return str(made.json()["code"])
+
+
+async def get_a_pass(client: httpx2.AsyncClient, invite: str) -> str:
+    """What the guest's browser does before a call of the public demo."""
 
     async def ask(code: str) -> httpx2.Response:
         body = {"code": code, "bot_token": DUMMY_TOKEN}
@@ -211,11 +221,11 @@ async def get_a_pass(client: httpx2.AsyncClient, cookie: dict[str, str]) -> str:
 
     wrong = await ask("ABCD-EFGH-JKMN")
     check(wrong.json()["error"]["code"] == "INVITE_INVALID", "a made-up code gets no pass")
-    good = await ask(made.json()["code"])
+    good = await ask(invite)
     check(good.status_code == 201, "the code gets a pass for one call")
     allowed = good.headers.get("access-control-allow-origin")
     check(allowed == URL["web"], "which the call page may read")
-    paused = await ask(made.json()["code"])
+    paused = await ask(invite)
     check(paused.json()["error"]["code"] == "DEMO_PAUSED", "the spending limit stops the next")
     return str(good.json()["token"])
 
@@ -231,12 +241,19 @@ async def refused_call(demo_pass: str | None) -> bool:
 
 
 async def delete_the_call(
-    client: httpx2.AsyncClient, call_id: str, core_headers: dict[str, str]
+    client: httpx2.AsyncClient,
+    call_id: str,
+    core_headers: dict[str, str],
+    browser: BrowserGuest | None,
 ) -> None:
     folder = LOGS / "recordings" / call_id
     check(folder.is_dir(), "the call has a recording")
     address = f"{URL['gateway']}/guest/calls/{call_id}"
-    check((await client.delete(address)).status_code == 204, "the guest deletes the call")
+    if browser is not None:
+        await browser.delete_call()
+        check(True, "the guest deletes the call on the privacy page")
+    else:
+        check((await client.delete(address)).status_code == 204, "the guest deletes the call")
     check(not folder.exists(), "the recording is gone")
     left = await client.get(f"{URL['core']}/calls/{call_id}", headers=core_headers)
     check(left.status_code == 404, "so is the call with its transcript")
@@ -303,23 +320,33 @@ async def trace_from_jaeger(client: httpx2.AsyncClient, trace_id: str) -> dict[s
     raise SystemExit(f"no trace with every service: missing {sorted(IN_TRACE - services)}")
 
 
-async def scenario(env: dict[str, str], processes: Processes, session: str) -> str:
+async def scenario(
+    env: dict[str, str], processes: Processes, session: str, browser: BrowserGuest | None
+) -> str:
     signed_in = {"Cookie": f"{SESSION_COOKIE}={session}"}
     demo = env.get("DEMO_MODE") == "true"
-    demo_pass = None
+    invite = demo_pass = None
     async with httpx2.AsyncClient(timeout=10) as client:
         await until_healthy(client, processes)
         say("services are up; calling")
-        page = await client.get(f"{URL['web']}/call?table=3")
-        found = re.search(r"00-([0-9a-f]{32})-[0-9a-f]{16}-01", page.text)
-        check(found is not None, "the call page starts a trace")
-        assert found is not None
         if demo:
             check(await refused_call(None), "no call without a pass")
-            demo_pass = await get_a_pass(client, signed_in)
-        call_id = await make_the_call(found.group(0), demo_pass)
-        if demo:
-            check(await refused_call(demo_pass), "a pass is good for one call")
+            invite = await make_an_invite(client, signed_in)
+        if browser is not None:
+            trace_id = await browser.order(SAID, phone=PHONE, code=invite)
+            call_id = browser.call_id
+            check(True, "the order is on the guest's page and on the kitchen screen")
+        else:
+            page = await client.get(f"{URL['web']}/call?table=3")
+            found = re.search(r"00-([0-9a-f]{32})-[0-9a-f]{16}-01", page.text)
+            check(found is not None, "the call page starts a trace")
+            assert found is not None
+            trace_id = found.group(1)
+            if invite is not None:
+                demo_pass = await get_a_pass(client, invite)
+            call_id = await make_the_call(found.group(0), demo_pass)
+            if demo_pass is not None:
+                check(await refused_call(demo_pass), "a pass is good for one call")
 
         headers = {"Authorization": f"Bearer {env['INTERNAL_TOKEN_GATEWAY']}"}
         for _ in range(20):  # the summary is written after the guest has hung up
@@ -346,7 +373,7 @@ async def scenario(env: dict[str, str], processes: Processes, session: str) -> s
         check(seen["usage"] == detail["usage"], "and shows what it used")
         check(seen["transcript"] == detail["transcript"], "and what was said")
 
-        trace = await trace_from_jaeger(client, found.group(1))
+        trace = await trace_from_jaeger(client, trace_id)
         spans = trace["spans"]
         check(True, f"one trace has all {len(IN_TRACE)} services ({len(spans)} spans)")
         names = {span["operationName"] for span in spans}
@@ -359,14 +386,28 @@ async def scenario(env: dict[str, str], processes: Processes, session: str) -> s
             log = (LOGS / f"{name}.log").read_text(encoding="utf-8", errors="replace")
             check(PHONE not in log, f"no phone number in {name}'s log")
         if demo:
-            await delete_the_call(client, call_id, headers)
-    return f"{JAEGER_UI}/trace/{found.group(1)}"
+            await delete_the_call(client, call_id, headers, browser)
+    return f"{JAEGER_UI}/trace/{trace_id}"
+
+
+async def play(
+    env: dict[str, str], processes: Processes, session: str, args: argparse.Namespace
+) -> str:
+    if not args.browser:
+        return await scenario(env, processes, session, None)
+    from browser import browser_guest  # needs packages that only e2e.sh --browser brings
+
+    cookie = (SESSION_COOKIE, session)
+    async with browser_guest(URL["web"], cookie, record=args.record, say=say) as guest:
+        return await scenario(env, processes, session, guest)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="leave it running until Enter")
     parser.add_argument("--demo", action="store_true", help="as a guest of the public demo")
+    parser.add_argument("--browser", action="store_true", help="call from a real Chrome")
+    parser.add_argument("--record", type=Path, metavar="GIF", help="film the browser")
     args = parser.parse_args()
     url = database_url()
     env = environment(url) | (DEMO if args.demo else {})
@@ -378,7 +419,7 @@ def main() -> int:
             subprocess.run([sys.executable, *step], cwd=ROOT, env=env, check=True)
         session = owner_session(env["AUTH_SECRET"])
         with running(env) as processes:
-            trace = asyncio.run(scenario(env, processes, session))
+            trace = asyncio.run(play(env, processes, session, args))
             say(f"e2e passed; trace: {trace}")
             if args.keep:
                 say(f"staff pages: open {URL['web']} and set this cookie in its console")

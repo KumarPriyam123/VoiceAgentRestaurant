@@ -3,6 +3,8 @@
 # speech: no keys, no cost. Checks the order, the call log and that one trace covers it all.
 #   scripts/e2e.sh [--keep]       --keep: leave it running to look around
 #   scripts/e2e.sh --demo         the same call as a guest of the public demo
+#   scripts/e2e.sh --browser      the same call from the page, in the installed Chrome
+#   scripts/e2e.sh --browser --record docs/images/demo.gif     ... filmed
 #   E2E_SKIP_BUILD=1 scripts/e2e.sh   use the gateway and web builds that are there
 source "$(dirname "$0")/lib/common.sh"
 ensure_env
@@ -21,4 +23,9 @@ rm -rf "$web_build/.next/static" "$web_build/public"
 cp -r apps/web/.next/static "$web_build/.next/static"
 cp -r apps/web/public "$web_build/public"
 export PYTHONUTF8=1
-exec uv run --frozen --no-sync python tests/e2e/run.py "$@"
+with=()
+if [[ " $* " == *" --browser "* ]]; then
+  # Only this run needs them, so they are not in the lock file.
+  with=(--with playwright==1.66.1 --with pillow==13.0.0)
+fi
+exec uv run --frozen --no-sync "${with[@]}" python tests/e2e/run.py "$@"
