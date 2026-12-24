@@ -3,7 +3,7 @@
 
 ## Start here
 
-State on 2026-12-24. Work on branch **`phase/p13-aws-deployment`**: it was cut from `phase/p12-observability-evals` and contains every earlier phase (P00–P07, P09–P13, skipping P08 until real recordings exist). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10 → P11 → P12 → P13), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
+State on 2026-12-24. Work on branch **`phase/p14-demo-portfolio`**: it was cut from `phase/p13-aws-deployment` and contains every earlier phase (P00–P07, P09–P14). Each phase branch was cut from the one before it (P02 → P03 → … → P07 → P09 → P10 → P11 → P12 → P13 → P14), so they merge into `main` in that order. `main` has P00, P01 and the first part of P02. No pull request is open.
 
 | Phase | Code | What is open, and who can close it |
 |---|---|---|
@@ -20,9 +20,29 @@ State on 2026-12-24. Work on branch **`phase/p13-aws-deployment`**: it was cut f
 | P11 n8n automations | Done, run on a real n8n with dry-run messages | Owner: WhatsApp templates and an optional Telegram bot, to see real messages |
 | P12 tracing, cost and eval reports | Built and tested | Owner, optional: Langfuse keys for a hosted view of the calls |
 | P13 AWS deployment | Written and checked without an AWS account | Owner: an AWS account, a domain, an OK for about $0.18 an hour; then the first run in `docs/aws.md` |
-| P14, P15 | Not started | **P14 is next** (see Next) |
+| P14 public demo & portfolio | Built and tested | Owner: Turnstile keys, a privacy contact address, a friend's order, the video (`docs/demo-script.md`) |
+| P15 phone line | Not started | See Next |
 
 To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 7 minutes; starts Postgres and Redis; expect 818 passed and 10 skipped with the eval extras installed, web 38, gateway 47 + 1 opt-in live test) and `scripts/lint.sh`.
+
+## P14: public demo and portfolio
+
+Built on branch `phase/p14-demo-portfolio` (cut from `phase/p13-aws-deployment`). Everything below is off until `DEMO_MODE=true`, except deletion, the privacy page and the security headers.
+
+- **Invites and passes**: the owner makes codes under `/owner/invites` (shown once, stored as a hash). The call page exchanges a code for a pass at the gateway (`POST /guest/passes`); the voice service redeems it before it opens anything paid. Core tables `demo_invites`, `demo_passes`, `deleted_call_costs` (migration `0008`).
+- **Limits**: Cloudflare Turnstile, ten attempts per address in ten minutes, calls per code and day (default 5), 3 minutes per call, one budget a day (`DEMO_DAILY_SPEND_PAISE`, ₹300). A call whose cost is not known counts `DEMO_CALL_RESERVE_PAISE` (₹25).
+- **Privacy**: `/privacy` says what is kept, for how long and who handles it. A guest deletes a call by its id (shown after the call): recording, transcript, summary, the agent's memory, phone number and notes. The order stays, anonymous. The daily retention sweep now covers the agent's memory and old phone numbers too.
+- **Portfolio**: README with film and diagram, `docs/case-study.md`, `docs/demo-script.md`, `docs/security.md`.
+- **Checks**: `scripts/e2e.sh --demo` (every refusal, the budget, the deletion) and `--browser` (the page's own audio path in Chrome); `scripts/audit.sh`. All three run in the nightly workflow once it is on `main`.
+
+| DoD item | Status | Evidence (2026-12-24) |
+|---|---|---|
+| A friend places an order using only an invite code | **Not done** | Needs the running stack, provider keys and the friend. The same path with a scripted model: `scripts/e2e.sh --demo --browser` |
+| Spend cap tested: pauses voice, shows the message | Done | `test_demo_access.py` (15 tests, with parallel requests); message seen in a browser |
+| History secret scan clean; repo public | Done | gitleaks over all branches: 105 commits, nothing found; the repository is public |
+| Video recorded and linked | **Not done** | Script written; the README shows a film with a scripted model and says so |
+
+Not verified: Turnstile with real keys (its test keys were used against the real service); a real microphone (the browser test feeds the page a generated sound); limits behind a real load balancer (tested with forged `X-Forwarded-For` headers).
 
 ## P13: AWS deployment
 
@@ -423,7 +443,11 @@ An interrupted `scripts/eval.sh asr` run (crash, reboot) resumes when the same c
 
 ## Next
 
-**P14 (demo hardening and portfolio)** is next. P08 remains blocked until P02's real recordings exist.
+What can be built without the owner: the training and export code of P08, and the phone line's audio path of P15.
+
+Waiting on Kumar for **P14**: a Turnstile widget (free) and its two keys, `PRIVACY_CONTACT_EMAIL`, the stack of P13, a friend, and the video.
+
+One question of wording: a guest who speaks Hinglish hears the read-back in English ("Your order: 2 Butter Naan. … Shall I place the order?"), because phase P01 asked for English and Hindi only. Replies before and after it are Hinglish. Should core get a third read-back text?
 
 Waiting on Kumar for **P13**: an AWS account, a domain whose DNS can be edited, a Vercel account, and an OK for the cost. Then follow "First time" in `docs/aws.md`.
 
@@ -475,7 +499,9 @@ The repo is public: never commit recordings, consent records, `.env` or raw resu
 - Streaming STT (P06): the engine protocol here is batch-only, one clip at a time.
 - Pipeline A (P06): if Deepgram `multi` is used, send at least ~0.5 s of audio before speech onset (VAD pre-roll); it dropped opening words on synthetic clips that start ~20 ms in. Re-check on real recordings first.
 - Synthetic set: if it is ever regenerated, pad each clip with ~0.5 s of leading silence, as a browser capture would have.
-- Voice: signed table tokens and rate limits for `/ws/call` through the gateway (P09/P10); guests are anonymous and only Origin-checked now.
+- Voice: signed table tokens (a guest can claim any table). Passes and limits exist since P14, only while the demo is public.
+- Web: on a phone the captions run off the screen during a long call; the page does not scroll with them.
+- Web: a script policy (CSP with a nonce); today the header only forbids framing.
 - Voice: when the guest starts speaking while the previous utterance is still in STT, both utterances go to the agent in turn; consider merging them.
 - Voice: synthesize sentence n+1 while sentence n plays (TTS pipelining), and stream the first sentence's tokens to TTS if `llm_first_text` dominates on live calls.
 - Voice: the call log is API-only; show calls, transcripts and per-stage p50/p95 in the staff console (P10).

@@ -13,6 +13,8 @@ The page takes `/call?table=3`, plus `pipeline=b` for pipeline B and `script=<id
 
 The `Origin` header must be one of `VOICE_ALLOWED_ORIGINS`, or the handshake is refused (HTTP 403). When the service has no speech engines configured or already has `VOICE_MAX_SESSIONS` calls open, it accepts the connection and closes it at once with code **1013** (try again later).
 
+While the demo is public (`DEMO_MODE=true`, P14) a call needs a pass: `pass=<token>`. The page gets it from the gateway (`POST /guest/passes` with the invite code and the bot check's token). It works once, within two minutes, and is used only after the checks above. Without a good pass the connection is accepted and closed at once with code **4403**; if core cannot be asked, with 1013. Calls then last 3 minutes at most.
+
 ## Audio
 
 | Direction | Format |
