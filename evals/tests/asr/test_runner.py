@@ -9,6 +9,7 @@ import pytest
 from asr_testkit import add_clip, prompts, vocab
 from pydantic import SecretStr
 
+from orderbol_evals.asr.audio import wav_info
 from orderbol_evals.asr.config import OpenAIConfig, SarvamConfig, load_engines, load_prices
 from orderbol_evals.asr.engines.base import CallStats, Clip, RetryPolicy
 from orderbol_evals.asr.engines.fake import FakeEngine
@@ -19,6 +20,7 @@ from orderbol_evals.asr.report import markdown
 from orderbol_evals.asr.runner import (
     Checkpoint,
     evaluate,
+    phone_clips,
     run_key,
     stamp_for,
     summarize,
@@ -360,7 +362,17 @@ def test_results_carry_over_only_within_the_same_run(rows: list[Row]) -> None:
     assert run_key([Configured(1, 1.0)], rows, files, 85.0) != key
     assert run_key([Configured(5, 1.0)], rows[:2], files, 85.0) != key
     assert run_key([Configured(5, 1.0)], rows, files, 90.0) != key
+    assert run_key([Configured(5, 1.0)], rows, files, 85.0, phone=True) != key
     assert run_key([Configured(5, 1.0)], rows, {"prices": ASR_DIR / "prices.yaml"}, 85.0) != key
+
+
+def test_clips_can_be_heard_as_over_a_phone_line(rows: list[Row], tmp_path: Path) -> None:
+    folder = tmp_path / "phone"
+    phone_clips(rows, tmp_path, folder)
+    for row in rows:
+        before, after = (tmp_path / row.path).read_bytes(), (folder / row.path).read_bytes()
+        assert wav_info(after) == wav_info(before)  # same rate and length: same reference
+        assert after != before
 
 
 def test_speaker_deletion_covers_checkpoint_files(rows: list[Row], tmp_path: Path) -> None:

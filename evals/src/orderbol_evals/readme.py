@@ -52,7 +52,8 @@ def _asr_dataset(run: Run) -> tuple[str, int]:
 
 
 def asr(results: Path) -> str:
-    runs = load_runs(results, "asr")
+    # Clips changed to sound like phone calls (P15) are another test: never in this table.
+    runs = [r for r in load_runs(results, "asr") if "audio" not in r[1]["dataset"]]
     if not runs:
         return "_Not run yet._"
     # Engines are run a few at a time. Those measured on the newest run's clips and
@@ -97,7 +98,45 @@ def asr(results: Path) -> str:
         ]
     if not any(line.startswith("**Real") for line in out):
         out += ["No real recordings yet: they need consenting speakers.", ""]
-    return "\n".join(out).rstrip()
+    return "\n".join([*out, *_asr_by_phone(results, dataset, engines)]).rstrip()
+
+
+def _asr_by_phone(
+    results: Path, dataset: tuple[str, int], browser: Mapping[str, tuple[str, Run, Run]]
+) -> list[str]:
+    """How much the same clips lose over a phone line (P15): engines scored both ways."""
+    phone: dict[str, tuple[str, Run, Run]] = {}
+    for name, run in load_runs(results, "asr"):
+        if "audio" in run["dataset"] and _asr_dataset(run) == dataset:
+            phone.update({e["id"]: (name, run, e) for e in run["engines"]})
+    out: list[str] = []
+    for source, title in (("real", "Real recordings"), ("synthetic", "Synthetic audio")):
+        rows = []
+        for engine_id, (name, run, engine) in sorted(phone.items()):
+            near = browser[engine_id][2]["subsets"].get(source) if engine_id in browser else None
+            far = engine["subsets"].get(source)
+            if near and far and near["utterances"] == far["utterances"]:
+                rows.append((engine_id, name, run, near, far))
+        if not rows:
+            continue
+        out += [
+            f"**{title}, the same clips over a phone line** ({rows[0][2]['dataset']['audio']})",
+            "",
+            "| Engine | Dish-name error: browser / phone | WER: browser / phone |",
+            "|---|---:|---:|",
+        ]
+        for engine_id, _, _, near, far in rows:
+            out.append(
+                f"| {engine_id} "
+                f"| {_pct(near['dish_error_rate'])} / {_pct(far['dish_error_rate'])} "
+                f"| {_pct(near['wer'])} / {_pct(far['wer'])} |"
+            )
+        out += [
+            "",
+            f"Run {_days([r[2] for r in rows])}. " + _files("asr", [r[1] for r in rows]),
+            "",
+        ]
+    return out
 
 
 def menu_search(results: Path) -> str:

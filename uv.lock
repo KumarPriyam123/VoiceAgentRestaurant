@@ -1343,6 +1343,7 @@ dependencies = [
     { name = "orderbol-core" },
     { name = "orderbol-mcp" },
     { name = "orderbol-ordering" },
+    { name = "orderbol-voice" },
     { name = "pycommon" },
     { name = "rapidfuzz" },
 ]
@@ -1365,6 +1366,7 @@ requires-dist = [
     { name = "orderbol-core", editable = "services/core" },
     { name = "orderbol-mcp", editable = "services/mcp" },
     { name = "orderbol-ordering", editable = "packages/ordering" },
+    { name = "orderbol-voice", editable = "services/voice" },
     { name = "pycommon", editable = "packages/pycommon" },
     { name = "rapidfuzz", specifier = "==3.14.7" },
     { name = "sounddevice", marker = "extra == 'record'", specifier = "==0.5.6" },

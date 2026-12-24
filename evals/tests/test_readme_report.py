@@ -123,6 +123,31 @@ def test_real_and_synthetic_audio_never_share_a_table(root: Path) -> None:
     assert "43.2%" not in synthetic
 
 
+def test_phone_audio_has_a_table_of_its_own(root: Path) -> None:
+    """P15: a phone run must not replace an engine's ordinary result, only stand beside it."""
+    results = root / "evals" / "results"
+    before = readme.asr(results)
+    name = max(p.name for p in (results / "asr").glob("*.json"))
+    run = json.loads((results / "asr" / name).read_text(encoding="utf-8"))
+    run["created_at"] = "2027-01-04T10:00:00+00:00"
+    run["dataset"]["audio"] = "phone line"
+    [engine] = run["engines"]
+    was = engine["subsets"]["synthetic"]["wer"]
+    engine["subsets"]["synthetic"]["wer"] = 0.4321
+    _add(root, "asr", "20270104T100000Z.json", run)
+    after = readme.asr(results)
+    assert after.startswith(before)
+    added = after[len(before) :].splitlines()
+    [row] = [line for line in added if line.startswith("| ") and "%" in line]
+    assert row.startswith(f"| {engine['id']} |")
+    assert row.endswith(f"| {100 * was:.1f}% / 43.2% |")
+
+    engine["subsets"]["synthetic"]["utterances"] = 5  # a smoke run on a few clips
+    run["created_at"] = "2027-01-05T10:00:00+00:00"
+    _add(root, "asr", "20270105T100000Z.json", run)
+    assert readme.asr(results) == before
+
+
 def test_other_clips_or_another_scorer_are_another_table(root: Path) -> None:
     results = root / "evals" / "results"
     name = max(p.name for p in (results / "asr").glob("*.json"))

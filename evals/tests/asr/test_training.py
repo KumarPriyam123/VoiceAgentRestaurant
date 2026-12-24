@@ -21,7 +21,6 @@ from orderbol_evals.asr.augment import Augmentation, add_noise, augment, babble,
 from orderbol_evals.asr.manifest import Row, write_manifest
 from orderbol_evals.asr.paths import ASR_DIR
 from orderbol_evals.asr.prompts import Prompt, prompts_csv, read_prompts
-from orderbol_evals.asr.telephone import mulaw_decode, mulaw_encode, phone_pcm16
 from orderbol_evals.asr.training import (
     TRAINING_DIR,
     Clip,
@@ -35,6 +34,7 @@ from orderbol_evals.asr.training import (
 )
 from orderbol_evals.asr.training_cli import Files, dispatch
 from orderbol_evals.cli import build_parser
+from orderbol_voice.phone_audio import mulaw_decode, mulaw_encode, phone_pcm16
 
 CFG = load_config()
 TEST_PROMPTS = read_prompts(ASR_DIR / "prompts.csv")

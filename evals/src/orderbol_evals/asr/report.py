@@ -40,6 +40,8 @@ def markdown(summary: Mapping[str, Any]) -> str:
         f"(RBI reference rate, {prices['fx_date']}).",
         "",
     ]
+    if "audio" in dataset:
+        lines += [f"**Every clip was changed before it was scored: {dataset['audio']}.**", ""]
     for source, title in TITLES.items():
         info = dataset["sources"].get(source)
         if not info:

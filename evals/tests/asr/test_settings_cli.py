@@ -2,6 +2,7 @@
 
 import argparse
 import datetime as dt
+import json
 import shutil
 from pathlib import Path
 
@@ -9,6 +10,8 @@ import pytest
 from asr_testkit import add_clip, prompts
 
 from orderbol_evals.asr import cli as asr_cli
+from orderbol_evals.asr.engines.base import Clip
+from orderbol_evals.asr.engines.fake import FakeEngine
 from orderbol_evals.asr.manifest import read_manifest, write_manifest
 from orderbol_evals.asr.paths import ASR_DIR, REPO_ROOT
 from orderbol_evals.asr.speakers import add_test_speaker, load_consent_text, record_consent
@@ -118,6 +121,32 @@ def test_paid_run_asks_with_a_cost_estimate_and_can_be_declined(
     assert "₹" in captured.out
     assert "cancelled" in captured.err
     assert not workspace.results_dir.exists()
+
+
+def test_a_phone_run_scores_other_audio_and_leaves_no_copies(
+    workspace: asr_cli.Paths, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    heard: list[bytes] = []
+
+    def listen(clip: Clip) -> str:
+        heard.append(clip.path.read_bytes())
+        return "do butter naan"
+
+    monkeypatch.setattr("orderbol_evals.asr.runner.REPO_ROOT", workspace.asr_dir.parent)
+    monkeypatch.setattr(asr_cli, "is_downloaded", lambda *_: True)
+    monkeypatch.setattr(asr_cli, "build_engine", lambda c, *_: FakeEngine(c.id, listen))
+    results = workspace.results_dir / "asr"
+    for extra in ([], ["--phone"]):
+        code, _ = run_asr(workspace, ["--engine", "fw-small", *extra], NO_KEYS, [])
+        assert code == asr_cli.EXIT_OK
+        [path] = results.glob("*.json")
+        audio = json.loads(path.read_text(encoding="utf-8"))["dataset"].get("audio")
+        assert (audio is not None) == bool(extra)
+        path.unlink()
+    assert len(heard) == 2
+    assert heard[0] != heard[1]
+    assert not workspace.phone_dir.exists()
+    assert "Every clip was changed before it was scored: phone line" in capsys.readouterr().out
 
 
 def test_dataset_problems_stop_the_run(

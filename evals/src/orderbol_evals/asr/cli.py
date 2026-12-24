@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -21,6 +22,7 @@ from orderbol_evals.asr.report import markdown
 from orderbol_evals.asr.runner import (
     Checkpoint,
     evaluate,
+    phone_clips,
     run_key,
     stamp_for,
     summarize,
@@ -75,6 +77,11 @@ class Paths:
     @property
     def models(self) -> Path:
         return self.data_dir / "models"
+
+    @property
+    def phone_dir(self) -> Path:
+        """Copies of the clips as they sound by phone; there only while they are scored."""
+        return self.data_dir / "phone"
 
     @property
     def raw_dir(self) -> Path:
@@ -255,6 +262,8 @@ def cmd_delete(args: argparse.Namespace, p: Paths, ask: Ask) -> int:
     ):
         _err("cancelled")
         return EXIT_FAILED
+    # left behind only if a run was killed
+    shutil.rmtree(p.phone_dir, ignore_errors=True)
     delete_speaker(work, p.data_dir, rows, p.manifest, p.test_speakers, dt.datetime.now(dt.UTC))
     _out(f"deleted {args.speaker}. Commit the manifest and TEST_SPEAKERS.txt changes, then")
     _out(
@@ -343,7 +352,7 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
         "prices": p.asr_dir / "prices.yaml",
     }
     checkpoint = Checkpoint.for_run(
-        p.raw_dir, run_key(engines, rows, dataset_files, args.threshold)
+        p.raw_dir, run_key(engines, rows, dataset_files, args.threshold, args.phone)
     )
     if args.fresh:
         checkpoint.discard()
@@ -371,10 +380,12 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
             return EXIT_FAILED
     started = dt.datetime.now(dt.UTC)
     try:
+        if args.phone:
+            phone_clips(rows, p.data_dir, p.phone_dir)
         results = evaluate(
             engines,
             rows,
-            p.data_dir,
+            p.phone_dir if args.phone else p.data_dir,
             vocab,
             args.threshold,
             progress=_out,
@@ -385,6 +396,8 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
         _err(f"stopped: {exc}")
         _err(f"finished clips are kept in {checkpoint.path}; the same command resumes")
         return EXIT_FAILED
+    finally:
+        shutil.rmtree(p.phone_dir, ignore_errors=True)
     summary = summarize(
         results,
         rows,
@@ -395,6 +408,7 @@ def cmd_run(args: argparse.Namespace, p: Paths, settings: Settings, ask: Ask) ->
         args.threshold,
         started,
         resumed_clips=len(done),
+        phone=args.phone,
     )
     stamp = stamp_for(started)
     md = markdown(summary)
@@ -440,6 +454,9 @@ def add_run_arguments(run: argparse.ArgumentParser) -> None:
     run.add_argument("--engine", action="append", help="engine id from engines.yaml (repeatable)")
     run.add_argument("--source", choices=SOURCES, help="only real or only synthetic clips")
     run.add_argument("--limit", type=int, help="first N clips per source (smoke runs)")
+    run.add_argument(
+        "--phone", action="store_true", help="the clips as they sound after a phone call (P15)"
+    )
     run.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
     run.add_argument("--yes", action="store_true", help="skip the paid-API confirmation")
     run.add_argument(

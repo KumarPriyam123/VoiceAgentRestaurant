@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from orderbol_evals.asr.telephone import phone_pcm16
+from orderbol_voice.phone_audio import phone_pcm16
 
 Audio = npt.NDArray[np.float32]
 

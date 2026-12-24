@@ -34,8 +34,10 @@ from pathlib import Path
 
 from orderbol_evals.asr.audio import (
     AudioFormatError,
+    pcm_frames,
     require_dataset_format,
     sha256_bytes,
+    wav_bytes,
     write_atomic,
 )
 from orderbol_evals.asr.config import Price, PricesFile
@@ -54,6 +56,7 @@ from orderbol_evals.asr.metrics import char_edits, dish_counts, percentile, word
 from orderbol_evals.asr.paths import REPO_ROOT
 from orderbol_evals.asr.text import NORMALISER_VERSION
 from orderbol_evals.asr.vocab import Vocabulary
+from orderbol_voice.phone_audio import phone_pcm16
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,7 @@ class UttResult:
 
 
 ResultKey = tuple[str, str]  # (engine id, utt_id)
+PHONE_AUDIO = "phone line: 300 to 3400 Hz, 8 kHz, G.711 mu-law, back to 16 kHz"
 
 # describe() fields that differ between processes without changing the scores
 _VOLATILE_CONFIG = frozenset({"load_seconds"})
@@ -86,6 +90,7 @@ def run_key(
     rows: Sequence[Row],
     dataset_files: Mapping[str, Path],
     threshold: float,
+    phone: bool = False,
 ) -> str:
     """Identity of a scoring run: engines and their settings, the clips, the data
     files and the scorer. Results are carried over between attempts only when
@@ -100,8 +105,17 @@ def run_key(
         "normaliser_version": NORMALISER_VERSION,
         "dish_match": [threshold, SPLIT_THRESHOLD, SHORT_FORM, METHOD],
     }
+    if phone:
+        identity["audio"] = PHONE_AUDIO
     blob = json.dumps(identity, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+def phone_clips(rows: Sequence[Row], data_dir: Path, folder: Path) -> None:
+    """Copies of the clips as the voice service would get them from a phone call (P15)."""
+    for row in rows:
+        pcm = pcm_frames((data_dir / row.path).read_bytes())
+        write_atomic(folder / row.path, wav_bytes(phone_pcm16(pcm)))
 
 
 class Checkpoint:
@@ -323,6 +337,7 @@ def summarize(
     threshold: float,
     created_at: dt.datetime,
     resumed_clips: int = 0,
+    phone: bool = False,
 ) -> dict[str, object]:
     sources = [s for s in SOURCES if any(r.source == s for r in rows)]
     engines_out = []
@@ -359,6 +374,7 @@ def summarize(
             "python": platform.python_version(),
         },
         "dataset": {
+            **({"audio": PHONE_AUDIO} if phone else {}),
             "files": {
                 name: {
                     "path": str(p.relative_to(REPO_ROOT)).replace("\\", "/"),

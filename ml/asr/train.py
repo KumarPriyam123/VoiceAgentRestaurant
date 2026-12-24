@@ -38,9 +38,10 @@ from transformers import (
     WhisperTokenizer,
 )
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evals" / "src"))
+REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(REPO / "evals" / "src"), str(REPO / "services" / "voice" / "src")]
 
-from orderbol_evals.asr.augment import Augmentation, augment
+from orderbol_evals.asr.augment import Augmentation, augment  # noqa: E402
 
 BASE = "openai/whisper-small"
 BASE_REVISION = "973afd24965f72e36ca33b3055d56a652f456b4d"
