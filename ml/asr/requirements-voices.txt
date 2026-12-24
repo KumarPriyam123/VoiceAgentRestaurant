@@ -1,0 +1,4 @@
+# For ml/asr/synthesize.py only: Kokoro brings its own versions of common packages.
+kokoro==0.9.4
+numpy
+pyyaml
