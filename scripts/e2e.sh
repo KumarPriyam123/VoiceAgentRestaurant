@@ -2,6 +2,7 @@
 # One spoken order through all six real services, with a scripted language model and fake
 # speech: no keys, no cost. Checks the order, the call log and that one trace covers it all.
 #   scripts/e2e.sh [--keep]       --keep: leave it running to look around
+#   scripts/e2e.sh --demo         the same call as a guest of the public demo
 #   E2E_SKIP_BUILD=1 scripts/e2e.sh   use the gateway and web builds that are there
 source "$(dirname "$0")/lib/common.sh"
 ensure_env

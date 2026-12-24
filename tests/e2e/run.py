@@ -1,11 +1,15 @@
 """One spoken order through all six real services, and the one trace it must leave (P12).
 
-    scripts/e2e.sh [--keep]
+    scripts/e2e.sh [--keep] [--demo]
 
 Starts core, mcp, agent, voice, gateway and web as separate processes against a database
 of their own, opens the call page, makes the call its page describes and checks what every
 service was left with. Only the language model and the speech engines are scripted
 (``e2e_apps.py``). ``--keep`` leaves everything running until Enter, to look around.
+
+``--demo`` makes the same call as a guest of the public demo (P14): invite code, bot
+check, pass, spending limit, and the call's deletion at the end. The bot check asks
+Cloudflare with its published test keys, so this needs the internet.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from typing import Any
 import httpx2
 import psycopg
 from psycopg import sql
+from websockets.exceptions import ConnectionClosed
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "services/voice/tests"), str(ROOT / "tests/e2e")]
@@ -47,6 +52,19 @@ PHONE = "9876501234"
 OWNER = "owner@example.com"
 SESSION_COOKIE = "authjs.session-token"
 IN_TRACE = {f"orderbol-{name}" for name in PORTS}
+# Cloudflare's published test keys: the check always passes, for its one dummy token.
+# https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+DEMO = {
+    "DEMO_MODE": "true",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA",
+    "PUBLIC_GATEWAY_URL": URL["gateway"],
+    # Room for one call at a time: a second pass must be refused while one is out.
+    "DEMO_CALL_RESERVE_PAISE": "2500",
+    "DEMO_DAILY_SPEND_PAISE": "4000",
+}
+DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX"
+NO_PASS = 4403
 
 
 def say(line: str) -> None:
@@ -178,9 +196,59 @@ async def until_healthy(client: httpx2.AsyncClient, processes: Processes) -> Non
 # ---------- the call ----------
 
 
-async def make_the_call(traceparent: str) -> str:
+async def get_a_pass(client: httpx2.AsyncClient, cookie: dict[str, str]) -> str:
+    """What the owner and then the guest's browser do before a call of the public demo."""
+    invites = f"{URL['web']}/api/staff/invites"
+    wanted = {"label": "e2e", "calls_per_day": 2, "days": 1}
+    check((await client.get(invites)).status_code == 401, "only the owner sees invites")
+    made = await client.post(invites, json=wanted, headers=cookie)
+    check(made.status_code == 201, "the owner makes an invite code")
+
+    async def ask(code: str) -> httpx2.Response:
+        body = {"code": code, "bot_token": DUMMY_TOKEN}
+        origin = {"Origin": URL["web"]}
+        return await client.post(f"{URL['gateway']}/guest/passes", json=body, headers=origin)
+
+    wrong = await ask("ABCD-EFGH-JKMN")
+    check(wrong.json()["error"]["code"] == "INVITE_INVALID", "a made-up code gets no pass")
+    good = await ask(made.json()["code"])
+    check(good.status_code == 201, "the code gets a pass for one call")
+    allowed = good.headers.get("access-control-allow-origin")
+    check(allowed == URL["web"], "which the call page may read")
+    paused = await ask(made.json()["code"])
+    check(paused.json()["error"]["code"] == "DEMO_PAUSED", "the spending limit stops the next")
+    return str(good.json()["token"])
+
+
+async def refused_call(demo_pass: str | None) -> bool:
     base = URL["voice"].replace("http", "ws")
-    async with Guest.call(base, origin=URL["web"], traceparent=traceparent) as guest:
+    try:
+        async with Guest.call(base, origin=URL["web"], demo_pass=demo_pass) as guest:
+            await guest.recv(10)
+    except ConnectionClosed as err:
+        return err.rcvd is not None and err.rcvd.code == NO_PASS
+    return False
+
+
+async def delete_the_call(
+    client: httpx2.AsyncClient, call_id: str, core_headers: dict[str, str]
+) -> None:
+    folder = LOGS / "recordings" / call_id
+    check(folder.is_dir(), "the call has a recording")
+    address = f"{URL['gateway']}/guest/calls/{call_id}"
+    check((await client.delete(address)).status_code == 204, "the guest deletes the call")
+    check(not folder.exists(), "the recording is gone")
+    left = await client.get(f"{URL['core']}/calls/{call_id}", headers=core_headers)
+    check(left.status_code == 404, "so is the call with its transcript")
+    check((await client.delete(address)).status_code == 404, "a second deletion finds nothing")
+
+
+async def make_the_call(traceparent: str, demo_pass: str | None = None) -> str:
+    base = URL["voice"].replace("http", "ws")
+    origin = URL["web"]
+    async with Guest.call(
+        base, origin=origin, traceparent=traceparent, demo_pass=demo_pass
+    ) as guest:
         await guest.consent()
         call_id = str(guest.events[0]["call_id"])
         for turn in range(1, len(SAID) + 1):
@@ -236,6 +304,9 @@ async def trace_from_jaeger(client: httpx2.AsyncClient, trace_id: str) -> dict[s
 
 
 async def scenario(env: dict[str, str], processes: Processes, session: str) -> str:
+    signed_in = {"Cookie": f"{SESSION_COOKIE}={session}"}
+    demo = env.get("DEMO_MODE") == "true"
+    demo_pass = None
     async with httpx2.AsyncClient(timeout=10) as client:
         await until_healthy(client, processes)
         say("services are up; calling")
@@ -243,7 +314,12 @@ async def scenario(env: dict[str, str], processes: Processes, session: str) -> s
         found = re.search(r"00-([0-9a-f]{32})-[0-9a-f]{16}-01", page.text)
         check(found is not None, "the call page starts a trace")
         assert found is not None
-        call_id = await make_the_call(found.group(0))
+        if demo:
+            check(await refused_call(None), "no call without a pass")
+            demo_pass = await get_a_pass(client, signed_in)
+        call_id = await make_the_call(found.group(0), demo_pass)
+        if demo:
+            check(await refused_call(demo_pass), "a pass is good for one call")
 
         headers = {"Authorization": f"Bearer {env['INTERNAL_TOKEN_GATEWAY']}"}
         for _ in range(20):  # the summary is written after the guest has hung up
@@ -264,7 +340,6 @@ async def scenario(env: dict[str, str], processes: Processes, session: str) -> s
         log_url = f"{URL['web']}/api/staff/calls"
         refused = await client.get(log_url)
         check(refused.status_code == 401, "the call log is closed without a sign-in")
-        signed_in = {"Cookie": f"{SESSION_COOKIE}={session}"}
         [row] = (await client.get(log_url, headers=signed_in)).json()["calls"]
         seen = (await client.get(f"{log_url}/{call_id}", headers=signed_in)).json()
         check(row["id"] == call_id, "the owner's call log lists the call")
@@ -283,15 +358,18 @@ async def scenario(env: dict[str, str], processes: Processes, session: str) -> s
         for name in PORTS:
             log = (LOGS / f"{name}.log").read_text(encoding="utf-8", errors="replace")
             check(PHONE not in log, f"no phone number in {name}'s log")
+        if demo:
+            await delete_the_call(client, call_id, headers)
     return f"{JAEGER_UI}/trace/{found.group(1)}"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="leave it running until Enter")
+    parser.add_argument("--demo", action="store_true", help="as a guest of the public demo")
     args = parser.parse_args()
     url = database_url()
-    env = environment(url)
+    env = environment(url) | (DEMO if args.demo else {})
     with fresh_database(url):
         for step in (
             ["-m", "alembic", "-c", "services/core/alembic.ini", "upgrade", "head"],
