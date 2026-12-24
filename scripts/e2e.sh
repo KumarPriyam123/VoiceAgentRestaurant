@@ -3,6 +3,7 @@
 # speech: no keys, no cost. Checks the order, the call log and that one trace covers it all.
 #   scripts/e2e.sh [--keep]       --keep: leave it running to look around
 #   scripts/e2e.sh --demo         the same call as a guest of the public demo
+#   scripts/e2e.sh --phone        the same call as a phone provider streams it
 #   scripts/e2e.sh --browser      the same call from the page, in the installed Chrome
 #   scripts/e2e.sh --browser --record docs/images/demo.gif     ... filmed
 #   E2E_SKIP_BUILD=1 scripts/e2e.sh   use the gateway and web builds that are there

@@ -1,6 +1,6 @@
 """One spoken order through all six real services, and the one trace it must leave (P12).
 
-    scripts/e2e.sh [--keep] [--demo] [--browser] [--record FILE.gif]
+    scripts/e2e.sh [--keep] [--demo | --phone] [--browser] [--record FILE.gif]
 
 Starts core, mcp, agent, voice, gateway and web as separate processes against a database
 of their own, opens the call page, makes the call its page describes and checks what every
@@ -10,6 +10,9 @@ service was left with. Only the language model and the speech engines are script
 ``--demo`` makes the same call as a guest of the public demo (P14): invite code, bot
 check, pass, spending limit, and the call's deletion at the end. The bot check asks
 Cloudflare with its published test keys, so this needs the internet.
+
+``--phone`` makes the call as a phone provider's media stream (P15): the same order, then
+WhatsApp to the calling number.
 
 ``--browser`` makes the call from the page in a real Chrome (``browser.py``) instead of
 speaking the page's protocol; ``--record`` films it for the README.
@@ -39,7 +42,8 @@ from websockets.exceptions import ConnectionClosed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "services/voice/tests"), str(ROOT / "tests/e2e")]
 
-from e2e_apps import SAID  # noqa: E402
+from e2e_apps import BY_PHONE, SAID, SAID_BY_PHONE  # noqa: E402
+from exotel_testkit import CALLER, KEY, TOKEN, PhoneCall  # noqa: E402
 from voice_testkit import Guest  # noqa: E402
 
 if TYPE_CHECKING:
@@ -69,6 +73,8 @@ DEMO = {
     "DEMO_CALL_RESERVE_PAISE": "2500",
     "DEMO_DAILY_SPEND_PAISE": "4000",
 }
+# The caller and the secrets of the provider that the voice tests use.
+PHONE_LINE = {BY_PHONE: "1", "PHONE_STREAM_KEY": KEY, "PHONE_STREAM_TOKEN": TOKEN}
 DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX"
 NO_PASS = 4403
 
@@ -287,6 +293,43 @@ async def make_the_call(traceparent: str, demo_pass: str | None = None) -> str:
     return call_id
 
 
+async def make_the_phone_call() -> None:
+    """The caller waits until nothing more is said, then speaks."""
+    async with PhoneCall.dial(URL["voice"].replace("http", "ws")) as phone:
+
+        async def listen() -> None:
+            before = heard = len(phone.log)
+            quiet_since = time.monotonic()
+            while heard == before or time.monotonic() - quiet_since < 1.5:
+                await asyncio.sleep(0.05)
+                if len(phone.log) != heard:
+                    heard, quiet_since = len(phone.log), time.monotonic()
+
+        async with asyncio.timeout(60):
+            await listen()  # the recording notice and the greeting
+            for _ in SAID_BY_PHONE:
+                await phone.speak()
+                await listen()
+
+
+async def check_the_phone_call(client: httpx2.AsyncClient, env: dict[str, str]) -> str:
+    """What only a phone call has; returns the call's id."""
+    await make_the_phone_call()
+    headers = {"Authorization": f"Bearer {env['INTERNAL_TOKEN_GATEWAY']}"}
+    listed = await client.get(f"{URL['core']}/calls?line=phone", headers=headers)
+    [row] = listed.json()["calls"]
+    check(True, "the call log shows a phone call")
+    agreed = """
+        SELECT count(*) FROM app.orders o JOIN app.guest_contacts c USING (phone_hash)
+        WHERE c.whatsapp_consent
+    """
+    # psycopg's async mode does not run on Windows' default event loop.
+    with psycopg.connect(env["DATABASE_URL"]) as conn:
+        found = conn.execute(agreed).fetchone()
+    check(found == (1,), "the order goes to the calling number on WhatsApp, after a yes")
+    return str(row["id"])
+
+
 def owner_session(secret: str) -> str:
     """The cookie a Google sign-in would leave, made with this run's own secret."""
     script = """
@@ -320,11 +363,25 @@ async def trace_from_jaeger(client: httpx2.AsyncClient, trace_id: str) -> dict[s
     raise SystemExit(f"no trace with every service: missing {sorted(IN_TRACE - services)}")
 
 
+async def check_the_trace(client: httpx2.AsyncClient, trace_id: str) -> None:
+    trace = await trace_from_jaeger(client, trace_id)
+    spans = trace["spans"]
+    check(True, f"one trace has all {len(IN_TRACE)} services ({len(spans)} spans)")
+    names = {span["operationName"] for span in spans}
+    steps = {"turn", "speech-to-text", "text-to-speech", "deliver order.placed"}
+    check(steps <= names, "from the guest's speech to the kitchen's event")
+    text = str(trace)
+    check(PHONE not in text, "no phone number in the trace")
+    check(not any(words in text for words in SAID), "nothing the guest said in the trace")
+
+
 async def scenario(
     env: dict[str, str], processes: Processes, session: str, browser: BrowserGuest | None
 ) -> str:
     signed_in = {"Cookie": f"{SESSION_COOKIE}={session}"}
     demo = env.get("DEMO_MODE") == "true"
+    by_phone = BY_PHONE in env
+    trace_id = None
     invite = demo_pass = None
     async with httpx2.AsyncClient(timeout=10) as client:
         await until_healthy(client, processes)
@@ -332,7 +389,9 @@ async def scenario(
         if demo:
             check(await refused_call(None), "no call without a pass")
             invite = await make_an_invite(client, signed_in)
-        if browser is not None:
+        if by_phone:
+            call_id = await check_the_phone_call(client, env)
+        elif browser is not None:
             trace_id = await browser.order(SAID, phone=PHONE, code=invite)
             call_id = browser.call_id
             check(True, "the order is on the guest's page and on the kitchen screen")
@@ -356,7 +415,8 @@ async def scenario(
             await asyncio.sleep(0.25)
         check(detail["outcome"] == "placed", "the call placed an order")
         said = tuple(t["text"] for t in detail["transcript"] if t["role"] == "guest")
-        check(said == SAID, "the transcript has what the guest said")
+        expected = SAID_BY_PHONE if by_phone else SAID
+        check(said == expected, "the transcript has what the guest said")
         check(len(detail["usage"]["lines"]) >= 3, "what the call used is stored")
         check("butter naan" in str(detail["summary"]), "so is a summary of the call")
         orders = (await client.get(f"{URL['core']}/orders", headers=headers)).json()["orders"]
@@ -373,21 +433,15 @@ async def scenario(
         check(seen["usage"] == detail["usage"], "and shows what it used")
         check(seen["transcript"] == detail["transcript"], "and what was said")
 
-        trace = await trace_from_jaeger(client, trace_id)
-        spans = trace["spans"]
-        check(True, f"one trace has all {len(IN_TRACE)} services ({len(spans)} spans)")
-        names = {span["operationName"] for span in spans}
-        steps = {"turn", "speech-to-text", "text-to-speech", "deliver order.placed"}
-        check(steps <= names, "from the guest's speech to the kitchen's event")
-        text = str(trace)
-        check(PHONE not in text, "no phone number in the trace")
-        check(not any(words in text for words in SAID), "nothing the guest said in the trace")
+        number = CALLER[2:] if by_phone else PHONE
+        if trace_id is not None:  # a phone call starts at the voice service, not on our page
+            await check_the_trace(client, trace_id)
         for name in PORTS:
             log = (LOGS / f"{name}.log").read_text(encoding="utf-8", errors="replace")
-            check(PHONE not in log, f"no phone number in {name}'s log")
+            check(number not in log, f"no phone number in {name}'s log")
         if demo:
             await delete_the_call(client, call_id, headers, browser)
-    return f"{JAEGER_UI}/trace/{trace_id}"
+    return "e2e passed" + (f"; trace: {JAEGER_UI}/trace/{trace_id}" if trace_id else "")
 
 
 async def play(
@@ -405,12 +459,16 @@ async def play(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="leave it running until Enter")
-    parser.add_argument("--demo", action="store_true", help="as a guest of the public demo")
+    way = parser.add_mutually_exclusive_group()
+    way.add_argument("--demo", action="store_true", help="as a guest of the public demo")
+    way.add_argument("--phone", action="store_true", help="by phone")
     parser.add_argument("--browser", action="store_true", help="call from a real Chrome")
     parser.add_argument("--record", type=Path, metavar="GIF", help="film the browser")
     args = parser.parse_args()
+    if args.phone and args.browser:
+        parser.error("--phone has no browser")
     url = database_url()
-    env = environment(url) | (DEMO if args.demo else {})
+    env = environment(url) | (DEMO if args.demo else {}) | (PHONE_LINE if args.phone else {})
     with fresh_database(url):
         for step in (
             ["-m", "alembic", "-c", "services/core/alembic.ini", "upgrade", "head"],
@@ -419,8 +477,7 @@ def main() -> int:
             subprocess.run([sys.executable, *step], cwd=ROOT, env=env, check=True)
         session = owner_session(env["AUTH_SECRET"])
         with running(env) as processes:
-            trace = asyncio.run(play(env, processes, session, args))
-            say(f"e2e passed; trace: {trace}")
+            say(asyncio.run(play(env, processes, session, args)))
             if args.keep:
                 say(f"staff pages: open {URL['web']} and set this cookie in its console")
                 say(f'  document.cookie = "{SESSION_COOKIE}={session}; path=/"')

@@ -6,6 +6,7 @@ Started by ``tests/e2e/run.py`` with uvicorn; every other service runs unchanged
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 
 from fastapi import FastAPI
@@ -19,6 +20,9 @@ from orderbol_voice.vad import EnergyVad
 
 # What the guest says, turn by turn; the guest in run.py speaks this many times.
 SAID = ("do butter naan dena", "bas itna", "haan")
+# By phone one more: yes to WhatsApp messages to the number the guest calls from.
+SAID_BY_PHONE = (*SAID, "haan ji")
+BY_PHONE = "E2E_BY_PHONE"
 MANY_CALLS = 200
 
 
@@ -37,7 +41,7 @@ def agent_app() -> FastAPI:
 
 def _said() -> Iterator[str]:
     for _ in range(MANY_CALLS):
-        yield from SAID
+        yield from SAID_BY_PHONE if os.environ.get(BY_PHONE) else SAID
 
 
 def voice_app() -> FastAPI:
