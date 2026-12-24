@@ -18,10 +18,8 @@ from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from fastapi import WebSocket
-
 from orderbol_voice.audio import MAX_CLIENT_FRAME_BYTES, ms_of
-from orderbol_voice.base import BaseCall, CallLimits, Segment
+from orderbol_voice.base import BaseCall, CallLimits, CallSocket, LineKind, Segment
 from orderbol_voice.clients import AgentClient, CallsClient, ServiceError
 from orderbol_voice.costs import pipeline_a
 from orderbol_voice.endpoint import EndpointConfig, Endpointer, SpeechEnded, SpeechStarted
@@ -88,12 +86,14 @@ class CallSession(BaseCall):
 
     def __init__(
         self,
-        ws: WebSocket,
+        ws: CallSocket,
         deps: SessionDeps,
         *,
         channel: str,
         table_number: int | None,
         script_id: str | None = None,
+        line: LineKind = "browser",
+        caller_phone: str | None = None,
     ) -> None:
         super().__init__(
             ws,
@@ -103,8 +103,10 @@ class CallSession(BaseCall):
             channel=channel,
             table_number=table_number,
             script_id=script_id,
+            line=line,
         )
         self.deps = deps
+        self._caller_phone = caller_phone
         self._frames: asyncio.Queue[bytes] = asyncio.Queue(FRAME_QUEUE)
         self._utterances: asyncio.Queue[Utterance] = asyncio.Queue(UTTERANCE_QUEUE)
         self._vad = deps.vad()
@@ -295,6 +297,7 @@ class CallSession(BaseCall):
                 channel=self.channel,
                 table_number=self.table_number,
                 phone_hash=self._phone_hash,
+                caller_phone=self._caller_phone,
             ):
                 kind = event["type"]
                 if kind == "text":

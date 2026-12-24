@@ -6,12 +6,21 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, status
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from starlette.responses import Response
 
 from orderbol_ordering.tools import HttpMcp, McpConnector
@@ -29,6 +38,7 @@ from orderbol_voice.engines import (
 )
 from orderbol_voice.jobs import LocalJobs, SqsJobs
 from orderbol_voice.lag import LagMonitor
+from orderbol_voice.phone import PhoneLineError, PhoneSocket, authorised, open_line
 from orderbol_voice.realtime import RealtimeCall, RealtimeDeps
 from orderbol_voice.realtime_client import RealtimeClient
 from orderbol_voice.realtime_prompt import RealtimeConfig
@@ -47,11 +57,14 @@ log = logging.getLogger("orderbol.voice")
 SCRIPT_ID = r"^[A-Za-z0-9-]{1,40}$"  # a call made from a written test script (evals/voice)
 
 # Close codes (RFC 6455 and the IANA registry)
+UNSUPPORTED_DATA = 1003
 POLICY_VIOLATION = 1008
 TRY_AGAIN_LATER = 1013
 NO_PASS = 4403  # ours (4000-4999 are free to use): the demo pass is missing or used
 
 DEMO_CALL_S = 180
+PHONE_IDLE_S = 30.0  # a line somebody forgot to hang up costs by the minute
+PHONE_START_S = 10.0  # for the provider to say what it sends
 
 
 def build_stt(settings: Settings, keyterms: list[str]) -> tuple[Stt | None, str]:
@@ -257,6 +270,56 @@ def create_app(
         if await admit(ws, ready=deps is not None, demo_pass=demo_pass) and deps is not None:
             channel = "dine_in" if table is not None else "takeaway"
             await run(CallSession(ws, deps, channel=channel, table_number=table, script_id=script))
+
+    @app.websocket("/ws/phone")
+    async def phone_call(ws: WebSocket) -> None:
+        """One guest call by phone, pipeline A (P15). See docs/phone.md."""
+        key = secret_value(settings.phone_stream_key) if settings.phone_stream_key else ""
+        token = secret_value(settings.phone_stream_token) if settings.phone_stream_token else ""
+        if not (key and token and authorised(ws.headers.get("authorization"), key, token)):
+            await ws.close(POLICY_VIOLATION)
+            return
+        await ws.accept()
+        try:
+            line = await asyncio.wait_for(open_line(ws), PHONE_START_S)
+        except WebSocketDisconnect:
+            return
+        except (PhoneLineError, TimeoutError) as err:
+            log.error("phone line not understood", extra={"problem": str(err) or "no audio"})
+            await ws.close(UNSUPPORTED_DATA)
+            return
+        deps: SessionDeps | None = app.state.deps
+        if deps is None or len(open_calls) >= settings.voice_max_sessions:
+            log.warning("phone call refused", extra={"problem": "busy" if deps else "not ready"})
+            await ws.close(TRY_AGAIN_LATER)
+            return
+        if settings.demo_mode and not await pay_for_phone_call():
+            await ws.close(TRY_AGAIN_LATER)
+            return
+        limits = replace(deps.limits, idle_s=min(deps.limits.idle_s, PHONE_IDLE_S))
+        await run(
+            CallSession(
+                PhoneSocket(ws, line),
+                replace(deps, limits=limits),
+                channel="takeaway",
+                table_number=None,
+                line="phone",
+                caller_phone=line.caller,
+            )
+        )
+
+    async def pay_for_phone_call() -> bool:
+        """In the public demo anyone can dial: the same budget holds as for the page."""
+        code = settings.phone_invite_code
+        if code is None:
+            log.error("phone call refused: DEMO_MODE needs PHONE_INVITE_CODE")
+            return False
+        try:
+            token = await app.state.core_calls.issue_pass(secret_value(code))
+        except ServiceError as err:
+            log.warning("phone call refused: no demo pass", extra={"status": err.status})
+            return False
+        return await use_pass(token) is None
 
     @app.websocket("/ws/realtime")
     async def realtime_call(

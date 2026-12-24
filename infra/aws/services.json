@@ -34,7 +34,8 @@
     "port": 8004, "cpu": 1024, "memory": 2048, "image": "voice",
     "secrets": [
       "INTERNAL_TOKEN_VOICE", "INTERNAL_TOKEN_GATEWAY", "INTERNAL_TOKEN_N8N",
-      "SARVAM_API_KEY", "ELEVENLABS_API_KEY", "OPENAI_API_KEY"
+      "SARVAM_API_KEY", "ELEVENLABS_API_KEY", "OPENAI_API_KEY",
+      "PHONE_STREAM_KEY", "PHONE_STREAM_TOKEN", "PHONE_INVITE_CODE"
     ]
   },
   "n8n": {

@@ -11,11 +11,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Coroutine, Sequence
+from collections.abc import Coroutine, MutableMapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, Protocol
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocketDisconnect
 from opentelemetry import trace
 from pydantic import ValidationError
 
@@ -39,6 +39,24 @@ NOTICE_TIMEOUT_S = 60.0
 
 AgentState = Literal["notice", "listening", "thinking", "speaking", "ended"]
 EndReason = Literal["guest", "hangup", "idle", "max_length", "error", "server"]
+
+
+LineKind = Literal["browser", "phone"]
+
+
+class CallSocket(Protocol):
+    """What a call needs of its connection: a browser's WebSocket, or a phone line that
+    behaves like one (``phone.PhoneSocket``)."""
+
+    async def accept(self) -> None: ...
+
+    async def receive(self) -> MutableMapping[str, Any]: ...
+
+    async def send_json(self, data: Any) -> None: ...
+
+    async def send_bytes(self, data: bytes) -> None: ...
+
+    async def close(self, code: int = 1000) -> None: ...
 
 
 @dataclass
@@ -73,7 +91,7 @@ class BaseCall:
 
     def __init__(
         self,
-        ws: WebSocket,
+        ws: CallSocket,
         *,
         tts: Tts,
         calls: CallsClient,
@@ -81,6 +99,7 @@ class BaseCall:
         channel: str,
         table_number: int | None,
         script_id: str | None = None,
+        line: LineKind = "browser",
     ) -> None:
         self.ws = ws
         self.tts = tts
@@ -89,6 +108,7 @@ class BaseCall:
         self.channel = channel
         self.table_number = table_number
         self.script_id = script_id
+        self.line = line
         self.call_id = ""
         self.thread_id = ""
         self._loop = asyncio.get_running_loop()
@@ -234,6 +254,7 @@ class BaseCall:
                 channel=self.channel,
                 table_number=self.table_number,
                 script_id=self.script_id,
+                line=self.line,
             )
         except ServiceError:
             log.exception("could not create the call")

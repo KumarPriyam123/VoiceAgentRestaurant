@@ -64,6 +64,12 @@ class Settings(LangfuseSettings):
     # Public demo (P14): a call needs a pass from an invite code and is at most
     # DEMO_CALL_S long
     demo_mode: bool = False
+    # Phone line (P15): what the provider signs in with, wss://<key>:<token>@…/ws/phone.
+    # Without both, nobody can call.
+    phone_stream_key: InternalToken | None = None
+    phone_stream_token: InternalToken | None = None
+    # While the demo is public, phone calls count against this invite and its budget
+    phone_invite_code: SecretStr | None = None
     # Browser origins allowed to open a call (comma-separated)
     voice_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
@@ -75,6 +81,9 @@ class Settings(LangfuseSettings):
         "internal_token_n8n",
         "recordings_bucket",
         "post_call_queue_url",
+        "phone_stream_key",
+        "phone_stream_token",
+        "phone_invite_code",
         mode="before",
     )
     @classmethod

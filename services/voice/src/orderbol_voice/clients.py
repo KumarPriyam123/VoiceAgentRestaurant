@@ -35,6 +35,7 @@ class AgentClient(Protocol):
         channel: str,
         table_number: int | None,
         phone_hash: str | None = None,
+        caller_phone: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """The turn's events: ``text`` per sentence, ``readback``, ``placed``,
         ``handoff``, ``contact_saved``, then ``done`` (or ``error``)."""
@@ -59,6 +60,7 @@ class CallsClient(Protocol):
         channel: str,
         table_number: int | None,
         script_id: str | None = None,
+        line: str = "browser",
     ) -> str: ...
 
     async def consent(self, call_id: str) -> None: ...
@@ -96,6 +98,8 @@ class CallsClient(Protocol):
     async def detail(self, call_id: str) -> dict[str, Any]: ...
 
     async def delete(self, call_id: str) -> None: ...
+
+    async def issue_pass(self, code: str) -> str: ...
 
     async def redeem_pass(self, token: str) -> None: ...
 
@@ -148,6 +152,7 @@ class HttpAgent:
         channel: str,
         table_number: int | None,
         phone_hash: str | None = None,
+        caller_phone: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         body: dict[str, Any] = {
             "thread_id": thread_id,
@@ -157,6 +162,8 @@ class HttpAgent:
         }
         if phone_hash is not None:
             body["phone_hash"] = phone_hash
+        if caller_phone is not None:
+            body["caller_phone"] = caller_phone
         with _errors("agent turn"):
             async with self._client.stream("POST", "/internal/turn/stream", json=body) as resp:
                 if resp.status_code != 200:
@@ -231,12 +238,14 @@ class HttpCalls:
         channel: str,
         table_number: int | None,
         script_id: str | None = None,
+        line: str = "browser",
     ) -> str:
         body = {
             "pipeline": pipeline,
             "channel": channel,
             "table_number": table_number,
             "script_id": script_id,
+            "line": line,
         }
         resp = await self._post("/calls", body, "create call")
         return str(UUID(resp.json()["call_id"]))
@@ -315,6 +324,11 @@ class HttpCalls:
         with _errors("delete call"):
             resp = await self._client.delete(f"/calls/{call_id}")
         _check(resp, "delete call")
+
+    async def issue_pass(self, code: str) -> str:
+        """A pass of the public demo for an invite code; refused if its budget is used up."""
+        resp = await self._post("/demo/passes", {"code": code}, "demo pass")
+        return str(resp.json()["token"])
 
     async def redeem_pass(self, token: str) -> None:
         """Use a pass of the public demo for one call; refused (403) if it is not good."""

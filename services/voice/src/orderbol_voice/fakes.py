@@ -83,8 +83,10 @@ class FakeAgent:
         channel: str,
         table_number: int | None,
         phone_hash: str | None = None,
+        caller_phone: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         self.received.append((thread_id, text))
+        self.caller_phone = caller_phone
         events = self.turns.popleft() if self.turns else reply("Ji, bataiye.")
         sentences = []
         done: dict[str, Any] = {"stage": "ordering", "cart": None, "order": None}
@@ -127,6 +129,7 @@ class FakeCall:
     channel: str
     table_number: int | None
     script_id: str | None = None
+    line: str = "browser"
     consent: bool = False
     turns: list[tuple[str, str]] = field(default_factory=list)
     marks: list[dict[str, Any]] = field(default_factory=list)
@@ -143,6 +146,7 @@ class FakeCalls:
         self.retention_paths: list[str] = []
         self.contact_for: list[tuple[str | None, str | None]] = []
         self.passes: set[str] = set()
+        self.invites: dict[str, int] = {}  # code -> calls left
 
     def _open(self, call_id: str, *, needs_consent: bool) -> FakeCall:
         call = self.calls[call_id]
@@ -159,9 +163,10 @@ class FakeCalls:
         channel: str,
         table_number: int | None,
         script_id: str | None = None,
+        line: str = "browser",
     ) -> str:
         call_id = str(uuid.uuid4())
-        self.calls[call_id] = FakeCall(pipeline, channel, table_number, script_id)
+        self.calls[call_id] = FakeCall(pipeline, channel, table_number, script_id, line)
         return call_id
 
     async def consent(self, call_id: str) -> None:
@@ -249,6 +254,14 @@ class FakeCalls:
 
     async def delete(self, call_id: str) -> None:
         del self.calls[call_id]
+
+    async def issue_pass(self, code: str) -> str:
+        if not self.invites.get(code):
+            raise ServiceError("demo pass: HTTP 429 DEMO_PAUSED", 429)
+        self.invites[code] -= 1
+        token = str(uuid.uuid4())
+        self.passes.add(token)
+        return token
 
     async def redeem_pass(self, token: str) -> None:
         if token not in self.passes:
