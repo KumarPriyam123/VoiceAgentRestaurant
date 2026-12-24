@@ -8,7 +8,7 @@ import { traceHeaders } from "@/trace-context";
 
 export async function proxyStaffJson(input: {
   roles: readonly StaffRole[];
-  method: "GET" | "POST" | "PATCH";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
   path: string;
   body?: unknown;
   search?: string;

@@ -21,7 +21,12 @@ export default function Home() {
           Staff console &amp; kitchen
         </Link>
       </div>
-      <p className="text-sm text-stone-500">Chulha &amp; Co. is a fictional demo restaurant.</p>
+      <p className="text-sm text-stone-500">
+        Chulha &amp; Co. is a fictional demo restaurant.{" "}
+        <Link className="underline" href="/privacy">
+          Your data
+        </Link>
+      </p>
     </main>
   );
 }

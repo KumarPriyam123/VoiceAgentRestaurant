@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { upsample, type PlaybackEvent } from "../../public/worklets/pcm.js";
+import { requestPass, type DemoSettings } from "@/call/demo";
 import { canSubmitWhatsappContact, normalizeWhatsappPhone, WHATSAPP_CONSENT_TEXT } from "@/call/phone";
 import { parseServerMessage, type AudioHeader, type ClientMessage } from "@/call/protocol";
 import { offerCall, type RealtimePeer } from "@/call/realtime";
 import { callUrl, initialView, reduce, rupees, type Pipeline } from "@/call/state";
+
+import { BotCheck } from "./bot-check";
 
 const SERVER_RATE = 16000;
 // Frames waiting in the socket beyond this are dropped, never queued without a bound.
@@ -29,14 +32,18 @@ type Props = {
   pipeline: Pipeline;
   script: string | null;
   traceparent: string | null;
+  demo: DemoSettings | null; // set while the demo is public
 };
 
-export function CallPanel({ wsUrl, table, pipeline, script, traceparent }: Props) {
+export function CallPanel({ wsUrl, table, pipeline, script, traceparent, demo }: Props) {
   const [view, dispatch] = useReducer(reduce, initialView);
   const [muted, setMuted] = useState(false);
   const [phone, setPhone] = useState("");
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [inviteCode, setInviteCode] = useState("");
+  const [botToken, setBotToken] = useState<string | null>(null);
+  const [checks, setChecks] = useState(0); // a bot check is good for one attempt
   const live = useRef<Live | null>(null);
   const mutedRef = useRef(false);
   const contactRef = useRef<{ phone: string; consent: boolean }>({ phone: "", consent: false });
@@ -137,7 +144,20 @@ export function CallPanel({ wsUrl, table, pipeline, script, traceparent }: Props
   const start = async () => {
     dispatch({ type: "connecting" });
     try {
+      // Created and resumed first: browsers allow sound only right after a click.
       const ctx = new AudioContext({ latencyHint: "interactive" });
+      void ctx.resume();
+      let pass: string | null = null;
+      if (demo) {
+        const answer = await requestPass(demo, inviteCode, botToken ?? "");
+        setChecks((n) => n + 1);
+        if ("message" in answer) {
+          void ctx.close();
+          dispatch({ type: "failed", message: answer.message });
+          return;
+        }
+        pass = answer.token;
+      }
       await ctx.audioWorklet.addModule("/worklets/playback.js");
       await ctx.audioWorklet.addModule("/worklets/capture.js");
       const playback = new AudioWorkletNode(ctx, "orderbol-playback", {
@@ -145,7 +165,7 @@ export function CallPanel({ wsUrl, table, pipeline, script, traceparent }: Props
         outputChannelCount: [1],
       });
       playback.connect(ctx.destination);
-      const ws = new WebSocket(callUrl(wsUrl, { pipeline, table, script, traceparent }));
+      const ws = new WebSocket(callUrl(wsUrl, { pipeline, table, script, traceparent, pass }));
       ws.binaryType = "arraybuffer";
       const call: Live = {
         ws,
@@ -301,14 +321,36 @@ export function CallPanel({ wsUrl, table, pipeline, script, traceparent }: Props
             ) : null}
           </div>
         </div>
+        {demo && !active ? (
+          <div className="flex flex-col gap-3 rounded-lg border border-stone-200 bg-white p-4 text-sm">
+            <label className="flex flex-col gap-1 font-medium text-stone-900">
+              Invite code
+              <input
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={40}
+                placeholder="ABCD-EFGH-JKMN"
+                className="w-full max-w-xs rounded-md border border-stone-300 px-3 py-1.5 font-mono font-normal"
+              />
+            </label>
+            <p className="text-stone-600">
+              Calls use paid services, so this demo is by invitation. A call lasts 3 minutes at most.
+            </p>
+            <BotCheck key={checks} siteKey={demo.siteKey} onToken={setBotToken} />
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           {!active ? (
             <button
               type="button"
               onClick={() => void start()}
-              className="rounded-md bg-stone-900 px-4 py-2 text-white"
+              disabled={demo !== null && (!botToken || !inviteCode.trim())}
+              className="rounded-md bg-stone-900 px-4 py-2 text-white disabled:opacity-50"
             >
-              {view.status === "ended" ? "Call again" : "Start call"}
+              {view.status === "ended" && view.callId ? "Call again" : "Start call"}
             </button>
           ) : (
             <>
@@ -330,11 +372,25 @@ export function CallPanel({ wsUrl, table, pipeline, script, traceparent }: Props
             </>
           )}
           <span className="text-sm text-stone-600" aria-live="polite">
-            {statusText(view.status, view.guestSpeaking)}
+            {view.status === "ended" && !view.callId
+              ? ""
+              : statusText(view.status, view.guestSpeaking)}
             {view.recording ? " · recording" : ""}
           </span>
         </div>
-        {view.error ? <p className="text-sm text-red-700">{view.error}</p> : null}
+        {view.error ? (
+          <p role="alert" className="text-sm text-red-700">
+            {view.error}
+          </p>
+        ) : null}
+        {view.status === "ended" && view.callId ? (
+          <p className="text-sm text-stone-600">
+            Call id: <span className="font-mono">{view.callId}</span>.{" "}
+            <a className="underline" href={`/privacy#call=${view.callId}`}>
+              Delete this call
+            </a>
+          </p>
+        ) : null}
         <ol className="flex flex-col gap-2" aria-label="Captions">
           {view.captions.map((c) => (
             <li

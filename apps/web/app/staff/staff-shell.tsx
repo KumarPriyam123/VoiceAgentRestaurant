@@ -56,6 +56,7 @@ export function StaffShell({
     { href: "/kitchen/menu", label: "Menu (86)" },
     { href: "/owner", label: "Dashboard", ownerOnly: true },
     { href: "/owner/calls", label: "Calls", ownerOnly: true },
+    { href: "/owner/invites", label: "Invites", ownerOnly: true },
   ];
 
   const surface = dark

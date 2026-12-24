@@ -71,6 +71,7 @@ function addGuest(view: CallView, caption: Caption): CallView {
 
 export function closeReason(code: number): string {
   if (code === 1013) return "The voice service is busy or not set up. Please try again later.";
+  if (code === 4403) return "The pass for this call has expired. Please start again.";
   if (code === 1008) return "This page is not allowed to start a call.";
   return "The call was disconnected.";
 }
@@ -184,6 +185,7 @@ export function callUrl(
     table: number | null;
     script: string | null;
     traceparent?: string | null;
+    pass?: string | null;
   },
 ): string {
   const query = new URLSearchParams();
@@ -191,6 +193,8 @@ export function callUrl(
   if (call.script !== null) query.set("script", call.script);
   // A browser cannot set headers on a WebSocket: the trace goes in the address.
   if (call.traceparent) query.set("traceparent", call.traceparent);
+  // Good for one call within two minutes, so it may be seen in a log afterwards.
+  if (call.pass) query.set("pass", call.pass);
   const path = call.pipeline === "B" ? "/ws/realtime" : "/ws/call";
   return `${base}${path}${query.size ? `?${query}` : ""}`;
 }
