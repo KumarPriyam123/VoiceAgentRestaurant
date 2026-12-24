@@ -708,6 +708,46 @@ class CallEndIn(_Strict):
     usage: CallUsage | None = None
 
 
+class InviteIn(_Strict):
+    label: Annotated[str, Field(min_length=1, max_length=80)]
+    calls_per_day: Annotated[int, Field(ge=1, le=100)] = 5
+    days: Annotated[int, Field(ge=1, le=90)] = 14
+
+
+class InviteCreatedOut(BaseModel):
+    id: UUID
+    code: str
+
+
+class InviteOut(BaseModel):
+    id: UUID
+    label: str
+    calls_per_day: int
+    calls_today: int
+    expires_at: datetime
+    revoked: bool
+
+
+class InviteListOut(BaseModel):
+    invites: list[InviteOut]
+    committed_paise_today: int
+    daily_spend_paise: int
+    paused: bool
+
+
+class PassIn(_Strict):
+    code: Annotated[str, Field(min_length=4, max_length=40)]
+
+
+class PassOut(BaseModel):
+    token: str
+    expires_in_s: int
+
+
+class RedeemIn(_Strict):
+    token: Annotated[str, Field(min_length=20, max_length=100)]
+
+
 class CallSummaryIn(_Strict):
     summary: Annotated[str, Field(min_length=1, max_length=600)]
     usage: CallUsage
@@ -747,6 +787,7 @@ class CallFlagIn(_Strict):
 
 
 class CallDetailOut(CallSummaryOut):
+    going_on: bool
     usage: CallUsage | None = None
     summary: str | None = None
     transcript: list[dict[str, Any]]

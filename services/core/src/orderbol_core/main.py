@@ -116,6 +116,7 @@ def create_app(
             retention_days=settings.retention_days,
             phone_cipher=settings.phone_cipher(),
             alert_limits=settings.alert_limits(),
+            demo_limits=settings.demo_limits(),
         ),
     )
     return app

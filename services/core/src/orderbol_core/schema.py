@@ -445,6 +445,45 @@ processed_webhooks = Table(
     UniqueConstraint("source", "event_id"),
 )
 
+# Who may call while the demo is public (P14). Codes and passes are stored as hashes.
+demo_invites = Table(
+    "demo_invites",
+    metadata,
+    _uuid_pk(),
+    Column("code_hash", Text, nullable=False, unique=True),
+    Column("label", Text, nullable=False),
+    Column("calls_per_day", Integer, nullable=False),
+    Column("expires_at", TIMESTAMP(timezone=True), nullable=False),
+    Column("revoked_at", TIMESTAMP(timezone=True), nullable=True),
+    _created(),
+    CheckConstraint("calls_per_day BETWEEN 1 AND 100", name="calls_per_day_range"),
+)
+
+demo_passes = Table(
+    "demo_passes",
+    metadata,
+    Column("token_hash", Text, primary_key=True),
+    Column(
+        "invite_id",
+        UUID(as_uuid=True),
+        ForeignKey("demo_invites.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("expires_at", TIMESTAMP(timezone=True), nullable=False),
+    Column("redeemed_at", TIMESTAMP(timezone=True), nullable=True),
+    _created(),
+)
+Index("ix_demo_passes_invite_id_created_at", demo_passes.c.invite_id, demo_passes.c.created_at)
+
+# What calls cost that guests have deleted, per day and without saying which: the money is
+# spent all the same, and deleting calls must not make room for more.
+deleted_call_costs = Table(
+    "deleted_call_costs",
+    metadata,
+    Column("day", Date, primary_key=True),
+    Column("paise", BigInteger, nullable=False),
+)
+
 # Tables whose rows are created by guests and staff at runtime (tests truncate these).
 RUNTIME_TABLES = (
     "transcript_turns",
@@ -457,4 +496,7 @@ RUNTIME_TABLES = (
     "guest_contacts",
     "events_outbox",
     "processed_webhooks",
+    "demo_passes",
+    "demo_invites",
+    "deleted_call_costs",
 )

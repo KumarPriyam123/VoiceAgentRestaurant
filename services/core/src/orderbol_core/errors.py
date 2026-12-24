@@ -22,6 +22,18 @@ class NotFoundError(EngineError):
     status_code = 404
 
 
+class ForbiddenError(EngineError):
+    """The caller's guest has no right to this (an unknown or used invite)."""
+
+    status_code = 403
+
+
+class LimitError(EngineError):
+    """Allowed in principle, but not again today."""
+
+    status_code = 429
+
+
 class ConflictError(EngineError):
     """The request is valid but the current state refuses it (stale, closed, unavailable)."""
 

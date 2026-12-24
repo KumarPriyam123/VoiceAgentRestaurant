@@ -16,12 +16,20 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Date, cast, delete, func, select, update
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Date, cast, delete, exists, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from orderbol_core.errors import ConflictError, InvalidError, NotFoundError
-from orderbol_core.schema import calls, tables, transcript_turns
+from orderbol_core.schema import (
+    calls,
+    carts,
+    deleted_call_costs,
+    guest_contacts,
+    orders,
+    tables,
+    transcript_turns,
+)
 from orderbol_core.store.menu import Restaurant
 
 # mark -> what the stage measures (all from the end of the guest's speech)
@@ -32,6 +40,9 @@ STAGES = {
     "first_audio_played": "first_audio_played_ms",
 }
 MARK_NAMES = ("speech_end", *STAGES)
+
+# A call that never reported its end (a crash) counts as over after this long.
+STALE_CALL = dt.timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -352,10 +363,72 @@ def latency_summary(rows: Sequence[CallRow]) -> dict[str, dict[str, float | int 
     }
 
 
+def going_on(started_at: dt.datetime, ended_at: dt.datetime | None) -> bool:
+    return ended_at is None and started_at > dt.datetime.now(dt.UTC) - STALE_CALL
+
+
+async def delete_call(
+    conn: AsyncConnection, restaurant: Restaurant, call_id: UUID, *, unknown_cost_paise: int
+) -> None:
+    """Forget a guest at their own request: the call with its transcript and summary, and
+    the phone number and notes of the order it led to. The order itself stays, without
+    anything that says whose it was. So does what the call cost, in the day's sum
+    (``unknown_cost_paise`` if that was never found out)."""
+    row = await _lock(conn, call_id)
+    if going_on(row.started_at, row.ended_at):
+        raise ConflictError("CALL_NOT_ENDED", "the call is still going on")
+    if row.cart_id is not None:
+        await _forget_guest(conn, carts.c.id == row.cart_id, orders.c.cart_id == row.cart_id)
+    spent = insert(deleted_call_costs).from_select(
+        ["day", "paise"],
+        select(
+            cast(func.timezone(restaurant.timezone, calls.c.started_at), Date),
+            func.coalesce(calls.c.cost_estimate_paise, unknown_cost_paise),
+        ).where(calls.c.id == call_id),
+    )
+    await conn.execute(
+        spent.on_conflict_do_update(
+            index_elements=["day"],
+            set_={"paise": deleted_call_costs.c.paise + spent.excluded.paise},
+        )
+    )
+    await conn.execute(delete(calls).where(calls.c.id == call_id))
+
+
+async def _forget_guest(conn: AsyncConnection, in_carts: Any, in_orders: Any) -> None:
+    """Take phone numbers and free text out of carts and orders, and drop every contact
+    that nothing refers to any more."""
+    seen: set[str] = set()
+    for table, condition in ((carts, in_carts), (orders, in_orders)):
+        found = await conn.execute(
+            select(table.c.phone_hash).where(condition, table.c.phone_hash.is_not(None))
+        )
+        seen.update(found.scalars())
+        something = table.c.phone_hash.is_not(None) | table.c.note.is_not(None)
+        await conn.execute(
+            update(table).where(condition, something).values(phone_hash=None, note=None)
+        )
+    if seen:
+        await _drop_contacts(conn, guest_contacts.c.phone_hash.in_(seen))
+
+
+async def _drop_contacts(conn: AsyncConnection, condition: Any) -> None:
+    await conn.execute(
+        delete(guest_contacts).where(
+            condition,
+            ~exists().where(carts.c.phone_hash == guest_contacts.c.phone_hash),
+            ~exists().where(orders.c.phone_hash == guest_contacts.c.phone_hash),
+        )
+    )
+
+
 async def delete_expired(
     conn: AsyncConnection, restaurant: Restaurant, *, older_than: dt.datetime
 ) -> list[tuple[UUID, str | None]]:
-    """Delete calls (and, by cascade, their transcripts) that started before ``older_than``."""
+    """Delete calls (and, by cascade, their transcripts) that started before ``older_than``,
+    and the phone numbers and notes of carts and orders from before it."""
+    await _forget_guest(conn, carts.c.updated_at < older_than, orders.c.updated_at < older_than)
+    await _drop_contacts(conn, guest_contacts.c.updated_at < older_than)
     rows = (
         await conn.execute(
             delete(calls)

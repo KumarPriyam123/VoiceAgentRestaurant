@@ -45,6 +45,10 @@ from orderbol_core.api.models import (
     ErrorOut,
     InboundWhatsappIn,
     InboundWhatsappOut,
+    InviteCreatedOut,
+    InviteIn,
+    InviteListOut,
+    InviteOut,
     MenuItemOut,
     MenuOut,
     N8nDedupeIn,
@@ -57,6 +61,8 @@ from orderbol_core.api.models import (
     OrderOut,
     OutboxEventListOut,
     OutboxEventOut,
+    PassIn,
+    PassOut,
     PaymentLinkIn,
     PaymentLinkOut,
     PaymentWebhookIn,
@@ -64,6 +70,7 @@ from orderbol_core.api.models import (
     PlaceOrderIn,
     PolicyOut,
     ReadbackOut,
+    RedeemIn,
     ResolveIn,
     ResolveOut,
     RetentionOut,
@@ -86,7 +93,8 @@ from orderbol_core.errors import EngineError, InvalidError, ServiceUnavailableEr
 from orderbol_core.schema import ORDER_STATUSES
 from orderbol_core.search import service as search
 from orderbol_core.search.embedder import Embedder
-from orderbol_core.store import automations, calls, carts, contacts, menu, ops, orders
+from orderbol_core.store import automations, calls, carts, contacts, demo, menu, ops, orders
+from orderbol_core.store.demo import DemoLimits
 from orderbol_core.store.ops import AlertLimits
 from orderbol_core.store.outbox import emit, list_events
 from pycommon.auth import InternalAuth
@@ -113,6 +121,7 @@ class CoreDeps:
     auth: InternalAuth
     restaurant_slug: str
     alert_limits: AlertLimits
+    demo_limits: DemoLimits
     embedder: Embedder | None = None
     retention_days: int = 30
     phone_cipher: PhoneCipher | None = None
@@ -679,10 +688,20 @@ def call_router(deps: CoreDeps) -> APIRouter:
             row, transcript = await calls.get_call(conn, call_id)
         return CallDetailOut(
             **_summary(row).model_dump(),
+            going_on=calls.going_on(row.started_at, row.ended_at),
             transcript=transcript,
             usage=row.usage,
             summary=row.summary,
         )
+
+    @router.delete("/calls/{call_id}", status_code=204, dependencies=voice)
+    async def delete_call(call_id: UUID) -> Response:
+        """Delete a guest's data at their request. Voice has deleted the recording before."""
+        async with deps.engine.begin() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            reserve = deps.demo_limits.call_reserve_paise
+            await calls.delete_call(conn, restaurant, call_id, unknown_cost_paise=reserve)
+        return Response(status_code=204)
 
     @router.post("/calls/retention", dependencies=voice)
     async def retention() -> RetentionOut:
@@ -696,6 +715,60 @@ def call_router(deps: CoreDeps) -> APIRouter:
             recording_paths=[path for _, path in deleted if path],
             older_than=older_than,
         )
+
+    return router
+
+
+def demo_router(deps: CoreDeps) -> APIRouter:
+    """Invites and passes of the public demo (P14)."""
+    refusals: dict[int | str, dict[str, Any]] = {403: {"model": ErrorOut}, 429: {"model": ErrorOut}}
+    router = APIRouter(prefix="/demo", tags=["demo"], responses=ERRORS | refusals)
+    gateway = [Depends(deps.auth.require("gateway"))]
+
+    @router.post("/passes", status_code=201, dependencies=gateway)
+    async def issue(body: PassIn) -> PassOut:
+        """Exchange an invite code for a pass: one call, to be started within two minutes."""
+        async with deps.engine.begin() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            token = await demo.issue_pass(conn, restaurant, deps.demo_limits, code=body.code)
+        return PassOut(token=token, expires_in_s=int(demo.PASS_LIFETIME.total_seconds()))
+
+    @router.post(
+        "/passes/redeem", status_code=204, dependencies=[Depends(deps.auth.require("voice"))]
+    )
+    async def redeem(body: RedeemIn) -> Response:
+        async with deps.engine.begin() as conn:
+            await demo.redeem_pass(conn, token=body.token)
+        return Response(status_code=204)
+
+    @router.get("/invites", dependencies=gateway)
+    async def list_invites() -> InviteListOut:
+        async with deps.engine.connect() as conn:
+            restaurant = await menu.get_restaurant(conn, slug=deps.restaurant_slug)
+            found = await demo.list_invites(conn, restaurant)
+            committed = await demo.committed_today(conn, restaurant, deps.demo_limits)
+        return InviteListOut(
+            invites=[InviteOut.model_validate(i, from_attributes=True) for i in found],
+            committed_paise_today=committed,
+            daily_spend_paise=deps.demo_limits.daily_spend_paise,
+            paused=demo.is_paused(committed, deps.demo_limits),
+        )
+
+    @router.post("/invites", status_code=201, dependencies=gateway)
+    async def create_invite(body: InviteIn) -> InviteCreatedOut:
+        """The answer holds the code, which cannot be read again later."""
+        expires_at = dt.datetime.now(dt.UTC) + dt.timedelta(days=body.days)
+        async with deps.engine.begin() as conn:
+            invite_id, code = await demo.create_invite(
+                conn, label=body.label, calls_per_day=body.calls_per_day, expires_at=expires_at
+            )
+        return InviteCreatedOut(id=invite_id, code=code)
+
+    @router.delete("/invites/{invite_id}", status_code=204, dependencies=gateway)
+    async def revoke_invite(invite_id: UUID) -> Response:
+        async with deps.engine.begin() as conn:
+            await demo.revoke_invite(conn, invite_id)
+        return Response(status_code=204)
 
     return router
 
@@ -823,5 +896,6 @@ def install_routes(app: FastAPI, deps: CoreDeps) -> None:
     app.include_router(order_router(deps))
     app.include_router(staff_request_router(deps))
     app.include_router(call_router(deps))
+    app.include_router(demo_router(deps))
     app.include_router(contact_webhook_router(deps))
     app.include_router(automation_router(deps))

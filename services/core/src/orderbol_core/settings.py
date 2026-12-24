@@ -11,6 +11,7 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 
 from orderbol_core.domain.confirmation import Clock, ConfirmationSigner, parse_keys
 from orderbol_core.domain.phone import PhoneCipher
+from orderbol_core.store.demo import DemoLimits
 from orderbol_core.store.ops import AlertLimits
 from pycommon.settings import BaseServiceSettings, InternalToken, secret_value
 
@@ -79,6 +80,10 @@ class Settings(SearchSettings):
     alert_error_rate: Annotated[float, Field(ge=0, le=1)] = 0.2
     alert_voice_p95_ms: Annotated[int, Field(ge=100, le=60_000)] = 3000
     alert_daily_spend_paise: Annotated[int, Field(ge=0)] = 20_000
+    # Public demo (P14): no new call once today's calls cost this much, and what a call
+    # counts for until its cost is known
+    demo_daily_spend_paise: Annotated[int, Field(ge=0)] = 30_000
+    demo_call_reserve_paise: Annotated[int, Field(ge=0)] = 2_500
 
     @field_validator(
         "phone_hash_secret",
@@ -106,6 +111,9 @@ class Settings(SearchSettings):
             hash_secret=secret_value(self.phone_hash_secret),
             encryption_key=secret_value(self.phone_encryption_key),
         )
+
+    def demo_limits(self) -> DemoLimits:
+        return DemoLimits(self.demo_daily_spend_paise, self.demo_call_reserve_paise)
 
     def alert_limits(self) -> AlertLimits:
         return AlertLimits(
