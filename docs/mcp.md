@@ -13,7 +13,7 @@ hosts that use it.
 
 No host can place an order the guest did not hear read back:
 
-1. `request_confirmation` returns the read-back (`text_en`, `text_hi`) and a
+1. `request_confirmation` returns the read-back (`text_en`, `text_hi`, `text_hinglish`) and a
    `confirmation_token` that core signs for this cart, this cart version and this
    total, valid for `CONFIRM_TOKEN_TTL_SECONDS` (300 by default).
 2. `place_order` needs that token, the cart version, and an idempotency key.

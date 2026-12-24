@@ -23,7 +23,7 @@ State on 2026-12-24. **`main` contains every phase**; start new work on a branch
 | P14 public demo & portfolio | Built and tested | Owner: Turnstile keys, a privacy contact address, a friend's order, the video (`docs/demo-script.md`) |
 | P15 phone line | Built, tested against a fake provider that follows Exotel's protocol | Owner: an Exotel account with verified identity, a number, a first call (`docs/phone.md`) |
 
-To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 12 minutes; starts Postgres and Redis; expect 961 passed and 10 skipped with the eval extras installed, web 43, gateway 65 + 1 opt-in live test) and `scripts/lint.sh`.
+To check that the machine works before changing anything: start Docker Desktop, install the pinned dependencies (`uv sync --all-packages --frozen` and `pnpm install --frozen-lockfile`; repeat after switching branches), then `scripts/test.sh` (about 12 minutes; starts Postgres and Redis; expect 970 passed and 10 skipped with the eval extras installed, web 43, gateway 65 + 1 opt-in live test) and `scripts/lint.sh`.
 
 **A question about Sarvam's terms, for Kumar.** The terms in force since 29 July 2026 (version 2.0, section 10.5 a, https://www.sarvam.ai/terms-of-service, read 2026-12-24) forbid using the service's output "to directly or indirectly develop, train, test, fine-tune" a speech model or another AI system. P08 therefore trains on nothing from Sarvam. But P02's synthetic test set is 600 clips made with Sarvam's voices and used to test speech engines, and its results are in the README. Whether that is allowed is for Kumar to settle: ask Sarvam for a written yes, or make the set again with a voice under an open licence (Kokoro, as in `ml/asr/synthesize.py`) and measure again. This is a reading of the text, not legal advice.
 
@@ -501,7 +501,7 @@ Waiting on Kumar for **P02's synthetic set**: the question about Sarvam's terms 
 
 Waiting on Kumar for **P14**: a Turnstile widget (free) and its two keys, `PRIVACY_CONTACT_EMAIL`, the stack of P13, a friend, and the video.
 
-One question of wording: a guest who speaks Hinglish hears the read-back in English ("Your order: 2 Butter Naan. … Shall I place the order?"), because phase P01 asked for English and Hindi only. Replies before and after it are Hinglish. Should core get a third read-back text?
+Wording for Kumar to check: the fixed Hindi and Hinglish sentences were written without a native reader. The replies are in `services/agent/src/orderbol_agent/text.py`, the read-back in `services/core/src/orderbol_core/domain/readback.py` (Hinglish since 2026-12-24: "Aapka order: 2 Butter Naan. … Kya main order place kar doon?").
 
 Waiting on Kumar for **P13**: an AWS account, a domain whose DNS can be edited, a Vercel account, and an OK for the cost. Then follow "First time" in `docs/aws.md`.
 
