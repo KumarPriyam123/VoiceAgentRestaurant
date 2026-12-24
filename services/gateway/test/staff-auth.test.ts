@@ -45,7 +45,7 @@ const ITEM_ID = "44444444-4444-4444-8444-444444444444";
 const CALL_ID = "66666666-6666-4666-8666-666666666666";
 
 const STAFF_ROUTES: Array<{
-  method: "get" | "post" | "patch";
+  method: "get" | "post" | "patch" | "delete";
   path: string;
   body?: Record<string, unknown>;
   ownerOnly: boolean;
@@ -74,6 +74,9 @@ const STAFF_ROUTES: Array<{
     ownerOnly: true,
   },
   { method: "get", path: "/staff/dashboard", ownerOnly: true },
+  { method: "get", path: "/staff/invites", ownerOnly: true },
+  { method: "post", path: "/staff/invites", body: { label: "a friend" }, ownerOnly: true },
+  { method: "delete", path: `/staff/invites/${CALL_ID}`, ownerOnly: true },
 ];
 
 describe("staff JWT auth and RBAC", () => {
@@ -129,6 +132,25 @@ describe("staff JWT auth and RBAC", () => {
         route.ownerOnly ? 403 : 200,
       );
     }
+  });
+
+  it("lets the owner create, see and withdraw invite codes", async () => {
+    const { app } = makeTestGateway();
+    const auth = `Bearer ${await mintJwt({})}`;
+    const send = (body: object) =>
+      request(app).post("/staff/invites").set("Authorization", auth).send(body);
+    const made = await send({ label: " a friend " });
+    expect([made.status, made.headers["cache-control"]]).toEqual([201, "no-store"]);
+    const { id, code } = made.body as { id: string; code: string };
+    expect(code).toBe("AAAA-BBBB-CCCC");
+    expect((await send({ label: "x", calls_per_day: 1000 })).status).toBe(400);
+    await request(app).delete(`/staff/invites/${id}`).set("Authorization", auth);
+    const list = await request(app).get("/staff/invites").set("Authorization", auth);
+    expect(list.text).not.toContain(code);
+    expect(list.body).toMatchObject({
+      invites: [{ label: "a friend", calls_per_day: 5, revoked: true }],
+      daily_spend_paise: 30000,
+    });
   });
 
   it("passes through 409 VERSION_CONFLICT on stale transitions without overwriting", async () => {

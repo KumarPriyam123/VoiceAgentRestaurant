@@ -16,6 +16,8 @@ export interface VoiceClient {
     track: "guest" | "assistant",
     rangeHeader?: string,
   ): Promise<VoiceRecordingResponse>;
+  /** Delete everything kept about a call; the HTTP status says how it went. */
+  deleteCall(callId: string): Promise<number>;
 }
 
 export class HttpVoiceClient implements VoiceClient {
@@ -51,5 +53,17 @@ export class HttpVoiceClient implements VoiceClient {
       acceptRanges: res.headers.get("accept-ranges"),
       body: res.body,
     };
+  }
+
+  async deleteCall(callId: string): Promise<number> {
+    const res = await this.fetchImpl(
+      `${this.baseUrl}/internal/calls/${encodeURIComponent(callId)}`,
+      {
+        method: "DELETE",
+        headers: { ...outboundHeaders(), authorization: `Bearer ${this.token}` },
+      },
+    );
+    await res.body?.cancel();
+    return res.status;
   }
 }

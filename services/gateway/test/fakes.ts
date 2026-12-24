@@ -18,8 +18,11 @@ import {
   type CoreOrderList,
   type CoreOutboxEventList,
   type CoreStaffOrder,
+  type DemoInviteList,
+  type DemoPass,
   type InboundWhatsappResponse,
   type MarkedNotification,
+  type NewInvite,
   type PaymentWebhookResponse,
   type SavedPaymentLink,
   type StaffRequestResponse,
@@ -84,6 +87,15 @@ export function sampleStaffOrder(overrides: Partial<CoreStaffOrder> = {}): CoreS
 
 export class FakeVoiceClient implements VoiceClient {
   recordings = new Map<string, Uint8Array>();
+  calls = new Map<string, "active" | "ended">();
+  down = false;
+
+  deleteCall(callId: string): Promise<number> {
+    if (this.down) return Promise.resolve(502);
+    const call = this.calls.get(callId);
+    if (call === "ended") this.calls.delete(callId);
+    return Promise.resolve(call === undefined ? 404 : call === "active" ? 409 : 204);
+  }
 
   setRecording(callId: string, track: "guest" | "assistant", bytes: Uint8Array): void {
     this.recordings.set(`${callId}:${track}`, bytes);
@@ -195,6 +207,42 @@ export class FakeRazorpayClient implements RazorpayClient {
 }
 
 export class FakeCoreClient implements CoreClient {
+  passCodes: string[] = [];
+  passError: CoreApiError | null = null;
+  invites: DemoInviteList["invites"] = [];
+
+  issueDemoPass(code: string): Promise<DemoPass> {
+    if (this.passError) return Promise.reject(this.passError);
+    this.passCodes.push(code);
+    return Promise.resolve({ token: `pass-${String(this.passCodes.length)}`, expires_in_s: 120 });
+  }
+
+  listInvites(): Promise<DemoInviteList> {
+    return Promise.resolve({
+      invites: this.invites,
+      committed_paise_today: 0,
+      daily_spend_paise: 30000,
+      paused: false,
+    });
+  }
+
+  createInvite(input: { label: string; calls_per_day: number; days: number }): Promise<NewInvite> {
+    this.invites.push({
+      id: "77777777-7777-4777-8777-777777777777",
+      label: input.label,
+      calls_per_day: input.calls_per_day,
+      calls_today: 0,
+      expires_at: "2027-01-07T10:00:00Z",
+      revoked: false,
+    });
+    return Promise.resolve({ id: "77777777-7777-4777-8777-777777777777", code: "AAAA-BBBB-CCCC" });
+  }
+
+  revokeInvite(id: string): Promise<void> {
+    this.invites = this.invites.map((i) => (i.id === id ? { ...i, revoked: true } : i));
+    return Promise.resolve();
+  }
+
   seenWebhooks = new Set<string>();
   inboundCalls: { event_id: string; phone: string; received_at: string }[] = [];
   paymentCalls: {

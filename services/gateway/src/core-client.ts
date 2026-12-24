@@ -241,6 +241,29 @@ const staffRequestSchema = z.object({
   status: z.literal("open"),
 });
 
+const demoPassSchema = z.object({ token: z.string(), expires_in_s: z.number().int() });
+
+const demoInviteListSchema = z.object({
+  invites: z.array(
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      calls_per_day: z.number().int(),
+      calls_today: z.number().int(),
+      expires_at: z.string(),
+      revoked: z.boolean(),
+    }),
+  ),
+  committed_paise_today: z.number().int(),
+  daily_spend_paise: z.number().int(),
+  paused: z.boolean(),
+});
+
+const newInviteSchema = z.object({ id: z.string(), code: z.string() });
+
+export type DemoPass = z.infer<typeof demoPassSchema>;
+export type DemoInviteList = z.infer<typeof demoInviteListSchema>;
+export type NewInvite = z.infer<typeof newInviteSchema>;
 export type CoreOrder = z.infer<typeof orderSchema>;
 export type CoreStaffOrder = z.infer<typeof staffOrderSchema>;
 export type CoreOrderList = z.infer<typeof orderListSchema>;
@@ -307,6 +330,10 @@ export interface CoreClient {
   flagCall(callId: string, input: { flagged: boolean; note?: string | null }): Promise<CoreCallSummary>;
   getDashboardSummary(): Promise<CoreDashboardSummary>;
   dedupeN8nEvent(eventId: string): Promise<CoreN8nDedupe>;
+  issueDemoPass(code: string): Promise<DemoPass>;
+  listInvites(): Promise<DemoInviteList>;
+  createInvite(input: { label: string; calls_per_day: number; days: number }): Promise<NewInvite>;
+  revokeInvite(id: string): Promise<void>;
 }
 
 export class CoreApiError extends Error {
@@ -477,8 +504,24 @@ export class HttpCoreClient implements CoreClient {
     return this.request("POST", "/webhooks/n8n/dedupe", n8nDedupeSchema, { event_id: eventId });
   }
 
+  issueDemoPass(code: string): Promise<DemoPass> {
+    return this.request("POST", "/demo/passes", demoPassSchema, { code });
+  }
+
+  listInvites(): Promise<DemoInviteList> {
+    return this.request("GET", "/demo/invites", demoInviteListSchema);
+  }
+
+  createInvite(input: { label: string; calls_per_day: number; days: number }): Promise<NewInvite> {
+    return this.request("POST", "/demo/invites", newInviteSchema, input);
+  }
+
+  async revokeInvite(id: string): Promise<void> {
+    await this.request("DELETE", `/demo/invites/${encodeURIComponent(id)}`, z.undefined());
+  }
+
   private async request<T>(
-    method: "GET" | "POST" | "PATCH",
+    method: "GET" | "POST" | "PATCH" | "DELETE",
     path: string,
     schema: z.ZodType<T>,
     body?: Record<string, unknown>,

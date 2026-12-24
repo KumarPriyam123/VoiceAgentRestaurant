@@ -36,6 +36,12 @@ const flagBodySchema = z.object({
   note: z.string().max(500).nullable().optional(),
 });
 
+const inviteBodySchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  calls_per_day: z.number().int().min(1).max(100).default(5),
+  days: z.number().int().min(1).max(90).default(14),
+});
+
 const AUDIO_TTL_SECONDS = 300;
 const SSE_KEEPALIVE_MS = 25_000;
 
@@ -136,6 +142,43 @@ export function createStaffRouter(deps: StaffRouterDeps): Router {
       Readable.fromWeb(upstream.body as unknown as NodeReadableStream).pipe(res);
     } catch (err) {
       next(err);
+    }
+  });
+
+  // Invite codes of the public demo (P14)
+  router.get("/invites", ownerOnly, async (_req, res, next) => {
+    try {
+      res.json(await deps.core.listInvites());
+    } catch (err) {
+      forwardCoreError(err, res, next);
+    }
+  });
+
+  router.post("/invites", ownerOnly, async (req, res, next) => {
+    try {
+      const body = inviteBodySchema.safeParse(req.body);
+      if (!body.success) {
+        res.status(400).json({ error: { code: "invalid_request", message: "invalid invite" } });
+        return;
+      }
+      res.setHeader("Cache-Control", "no-store");
+      res.status(201).json(await deps.core.createInvite(body.data));
+    } catch (err) {
+      forwardCoreError(err, res, next);
+    }
+  });
+
+  router.delete("/invites/:id", ownerOnly, async (req, res, next) => {
+    try {
+      const id = uuidSchema.safeParse(req.params.id);
+      if (!id.success) {
+        res.status(400).json({ error: { code: "invalid_request", message: "invalid invite id" } });
+        return;
+      }
+      await deps.core.revokeInvite(id.data);
+      res.json({ status: "revoked" });
+    } catch (err) {
+      forwardCoreError(err, res, next);
     }
   });
 

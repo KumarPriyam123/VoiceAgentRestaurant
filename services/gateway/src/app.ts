@@ -6,11 +6,14 @@ import type { Logger } from "pino";
 import path from "node:path";
 
 import { requestContext, safeId } from "./context.js";
+import { TurnstileCheck, type BotCheck } from "./bot-check.js";
 import { HttpCoreClient, type CoreClient } from "./core-client.js";
 import type { Env } from "./env.js";
 import { InMemoryEventsBus, type EventsBus } from "./events-bus.js";
 import { WhatsappMessenger } from "./messenger.js";
+import { InMemoryRateLimiter, type RateLimiter } from "./rate-limit.js";
 import { HttpRazorpayClient, type RazorpayClient } from "./razorpay.js";
+import { createGuestRouter } from "./routes/guest.js";
 import { createInternalRouter } from "./routes/internal.js";
 import { createStaffRouter } from "./routes/staff.js";
 import { createWebhookRouter } from "./routes/webhooks.js";
@@ -29,6 +32,8 @@ export type GatewayDeps = {
   voice?: VoiceClient | null;
   eventsBus?: EventsBus;
   evalsDir?: string;
+  limiter?: RateLimiter;
+  botCheck?: BotCheck | null;
   now?: () => Date;
 };
 
@@ -57,6 +62,7 @@ function buildRazorpayClient(env: Env): RazorpayClient | null {
 export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Express {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", env.TRUST_PROXY_HOPS);
 
   const now = deps.now ?? (() => new Date());
   const core = deps.core ?? new HttpCoreClient(env.CORE_URL, env.INTERNAL_TOKEN_GATEWAY);
@@ -69,6 +75,13 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
       : new HttpVoiceClient(env.VOICE_URL, env.INTERNAL_TOKEN_GATEWAY);
   const eventsBus = deps.eventsBus ?? new InMemoryEventsBus();
   const evalsDir = deps.evalsDir ?? path.resolve(process.cwd(), env.EVALS_RESULTS_DIR);
+  const limiter = deps.limiter ?? new InMemoryRateLimiter(now);
+  const botCheck =
+    deps.botCheck !== undefined
+      ? deps.botCheck
+      : env.TURNSTILE_SECRET_KEY
+        ? new TurnstileCheck(env.TURNSTILE_SECRET_KEY)
+        : null;
   const messenger = whatsapp
     ? new WhatsappMessenger(
         whatsapp,
@@ -89,6 +102,7 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
     const callId = safeId(req.headers["x-call-id"]);
     const started = performance.now();
     res.setHeader("x-request-id", requestId);
+    res.setHeader("x-content-type-options", "nosniff");
     requestContext.run({ request_id: requestId, call_id: callId }, () => {
       res.on("finish", () => {
         logger.info(
@@ -111,6 +125,7 @@ export function createApp(env: Env, logger: Logger, deps: GatewayDeps = {}): Exp
     res.json({ status: "ok", service: SERVICE });
   });
 
+  app.use("/guest", createGuestRouter({ env, logger, core, voice, limiter, botCheck }));
   app.use("/webhooks", createWebhookRouter({ env, logger, core, messenger, now }));
   app.use("/internal", createInternalRouter({ env, logger, core, messenger, razorpay, telegram, now }));
   app.use("/staff", createStaffRouter({ env, logger, core, eventsBus, voice, evalsDir, now }));
