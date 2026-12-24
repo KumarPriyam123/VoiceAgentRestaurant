@@ -32,7 +32,7 @@ info "gitleaks (history + working tree)"
 snapshot="$(mktemp -d)"
 history_dir="$(mktemp -d)"
 trap 'rm -rf "$snapshot" "$history_dir"' EXIT
-git ls-files -z -co --exclude-standard | xargs -0 -I{} cp --parents -- {} "$snapshot/" 2>/dev/null || true
+git ls-files -z -co --exclude-standard | xargs -0 cp --parents -t "$snapshot" -- 2>/dev/null || true
 cp .gitleaks.toml "$snapshot/.gitleaks.toml"
 if command -v gitleaks >/dev/null; then
   gitleaks git --no-banner --redact --config .gitleaks.toml .
